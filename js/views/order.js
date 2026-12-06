@@ -16,6 +16,7 @@ import { onlyExpired } from './stock.js';
 import { tabOk } from './bar.js';
 import { pickStylist } from './salon.js';
 import { pickSerial, serialOf } from './phoneshop.js';
+import { isMeasured, askQty, packName } from './hardware.js';
 
 let draft = null;   // a new bill that has no items yet
 
@@ -84,6 +85,7 @@ function ticketHtml() {
       <div class="acts">${MOD.has('kitchen') || MOD.has('bar') ? `<button class="btn" data-act="od_send" ${unsent ? '' : 'disabled'}>Send${unsent ? ' (' + unsent + ')' : ''}</button>` : ''}
       <button class="btn" data-act="od_bill" ${live ? '' : 'disabled'}>Bill</button>
       ${o && MOD.has('layaway') && A.user.role !== 'server' && !o.return_of ? `<button class="btn" data-act="od_keep" ${live ? '' : 'disabled'}>Keep it for me</button>` : ''}
+      ${o && MOD.has('delivery') && !o.return_of ? `<button class="btn" data-act="od_deliver" ${live ? '' : 'disabled'}>Deliver</button>` : ''}
       ${o && MOD.has('wholesale') ? `<button class="btn${o.wholesale ? ' dark' : ''}" data-act="od_whole">Wholesale ${o.wholesale ? 'on' : 'off'}</button>` : ''}
       ${A.user.role === 'server' ? '<p class="mut small" style="grid-column:1/-1;margin:4px 0 0">The cashier takes payment.</p>' : `<button class="btn go lg" data-act="od_pay" ${live ? '' : 'disabled'}>Pay${t ? ' ' + (t.onlyLrd ? lrd(t.lrd) : usd(t.usd)) : ''}</button>`}</div></div>`;
 }
@@ -141,6 +143,8 @@ acts.it_add = async el => {
   const unit = el.dataset.unit || null;
   // supermarket: one piece or a whole carton
   if (!unit && MOD.has('cartons') && Number(m.pack_size) > 1) return pickUnit(m, !!(order() || {}).wholesale, u => acts.it_add({ dataset: { id: m.id, variant: variant || '', unit: u } }));
+  const mq = el.dataset.qty ? Number(el.dataset.qty) : null;
+  if (!mq && unit !== 'carton' && isMeasured(m)) return askQty(m, q => acts.it_add({ dataset: { id: m.id, qty: q, unit: unit || '' } }));
   const serial = el.dataset.serial || null;
   if (!serial && m.serial && MOD.has('serials')) return pickSerial(m, imei => acts.it_add({ dataset: { id: m.id, serial: imei } }));
   const staffId = el.dataset.staff || null;
@@ -153,9 +157,9 @@ acts.it_add = async el => {
   const per = unit === 'carton' ? Number(m.pack_size) : null;
   const price = MOD.isRetail() ? unitPrice(m, unit, o.wholesale) : M.priceNow(m);
   if (!(await tabOk(o, price / (m.currency === 'LRD' ? M.rate() : 1)))) return;
-  const ex = M.orderLines(o.id).find(l => l.item_id === m.id && (l.variant || null) === variant && (Number(l.per) || null) === per && !l.void && !Number(l.sent_qty) && !l.note && Number(l.price) === price && (l.staff_id || null) === staffId && !serial && !l.serial);
+  const ex = M.orderLines(o.id).find(l => l.item_id === m.id && (l.variant || null) === variant && (Number(l.per) || null) === per && !l.void && !Number(l.sent_qty) && !l.note && Number(l.price) === price && (l.staff_id || null) === staffId && !serial && !l.serial && !mq);
   if (ex) { ex.qty = Number(ex.qty) + 1; S.save('order_items', ex); }
-  else S.save('order_items', { order_id: o.id, item_id: m.id, name: variant ? `${m.name} (${variant})` : per ? `${m.name} (carton of ${per})` : who ? `${m.name} · ${who.name}` : serial ? `${m.name} · IMEI ${serial}${Number(m.warranty_days) > 0 ? ' · ' + m.warranty_days + ' days warranty' : ''}` : m.name, variant, per, serial, staff_id: staffId, staff_name: who ? who.name : null, qty: 1, price, currency: m.currency, area: m.area, station: m.station, options: [], note: '', sent_qty: 0, void: false });
+  else S.save('order_items', { order_id: o.id, item_id: m.id, name: variant ? `${m.name} (${variant})` : per ? `${m.name} (${packName(m)} of ${per})` : who ? `${m.name} · ${who.name}` : serial ? `${m.name} · IMEI ${serial}${Number(m.warranty_days) > 0 ? ' · ' + m.warranty_days + ' days warranty' : ''}` : m.name, variant, per, serial, staff_id: staffId, staff_name: who ? who.name : null, qty: mq || 1, price, currency: m.currency, area: m.area, station: m.station, options: [], note: '', sent_qty: 0, void: false });
   M.refreshTotals(o); refresh();
 };
 acts.ln_inc = async el => { const l = S.get('order_items', el.dataset.id); if (!l) return; if (l.serial) return toast('Each phone has its own IMEI. Tap the product again to add another.'); if (!(await tabOk(order(), Number(l.price) / (l.currency === 'LRD' ? M.rate() : 1)))) return; l.qty = Number(l.qty) + 1; S.save('order_items', l); M.refreshTotals(order()); refresh(); };

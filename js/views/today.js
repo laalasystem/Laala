@@ -12,6 +12,7 @@ import { accountOf } from './shifts.js';
 import { insuranceOwed } from './insurance.js';
 import { bookingsLeft } from './salon.js';
 import { repairsReady } from './phoneshop.js';
+import { deliveriesWaiting } from './hardware.js';
 import { lowFloat, balances as momoBal } from './momo.js';
 import { oldTabs, lastNightCount, emptiesNow } from './bar.js';
 
@@ -80,6 +81,7 @@ export function vToday() {
       <div class="card tile"><span class="td-lab">Cash in drawer</span><b class="num">${usd(m.expectU)}</b><span class="mut small">+ ${lrd(m.expectL)}</span></div>
       <div class="card tile"><span class="td-lab">Mobile money</span><b class="num">${M.showMain(momoU, r)}</b><span class="mut small">Orange + MTN</span></div>
       ${MOD.has('credit') ? `<button class="card tile" data-act="sh_nav" data-v="money"><span class="td-lab">Customers owe you</span><b class="num">${M.showMain(owed, r)}</b><span class="mut small">${ow.length} customer${ow.length === 1 ? '' : 's'}</span></button>` : ''}
+      ${MOD.has('delivery') ? (L => `<button class="card tile" data-act="sh_nav" data-v="deliveries"><span class="td-lab">Deliveries to make</span><b class="num">${L.length}</b><span class="mut small">${L.filter(d => d.status === 'on_the_way').length} on the way</span></button>`)(deliveriesWaiting()) : ''}
       ${MOD.has('repairs') ? (L => `<button class="card tile" data-act="sh_nav" data-v="repairs"><span class="td-lab">Repairs ready to collect</span><b class="num">${L.length}</b><span class="mut small">${S.all('repairs', r => r.status !== 'collected').length} in the shop</span></button>`)(repairsReady()) : ''}
       ${MOD.has('appointments') ? (L => `<button class="card tile" data-act="sh_nav" data-v="bookings"><span class="td-lab">Bookings still to come today</span><b class="num">${L.length}</b><span class="mut small">${L[0] ? 'Next: ' + esc(L[0].customer) + ' ' + new Date(L[0].at).toTimeString().slice(0, 5) : 'Bookings'}</span></button>`)(bookingsLeft()) : ''}
       ${MOD.has('empties') ? (n => `<button class="card tile" data-act="sh_nav" data-v="empties"><span class="td-lab">Crates with customers</span><b class="num">${n.outCrates}</b><span class="mut small">Empties</span></button>`)(emptiesNow()) : ''}

@@ -608,6 +608,57 @@ try {
   const mdb = await db(`select count(*)::int n, coalesce(sum(commission),0)::numeric c from momo_tx`);
   ok(mdb[0].n === 5 && Number(mdb[0].c) === 500, 'the agent transactions upload (5 rows, L$500 commission)');
 
+  // ---- hardware: by length, named packs, deliveries ----
+  await addClient('BuildRight Hardware', 'hardware', 'owner10@hw.test', {});
+  const hw = await setupOwner('Moses Gbor', 'owner10@hw.test', '1010');
+  const Hw = hw.page;
+  ok((await navOf(Hw)).includes('Deliveries') && (await navOf(Hw)).includes('Invoices'), 'a hardware store gets Deliveries and Quotes/Invoices');
+  await local(Hw, async () => {
+    const S = await import('/js/store.js');
+    const cat = n => S.all('categories', c => c.name === n)[0].id;
+    for (const [name, unit, price, n, cname, extra] of [['Electric wire 2.5mm', 'metre', 0.8, 100, 'Electrical', {}], ['Zinc sheet', 'piece', 9, 50, 'Zinc and roofing', { pack_size: 10, pack_name: 'bundle', pack_price: 85 }]]) {
+      const si = S.save('stock_items', { name, unit, reorder_level: 0, cost: price / 2, cost_currency: 'USD', active: true });
+      S.save('menu_items', { name, category_id: cat(cname), area: 'Products', station: 'none', price, currency: 'USD', options: [], active: true, sort: 0, stock_item_id: si.id, stock_per_sale: 1, ...extra });
+      S.save('stock_moves', { stock_item_id: si.id, kind: 'count', qty: n, ref: 'Opening', by_name: 'test', at: new Date().toISOString() });
+    }
+  });
+  await Hw.click('nav.nav a[data-v=sell]');
+  await Hw.click('.it:has-text("Electric wire")');
+  await Hw.waitForSelector('#mq-q');
+  ok((await Hw.textContent('#modal')).includes('How many metre'), 'wire sold by the metre asks how many metres');
+  await Hw.fill('#mq-q', '12.5'); await Hw.click('[data-act=_mq]');
+  await Hw.waitForSelector('.ln .ctl span:text-is("12.5")');
+  await Hw.click('.it:has-text("Zinc sheet")');
+  await Hw.waitForSelector('[data-act=_pu][data-v=carton]');
+  ok((await Hw.textContent('[data-act=_pu][data-v=carton]')).includes('Bundle of 10'), 'zinc offers one sheet or a bundle of 10');
+  await Hw.click('[data-act=_pu][data-v=carton]');
+  await Hw.waitForSelector('.ln:has-text("Zinc sheet (bundle of 10)")');
+  await Hw.click('[data-act=od_deliver]');
+  await Hw.waitForFunction(() => document.activeElement && document.activeElement.id === 'dl-name');
+  await Hw.fill('#dl-name', 'Kollie Construction'); await Hw.fill('#dl-phone', '0777 888 999'); await Hw.fill('#dl-addr', 'Paynesville, Red Light');
+  await Hw.fill('#dl-driver', 'Sam'); await Hw.fill('#dl-fee', '500');
+  await Hw.click('[data-act=dl_save]');
+  await Hw.waitForSelector('.ln:has-text("Delivery · Paynesville")');
+  ok(true, 'the delivery fee is added to the bill');
+  await shot(Hw, '30-hardware-bill');
+  await payOrange(Hw);
+  const hs = await local(Hw, async () => { const S = await import('/js/store.js'); const K = await import('/js/views/stock.js'); const q = n => K.onHand(S.all('menu_items', m => m.name === n)[0].stock_item_id); return [q('Electric wire 2.5mm'), q('Zinc sheet')]; });
+  ok(hs[0] === 87.5 && hs[1] === 40, 'stock goes down by 12.5 metres of wire and 10 zinc sheets (' + hs.join(', ') + ')');
+  await Hw.click('nav.nav a[data-v=deliveries]');
+  await Hw.click('[data-act=dl_open]');
+  await Hw.click('#modal [data-act=dl_stage][data-v=on_the_way]');
+  await Hw.waitForSelector('#modal [data-act=dl_stage][data-v=on_the_way].on');
+  await Hw.click('#modal [data-act=dl_stage][data-v=delivered]');
+  await Hw.waitForSelector('text=Write who received it');
+  ok(true, 'a delivery cannot be marked delivered without who received it');
+  await Hw.fill('#dl-rcv', 'Site foreman Varney'); await Hw.click('#modal [data-act=dl_stage][data-v=delivered]');
+  await Hw.waitForSelector('#modal .info:has-text("received by Site foreman Varney")');
+  await shot(Hw, '31-hardware-delivery');
+  await Hw.click('#modal [data-act=mclose]');
+  await synced(Hw);
+  const hdb = await db(`select status, received_by, fee from deliveries`);
+  ok(hdb.length === 1 && hdb[0].status === 'delivered' && Number(hdb[0].fee) === 500, 'the delivery uploads as delivered');
+
   // ---- boutique: sizes and colours ----
   await addClient('Kiki Fashion', 'boutique', 'owner4@fashion.test', {});
   const bq = await setupOwner('Kiki Doe', 'owner4@fashion.test', '2222');

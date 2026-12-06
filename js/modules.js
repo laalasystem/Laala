@@ -31,6 +31,8 @@ export const MODULES = {
   serials:  { label: 'IMEI / serial numbers', note: 'Each phone has its own IMEI: receive, sell and check warranty by IMEI.' },
   repairs:  { label: 'Repair tickets', note: 'Take phones in for repair, track them and tell the customer when ready.' },
   agent:    { label: 'Mobile money agent', note: 'Orange and MTN float, cash in and cash out, commission.' },
+  measure:  { label: 'Sell by length or weight', note: 'Metres of wire, kg of nails: the till asks how much.' },
+  delivery: { label: 'Deliveries', note: 'Deliver orders to the site, with driver, WhatsApp and a delivery note.' },
   appointments:{ label: 'Bookings', note: 'Book customers for each stylist, with WhatsApp reminders.' },
   commission:{ label: 'Commission', note: 'Record who did each service and pay them a % of it with their salary.' },
 };
@@ -47,6 +49,7 @@ export const TYPES = {
   salon:       { label: 'Salon or barber shop', word: 'Services', areas: ['Services', 'Products'], modules: ['appointments', 'commission', 'credit', 'rewards'] },
   phoneshop:   { label: 'Phone shop', word: 'Products', areas: ['Products'], modules: ['barcode', 'serials', 'repairs', 'credit'] },
   momo:        { label: 'Mobile money agent', word: 'Products', areas: ['Products'], modules: ['agent', 'barcode', 'credit'] },
+  hardware:    { label: 'Hardware or building materials', word: 'Products', areas: ['Products'], modules: ['barcode', 'cartons', 'measure', 'delivery', 'invoices', 'wholesale', 'credit'] },
   boutique:    { label: 'Clothing store or boutique', word: 'Products', areas: ['Products'], modules: ['barcode', 'variants', 'layaway', 'tailoring', 'credit', 'rewards'] },
 };
 export const DEFAULT_TYPE = 'shop';

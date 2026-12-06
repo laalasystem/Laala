@@ -14,6 +14,7 @@ import { findOrCreate } from './customers.js';
 import { waNumber } from '../send.js';
 import { showReceipt } from './pay.js';
 
+import { packName } from './hardware.js';
 const PAYS = [['cash_usd', 'Cash US$', 'Cash', 'USD'], ['cash_lrd', 'Cash L$', 'Cash', 'LRD'], ['om', 'Orange Money', 'Orange Money', null], ['momo', 'MTN MoMo', 'MTN MoMo', null]];
 const isoIn = d => { const x = new Date(); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
 const fmtD = d => d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
@@ -357,7 +358,7 @@ export function pickUnit(m, wholesale, onPick) {
   acts._pu = el => { closeModal(); onPick(el.dataset.v); };
   openModal(`${mhead(esc(m.name))}<div class="sizes" style="grid-template-columns:1fr 1fr">
     <button class="sz" data-act="_pu" data-v="piece"><b>One piece</b><small>${money(each, m.currency)}</small></button>
-    <button class="sz" data-act="_pu" data-v="carton"><b>Carton of ${fmtQ(m.pack_size)}</b><small>${money(carton, m.currency)}</small></button></div>`);
+    <button class="sz" data-act="_pu" data-v="carton"><b>${(n => n[0].toUpperCase() + n.slice(1))(packName(m))} of ${fmtQ(m.pack_size)}</b><small>${money(carton, m.currency)}</small></button></div>`);
 }
 // The price of one line for this bill: wholesale piece price, or carton price.
 export function unitPrice(m, unit, wholesale) {

@@ -47,7 +47,8 @@ export function productForm(m) {
       <label class="f">Counted in<input id="pr-unit" value="${esc(s ? s.unit : V ? 'piece' : MOD.has('rx') ? 'pack' : 'piece')}" list="pr-units"><datalist id="pr-units">${['piece', 'pack', 'box', 'bottle', 'strip', 'tablet', 'carton', 'bag', 'kg', 'litre', 'pair'].map(u => `<option value="${u}">`).join('')}</datalist></label>
       <label class="f">Warn me when it gets down to<input id="pr-low" type="number" inputmode="decimal" min="0" value="${s ? s.reorder_level || '' : ''}" placeholder="e.g. 5"></label>
       ${MOD.has('cartons') ? `<label class="f">Pieces in a carton (empty = sold by piece only)<input id="pr-pack" type="number" inputmode="numeric" min="0" value="${m && m.pack_size ? m.pack_size : ''}"></label>
-      <label class="f">Price of a whole carton<input id="pr-packp" type="number" inputmode="decimal" min="0" step="0.01" value="${m && m.pack_price != null ? m.pack_price : ''}" placeholder="Empty = pieces × price"></label>` : ''}
+      <label class="f">Name of the big pack<input id="pr-packn" value="${esc(m && m.pack_name || '')}" placeholder="carton, bundle, bag, box"></label>
+      <label class="f">Price of a whole pack<input id="pr-packp" type="number" inputmode="decimal" min="0" step="0.01" value="${m && m.pack_price != null ? m.pack_price : ''}" placeholder="Empty = pieces × price"></label>` : ''}
       ${MOD.has('wholesale') ? `<label class="f">Wholesale price (one piece)<input id="pr-whole" type="number" inputmode="decimal" min="0" step="0.01" value="${m && m.wholesale_price != null ? m.wholesale_price : ''}"></label>` : ''}
       <label class="f">Show at the till<select id="mi-act"><option value="1">Yes</option><option value="0" ${m && m.active === false ? 'selected' : ''}>No, hide it</option></select></label>
     </div>
@@ -112,7 +113,7 @@ acts.pd_save = el => {
     barcode: $('#mi-bc') ? $('#mi-bc').value.trim() || null : (m ? m.barcode || null : null), rx: !!($('#pr-rx') || {}).checked,
     variants, cost, stock_item_id: s.id, stock_per_sale: 1, recipe: [], serial,
     ...($('#pr-warr') ? { warranty_days: num('#pr-warr') } : {}),
-    ...($('#pr-pack') ? { pack_size: num('#pr-pack') > 1 ? num('#pr-pack') : null, pack_price: num('#pr-packp') } : {}),
+    ...($('#pr-pack') ? { pack_size: num('#pr-pack') > 1 ? num('#pr-pack') : null, pack_name: ($('#pr-packn').value || '').trim().toLowerCase() || null, pack_price: num('#pr-packp') } : {}),
     ...($('#pr-whole') ? { wholesale_price: num('#pr-whole') } : {}) }));
   const base = { stock_item_id: s.id, kind: 'count', ref: 'Opening stock', by_name: A.user.name, at: nowIso() };
   if (!m && variants) {
