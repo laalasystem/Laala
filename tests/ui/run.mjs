@@ -48,6 +48,12 @@ async function synced(page, ms = 20000) {
 }
 
 try {
+  { // every app file is saved for offline use
+    const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+    const files = [...fs.readdirSync(path.join(ROOT, 'js')).filter(f => f.endsWith('.js')).map(f => 'js/' + f), ...fs.readdirSync(path.join(ROOT, 'js/views')).map(f => 'js/views/' + f)];
+    const miss = files.filter(f => !sw.includes("'" + f + "'"));
+    ok(!miss.length, 'every app file works offline (in sw.js)' + (miss.length ? ': missing ' + miss.join(', ') : ''));
+  }
   // ---------- 1. product owner console ----------
   const { page: adm } = await newPage('console');
   await adm.goto(BASE + '/admin.html');
@@ -424,6 +430,63 @@ try {
   const bdb = await db(`select (select count(*)::int from empties) e, (select count(*)::int from night_counts) n, (select count(*)::int from orders where tab is not null) t,
     (select coalesce(sum(amount),0)::numeric from payments where empties_id is not null) dep, (select coalesce(sum(amount),0)::numeric from payments p join orders o on o.id = p.order_id where o.place = 'Gate') gate`);
   ok(bdb[0].e === 3 && bdb[0].n === 1 && bdb[0].t === 1 && Number(bdb[0].dep) === 25 && Number(bdb[0].gate) === 1500, 'tabs, empties, night count and gate money upload (deposit kept L$' + bdb[0].dep + ', gate L$' + bdb[0].gate + ')');
+
+  // ---- salon: bookings, who did the service, commission ----
+  await addClient('Glow Beauty Salon', 'salon', 'owner7@salon.test', {});
+  const sl = await setupOwner('Esther Doe', 'owner7@salon.test', '7777');
+  const Sl = sl.page;
+  ok((await navOf(Sl)).includes('Bookings'), 'a salon gets Bookings');
+  await local(Sl, async () => {
+    const S = await import('/js/store.js');
+    S.save('staff', { name: 'Mary Kpan', role: 'cashier', commission_pct: 40, active: true, pay_unit: 'month' });
+    S.save('staff', { name: 'Grace Tarr', role: 'cashier', commission_pct: 30, active: true, pay_unit: 'month' });
+    const cat = n => S.all('categories', c => c.name === n)[0].id;
+    S.save('menu_items', { name: 'Braids', category_id: cat('Braids'), area: 'Services', station: 'none', price: 30, currency: 'USD', options: [], active: true, sort: 0 });
+    S.save('menu_items', { name: 'Haircut', category_id: cat('Barbing'), area: 'Services', station: 'none', price: 5, currency: 'USD', options: [], active: true, sort: 1 });
+  });
+  await Sl.click('nav.nav a[data-v=settings]'); await Sl.click('[data-act=st_tab][data-v=staff]');
+  await Sl.click('[data-act=sf_edit]:has-text("Mary Kpan")');
+  ok((await Sl.inputValue('#sf-comm')) === '40', 'each stylist has their own commission % in Settings → Staff');
+  await Sl.click('#modal [data-act=mclose]');
+  await Sl.click('nav.nav a[data-v=bookings]');
+  const book = async (name, staff, time) => {
+    await Sl.click('[data-act=bk_new]');
+    await Sl.fill('#bk-name', name); await Sl.fill('#bk-phone', '0770 111 222');
+    await Sl.selectOption('#bk-svc', { label: 'Braids' }); await Sl.selectOption('#bk-staff', { label: staff });
+    await Sl.fill('#bk-time', time); await Sl.fill('#bk-mins', '120');
+    await Sl.click('[data-act=bk_save]');
+  };
+  await book('Joyce Weah', 'Mary Kpan', '10:00');
+  await Sl.waitForSelector('[data-act=bk_start]');
+  await book('Ruth Cole', 'Mary Kpan', '11:00');
+  await Sl.waitForSelector('#bk-msg:has-text("already has Joyce")');
+  ok(true, 'booking Mary at 11:00 is refused because she has Joyce until 12:00');
+  await Sl.selectOption('#bk-staff', { label: 'Grace Tarr' }); await Sl.click('[data-act=bk_save]');
+  await Sl.waitForSelector('#modal .ov', { state: 'detached' }).catch(() => {});
+  ok((await Sl.locator('[data-act=bk_start]').count()) === 2, 'Ruth is booked with Grace instead');
+  await shot(Sl, '24-salon-bookings');
+  await Sl.click('.bk:has-text("Joyce") [data-act=bk_start]');
+  await Sl.waitForSelector('.ln:has-text("Braids · Mary Kpan")');
+  ok(true, 'starting Joyce\'s booking opens her bill with Braids done by Mary');
+  await Sl.click('.it:has-text("Haircut")');
+  await Sl.waitForSelector('[data-act=_pkst]');
+  await Sl.click('[data-act=_pkst]:has-text("Grace Tarr")');
+  await Sl.waitForSelector('.ln:has-text("Haircut · Grace Tarr")');
+  ok(true, 'adding a service asks who did it');
+  await shot(Sl, '25-salon-bill');
+  await payOrange(Sl);
+  await Sl.click('nav.nav a[data-v=bookings]');
+  ok((await Sl.textContent('#main')).includes('Done ✓') && (await Sl.textContent('#main')).includes('earns $12.00'), 'after paying, Joyce\'s booking is done and Mary earned $12 (40% of $30) today');
+  await Sl.click('nav.nav a[data-v=team]');
+  const pr = await Sl.textContent('#main');
+  ok(pr.includes('Mary Kpan') && pr.includes('+$12.00 commission') && pr.includes('+$1.50 commission'), 'payroll adds commission: Mary $12.00, Grace $1.50');
+  await Sl.click('tr:has-text("Mary Kpan") [data-act=tm_pay]');
+  ok((await Sl.textContent('#modal')).includes('40% of $30.00 (1 services)'), 'the pay screen shows how the commission was worked out');
+  await shot(Sl, '26-salon-commission');
+  await Sl.click('#modal [data-act=mclose]');
+  await synced(Sl);
+  const sdb = await db(`select (select count(*)::int from appointments) a, (select count(*)::int from order_items where staff_name is not null) l, (select commission_pct from staff where name = 'Mary Kpan') c`);
+  ok(sdb[0].a === 2 && sdb[0].l === 2 && Number(sdb[0].c) === 40, 'bookings, who did each service and commission % upload');
 
   // ---- boutique: sizes and colours ----
   await addClient('Kiki Fashion', 'boutique', 'owner4@fashion.test', {});

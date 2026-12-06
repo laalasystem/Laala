@@ -10,6 +10,7 @@ import { dayMoney, closeDay } from './money.js';
 import { lowStock, expiringSoon, lowSizes } from './stock.js';
 import { accountOf } from './shifts.js';
 import { insuranceOwed } from './insurance.js';
+import { bookingsLeft } from './salon.js';
 import { oldTabs, lastNightCount, emptiesNow } from './bar.js';
 
 const MOMO = ['Orange Money', 'MTN MoMo'];
@@ -76,6 +77,7 @@ export function vToday() {
       <div class="card tile"><span class="td-lab">Cash in drawer</span><b class="num">${usd(m.expectU)}</b><span class="mut small">+ ${lrd(m.expectL)}</span></div>
       <div class="card tile"><span class="td-lab">Mobile money</span><b class="num">${M.showMain(momoU, r)}</b><span class="mut small">Orange + MTN</span></div>
       ${MOD.has('credit') ? `<button class="card tile" data-act="sh_nav" data-v="money"><span class="td-lab">Customers owe you</span><b class="num">${M.showMain(owed, r)}</b><span class="mut small">${ow.length} customer${ow.length === 1 ? '' : 's'}</span></button>` : ''}
+      ${MOD.has('appointments') ? (L => `<button class="card tile" data-act="sh_nav" data-v="bookings"><span class="td-lab">Bookings still to come today</span><b class="num">${L.length}</b><span class="mut small">${L[0] ? 'Next: ' + esc(L[0].customer) + ' ' + new Date(L[0].at).toTimeString().slice(0, 5) : 'Bookings'}</span></button>`)(bookingsLeft()) : ''}
       ${MOD.has('empties') ? (n => `<button class="card tile" data-act="sh_nav" data-v="empties"><span class="td-lab">Crates with customers</span><b class="num">${n.outCrates}</b><span class="mut small">Empties</span></button>`)(emptiesNow()) : ''}
       ${MOD.has('insurance') ? `<button class="card tile" data-act="sh_nav" data-v="claims"><span class="td-lab">Insurance owes you</span><b class="num">${M.showMain(insuranceOwed(), r)}</b><span class="mut small">Claims</span></button>` : ''}
       <button class="card tile${low ? ' hot' : ''}" data-act="sh_nav" data-v="stock"><span class="td-lab">Running low</span><b class="num">${low} item${low === 1 ? '' : 's'}</b><span class="mut small">Tap to see</span></button>

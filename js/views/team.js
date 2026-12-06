@@ -10,6 +10,8 @@ import * as K from '../pdfkit.js';
 import { saveBlob } from '../print.js';
 import { lateMins } from './dash.js';
 import { shiftId } from './shifts.js';
+import { commissionFor } from './salon.js';
+import * as MOD from '../modules.js';
 
 const pad = n => String(n).padStart(2, '0');
 const thisMonth = () => new Date().toISOString().slice(0, 7);
@@ -18,7 +20,7 @@ const shiftMonth = (p, n) => { const d = new Date(p + '-15T12:00:00'); d.setMont
 const toUsd = (a, cur) => cur === 'LRD' ? Number(a) / M.rate() : Number(a);
 export const PAYROLL = { late_fee: 0, grace: 10 };
 const pset = () => ({ ...PAYROLL, ...(M.settings().payroll || {}) });
-const payable = () => M.activeStaff().filter(s => s.pay_rate != null && Number(s.pay_rate) > 0 && s.pay_unit !== 'event');
+const payable = () => M.activeStaff().filter(s => (s.pay_rate != null && Number(s.pay_rate) > 0 && s.pay_unit !== 'event') || (MOD.has('commission') && commissionFor(s, period).comm > 0));
 
 let tab = 'payroll', period = thisMonth(), week = null;
 export function vTeam() {
@@ -40,7 +42,8 @@ export function calcPay(s, p) {
   const sum = k => sm.filter(x => x.kind === k).reduce((a, x) => a + toUsd(x.amount, x.currency), 0);
   const late = lates.length * (Number(pset().late_fee) || 0);
   const r = { days, hours: Math.round(hours * 10) / 10, lateTimes: lates.length, lateMin, base: Math.round(base * 100) / 100, bonus: sum('bonus'), advances: sum('advance'), deductions: sum('deduction'), late, items: sm };
-  r.net = Math.round((r.base + r.bonus - r.advances - r.deductions - r.late) * 100) / 100;
+  const cm = commissionFor(s, p); r.comm = cm.comm; r.commN = cm.n; r.commSales = cm.sales; r.commPct = cm.pct;
+  r.net = Math.round((r.base + r.comm + r.bonus - r.advances - r.deductions - r.late) * 100) / 100;
   return r;
 }
 const slip = (s, p) => S.all('payroll', x => x.staff_id === s.id && x.period === p)[0] || null;
@@ -56,7 +59,7 @@ function vPayroll() {
     ${missing.length ? `<div class="info">No pay rate yet for: ${missing.map(s => esc(s.name)).join(', ')}. Set it in Settings → Staff (rate per month, day or hour).</div>` : ''}
     <div class="card tbl-scroll"><table><thead><tr><th>Staff</th><th class="n">Days</th><th class="n">Hours</th><th class="n">Late</th><th class="n">Pay</th><th class="n">+ Bonus</th><th class="n">− Advances</th><th class="n">− Deductions</th><th class="n">Net</th><th></th></tr></thead><tbody>
       ${rows.map(([s, c, sl]) => `<tr><td><b>${esc(s.name)}</b><br><span class="mut small">${usd(s.pay_rate)} / ${esc(s.pay_unit)}</span></td><td class="n">${c.days}</td><td class="n">${c.hours}</td><td class="n">${c.lateTimes ? c.lateTimes + '×' + (c.late ? '<br><span class="small" style="color:var(--flame-d)">−' + usd(c.late) + '</span>' : '') : '—'}</td>
-        <td class="n">${usd(c.base)}</td><td class="n">${c.bonus ? usd(c.bonus) : '—'}</td><td class="n">${c.advances ? usd(c.advances) : '—'}</td><td class="n">${c.deductions ? usd(c.deductions) : '—'}</td>
+        <td class="n">${usd(c.base)}${c.comm ? `<br><span class="small" style="color:var(--pay)">+${usd(c.comm)} commission</span>` : ''}</td><td class="n">${c.bonus ? usd(c.bonus) : '—'}</td><td class="n">${c.advances ? usd(c.advances) : '—'}</td><td class="n">${c.deductions ? usd(c.deductions) : '—'}</td>
         <td class="n"><b>${usd(sl && sl.status === 'paid' ? sl.net : c.net)}</b></td><td class="n">${sl && sl.status === 'paid' ? `<span class="tag green">paid</span><br><button class="btn sm ghost" data-act="tm_slip" data-id="${s.id}">Payslip</button>` : `<button class="btn sm go" data-act="tm_pay" data-id="${s.id}">Pay</button>`}</td></tr>`).join('') || '<tr><td colspan="10" class="mut">No staff with a pay rate yet.</td></tr>'}</tbody></table></div>
     <div class="card" style="margin-top:14px;max-width:560px"><h2>Lateness rule</h2><p class="mut small">Shift start times are set per person in Settings → Staff. Coming more than ${ps.grace} minutes after it counts as late.</p>
       <div class="row"><label class="f" style="margin:0">Deduct per late arrival (US$, 0 = none)<input id="tm-late" type="number" inputmode="decimal" value="${esc(ps.late_fee)}" ${owner ? '' : 'disabled'}></label>${owner ? '<button class="btn" style="flex:none;align-self:flex-end" data-act="tm_rule">Save</button>' : ''}</div></div>`;
@@ -70,6 +73,7 @@ acts.tm_pay = el => {
   const s = S.get('staff', el.dataset.id), c = calcPay(s, period);
   openModal(`${mhead('Pay ' + esc(s.name) + ' · ' + monthName(period))}
     <table><tbody><tr><td>${s.pay_unit === 'month' ? 'Monthly pay' : s.pay_unit === 'day' ? c.days + ' day(s) × ' + usd(s.pay_rate) : c.hours + ' hour(s) × ' + usd(s.pay_rate)}</td><td class="n">${usd(c.base)}</td></tr>
+    ${c.comm ? `<tr><td>+ Commission: ${c.commPct}% of ${usd(c.commSales)} (${c.commN} services)</td><td class="n">${usd(c.comm)}</td></tr>` : ''}
     ${c.bonus ? `<tr><td>+ Bonus</td><td class="n">${usd(c.bonus)}</td></tr>` : ''}${c.advances ? `<tr><td>− Advances already given</td><td class="n">−${usd(c.advances)}</td></tr>` : ''}
     ${c.deductions ? `<tr><td>− Deductions</td><td class="n">−${usd(c.deductions)}</td></tr>` : ''}${c.late ? `<tr><td>− Late ${c.lateTimes} time(s)</td><td class="n">−${usd(c.late)}</td></tr>` : ''}
     <tr><td><b>Net pay</b></td><td class="n"><b>${usd(c.net)}</b><br><span class="mut small">${lrd(c.net * M.rate())}</span></td></tr></tbody></table>
@@ -80,14 +84,14 @@ acts.tm_pay = el => {
 };
 acts.tm_paygo = el => {
   const s = S.get('staff', el.dataset.id), c = calcPay(s, period), m = $('#tp-m').value, cur = $('#tp-c').value;
-  const row = S.save('payroll', Object.assign(slip(s, period) || { period, staff_id: s.id }, { staff_name: s.name, days: c.days, hours: c.hours, late_mins: c.lateMin, base: c.base, bonus: c.bonus, advances: c.advances, deductions: c.deductions + c.late, net: c.net, currency: cur, status: 'paid', paid_at: nowIso(), method: m, note: $('#tp-n').value.trim() || null }));
+  const row = S.save('payroll', Object.assign(slip(s, period) || { period, staff_id: s.id }, { staff_name: s.name, days: c.days, hours: c.hours, late_mins: c.lateMin, base: c.base, commission: c.comm || 0, bonus: c.bonus, advances: c.advances, deductions: c.deductions + c.late, net: c.net, currency: cur, status: 'paid', paid_at: nowIso(), method: m, note: $('#tp-n').value.trim() || null }));
   if (m === 'Cash from the drawer') S.save('expenses', { day: M.today(), description: 'Salary ' + monthName(period) + ': ' + s.name, amount: cur === 'LRD' ? Math.round(c.net * M.rate()) : c.net, currency: cur, taken_by: s.name, given_by: A.user.name, shift_id: shiftId() });
   M.log('Paid salary', `${s.name} · ${monthName(period)} · ${usd(c.net)} · ${m}`);
   closeModal(); render(); sendSlip(s, row);
 };
 acts.tm_slip = el => { const s = S.get('staff', el.dataset.id); sendSlip(s, slip(s, period)); };
 function sendSlip(s, sl) {
-  const p = sl.period, msg = `*${M.bizName()}* — payslip for ${monthName(p)}\n\n${s.name}\nDays worked: ${sl.days} · hours: ${sl.hours}\nPay: ${usd(sl.base)}` + (Number(sl.bonus) ? `\nBonus: +${usd(sl.bonus)}` : '') + (Number(sl.advances) ? `\nAdvances: −${usd(sl.advances)}` : '') + (Number(sl.deductions) ? `\nDeductions: −${usd(sl.deductions)}` : '') +
+  const p = sl.period, msg = `*${M.bizName()}* — payslip for ${monthName(p)}\n\n${s.name}\nDays worked: ${sl.days} · hours: ${sl.hours}\nPay: ${usd(sl.base)}` + (Number(sl.commission) ? `\nCommission: +${usd(sl.commission)}` : '') + (Number(sl.bonus) ? `\nBonus: +${usd(sl.bonus)}` : '') + (Number(sl.advances) ? `\nAdvances: −${usd(sl.advances)}` : '') + (Number(sl.deductions) ? `\nDeductions: −${usd(sl.deductions)}` : '') +
     `\n*Net paid: ${sl.currency === 'LRD' ? lrd(sl.net * M.rate()) : usd(sl.net)}* (${sl.method})\n\nThank you for your work! 🙏`;
   sendMenu({ title: 'Payslip · ' + s.name, phone: s.phone, phoneLabel: "Staff member's WhatsApp number", message: msg, makePdf: () => slipPdf(s, sl) });
 }
@@ -97,7 +101,8 @@ async function slipPdf(s, sl) {
   K.tiles(P, [{ label: 'Days worked', value: String(sl.days) }, { label: 'Hours', value: String(sl.hours) }, { label: 'Net pay', value: usd(sl.net), tone: 'good', sub: lrd(sl.net * M.rate()) }], 3);
   const items = S.all('staff_money', x => x.staff_id === s.id && x.period === sl.period);
   K.table(P, [{ h: 'Item', w: 120 }, { h: 'Amount', w: 40, a: 'right' }], [
-    ['Pay (' + usd(s.pay_rate) + ' per ' + s.pay_unit + ')', usd(sl.base)],
+    ['Pay (' + usd(s.pay_rate || 0) + ' per ' + s.pay_unit + ')', usd(sl.base)],
+    ...(Number(sl.commission) ? [['Commission', '+' + usd(sl.commission)]] : []),
     ...items.map(x => [{ advance: 'Advance', bonus: 'Bonus', deduction: 'Deduction' }[x.kind] + ' · ' + x.day + (x.reason ? ' · ' + x.reason : ''), (x.kind === 'bonus' ? '+' : '−') + money(x.amount, x.currency)]),
     ...(Number(sl.deductions) > items.filter(x => x.kind === 'deduction').reduce((a, x) => a + toUsd(x.amount, x.currency), 0) + 0.004 ? [['Lateness', '−' + usd(Number(sl.deductions) - items.filter(x => x.kind === 'deduction').reduce((a, x) => a + toUsd(x.amount, x.currency), 0))]] : [])],
     { total: ['Net paid · ' + (sl.method || ''), sl.currency === 'LRD' ? lrd(sl.net * M.rate()) : usd(sl.net)] });

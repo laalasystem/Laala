@@ -128,6 +128,7 @@ acts.sf_edit = el => {
     <label class="f">Skills / jobs they can do<input id="sf-skills" value="${esc(s ? s.skills || '' : '')}" placeholder="Waiter, cook, usher, decorator…"></label>
     <div class="row"><label class="f" style="margin:0">Pay rate (US$)<input id="sf-rate" type="number" inputmode="decimal" value="${s && s.pay_rate != null ? s.pay_rate : ''}"></label>
       <label class="f" style="margin:0">Per<select id="sf-per">${['event', 'day', 'hour', 'month'].map(u => `<option ${(s ? s.pay_unit : (M.isEventRole(presetRole) ? 'event' : 'month')) === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label></div>
+    ${MOD.has('commission') ? `<label class="f">Commission % on their services<input id="sf-comm" type="number" min="0" max="100" value="${s && s.commission_pct != null ? s.commission_pct : ''}" placeholder="e.g. 40"></label>` : ''}
     <label class="f">Shift starts (to see who is late)<input id="sf-shift" type="time" value="${esc(s ? s.shift_start || '' : '')}"></label>
     <label class="f">Phone<input id="sf-phone" type="tel" value="${esc(s ? s.phone || '' : '')}"></label>
     <label class="f">Status<select id="sf-active"><option value="1">Working here</option><option value="0" ${s && s.active === false ? 'selected' : ''}>Left / switched off</option></select></label></div>
@@ -152,7 +153,7 @@ acts.sf_save = async el => {
   if (pin) for (const x of S.all('staff')) if ((!s || x.id !== s.id) && await M.checkPin(x, pin)) return toast('Choose a different PIN');
   const rate = $('#sf-rate').value;
   const row = Object.assign(s || {}, { name, role, active, shift_start: $('#sf-shift').value || null, phone: $('#sf-phone').value.trim() || null,
-    unit: $('#sf-unit').value, skills: $('#sf-skills').value.trim() || null, pay_rate: rate === '' ? null : Number(rate), pay_unit: $('#sf-per').value }, pin ? await M.makePin(pin) : {}, newPhoto ? { photo: newPhoto } : {});
+    unit: $('#sf-unit').value, skills: $('#sf-skills').value.trim() || null, pay_rate: rate === '' ? null : Number(rate), pay_unit: $('#sf-per').value }, $('#sf-comm') ? { commission_pct: $('#sf-comm').value === '' ? null : Math.min(100, Math.max(0, Number($('#sf-comm').value))) } : {}, pin ? await M.makePin(pin) : {}, newPhoto ? { photo: newPhoto } : {});
   ensureStaffNo(row);
   S.save('staff', row); M.log(s ? 'Changed staff details' : 'Added staff', name + ' (' + M.ROLES[role] + ') · ' + row.staff_no);
   render();

@@ -440,3 +440,5 @@ button.tile:hover{border-color:var(--line2)}
 /* the top bar already names the screen */
 .main .page-h > h1, .main .page-h > div > h1{display:none}
 .main .page-h:has(> h1:only-child){display:none}
+/* salon bookings: buttons keep their own width */
+.bk-act > * { flex: none; }

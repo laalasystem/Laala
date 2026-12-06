@@ -7,6 +7,7 @@ export const STARTER = {
   hotel:       { cats: [['Rooms', 'Rooms'], ['Restaurant', 'Food'], ['Bar', 'Drinks']], tables: 8 },
   shop:        { cats: [['Food items', 'Products'], ['Drinks', 'Products'], ['Household', 'Products'], ['Phone and cards', 'Products'], ['Other', 'Products']], tables: 0 },
   supermarket: { cats: [['Rice, flour and grains', 'Products'], ['Oil and cooking', 'Products'], ['Drinks', 'Products'], ['Toiletries', 'Products'], ['Cleaning', 'Products'], ['Baby', 'Products'], ['Other', 'Products']], tables: 0 },
+  salon:       { cats: [['Hair', 'Services'], ['Braids', 'Services'], ['Barbing', 'Services'], ['Nails', 'Services'], ['Hair products', 'Products']], tables: 0 },
   boutique:    { cats: [['Dresses', 'Products'], ['Tops and shirts', 'Products'], ['Trousers and jeans', 'Products'], ['Shoes', 'Products'], ['Bags and accessories', 'Products'], ['Children', 'Products'], ['Other', 'Products']], tables: 0 },
   pharmacy:    { cats: [['Pain and fever', 'Products'], ['Antibiotics', 'Products'], ['Malaria', 'Products'], ['Vitamins', 'Products'], ['Baby care', 'Products'], ['First aid', 'Products'], ['Other', 'Products']], tables: 0 },
 };
