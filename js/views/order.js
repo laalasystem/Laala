@@ -15,6 +15,7 @@ import { layawayStart, pickUnit, unitPrice, setWholesale } from './extras.js';
 import { onlyExpired } from './stock.js';
 import { tabOk } from './bar.js';
 import { pickStylist } from './salon.js';
+import { pickSerial, serialOf } from './phoneshop.js';
 
 let draft = null;   // a new bill that has no items yet
 
@@ -120,6 +121,7 @@ acts.od_scan = el => {
   const q = String(el.value || '').trim(); if (!q) return;
   const all = S.all('menu_items', m => m.active !== false);
   const hit = all.find(m => m.barcode && String(m.barcode) === q) || (() => { const f = all.filter(m => m.name.toLowerCase().includes(q.toLowerCase())); return f.length === 1 ? f[0] : null; })();
+  if (!hit && MOD.has('serials')) { const x = serialOf(q); if (x && x.status === 'in_stock') { acts.it_add({ dataset: { id: x.item_id, serial: x.imei } }); A.q = ''; el.value = ''; return; } if (x) return toast('That phone was already sold (' + x.status + ')'); }
   if (!hit) return toast('No product with that code');
   acts.it_add({ dataset: { id: hit.id } });
   A.q = ''; el.value = ''; const g = $('#od-items'); if (g) g.innerHTML = itemsGrid();
@@ -139,6 +141,8 @@ acts.it_add = async el => {
   const unit = el.dataset.unit || null;
   // supermarket: one piece or a whole carton
   if (!unit && MOD.has('cartons') && Number(m.pack_size) > 1) return pickUnit(m, !!(order() || {}).wholesale, u => acts.it_add({ dataset: { id: m.id, variant: variant || '', unit: u } }));
+  const serial = el.dataset.serial || null;
+  if (!serial && m.serial && MOD.has('serials')) return pickSerial(m, imei => acts.it_add({ dataset: { id: m.id, serial: imei } }));
   const staffId = el.dataset.staff || null;
   if (!staffId && MOD.has('commission') && m.area === 'Services') return pickStylist(m, sid => acts.it_add({ dataset: { id: m.id, staff: sid } }));
   const who = staffId ? S.get('staff', staffId) : null;
@@ -149,12 +153,12 @@ acts.it_add = async el => {
   const per = unit === 'carton' ? Number(m.pack_size) : null;
   const price = MOD.isRetail() ? unitPrice(m, unit, o.wholesale) : M.priceNow(m);
   if (!(await tabOk(o, price / (m.currency === 'LRD' ? M.rate() : 1)))) return;
-  const ex = M.orderLines(o.id).find(l => l.item_id === m.id && (l.variant || null) === variant && (Number(l.per) || null) === per && !l.void && !Number(l.sent_qty) && !l.note && Number(l.price) === price && (l.staff_id || null) === staffId);
+  const ex = M.orderLines(o.id).find(l => l.item_id === m.id && (l.variant || null) === variant && (Number(l.per) || null) === per && !l.void && !Number(l.sent_qty) && !l.note && Number(l.price) === price && (l.staff_id || null) === staffId && !serial && !l.serial);
   if (ex) { ex.qty = Number(ex.qty) + 1; S.save('order_items', ex); }
-  else S.save('order_items', { order_id: o.id, item_id: m.id, name: variant ? `${m.name} (${variant})` : per ? `${m.name} (carton of ${per})` : who ? `${m.name} · ${who.name}` : m.name, variant, per, staff_id: staffId, staff_name: who ? who.name : null, qty: 1, price, currency: m.currency, area: m.area, station: m.station, options: [], note: '', sent_qty: 0, void: false });
+  else S.save('order_items', { order_id: o.id, item_id: m.id, name: variant ? `${m.name} (${variant})` : per ? `${m.name} (carton of ${per})` : who ? `${m.name} · ${who.name}` : serial ? `${m.name} · IMEI ${serial}${Number(m.warranty_days) > 0 ? ' · ' + m.warranty_days + ' days warranty' : ''}` : m.name, variant, per, serial, staff_id: staffId, staff_name: who ? who.name : null, qty: 1, price, currency: m.currency, area: m.area, station: m.station, options: [], note: '', sent_qty: 0, void: false });
   M.refreshTotals(o); refresh();
 };
-acts.ln_inc = async el => { const l = S.get('order_items', el.dataset.id); if (!l) return; if (!(await tabOk(order(), Number(l.price) / (l.currency === 'LRD' ? M.rate() : 1)))) return; l.qty = Number(l.qty) + 1; S.save('order_items', l); M.refreshTotals(order()); refresh(); };
+acts.ln_inc = async el => { const l = S.get('order_items', el.dataset.id); if (!l) return; if (l.serial) return toast('Each phone has its own IMEI. Tap the product again to add another.'); if (!(await tabOk(order(), Number(l.price) / (l.currency === 'LRD' ? M.rate() : 1)))) return; l.qty = Number(l.qty) + 1; S.save('order_items', l); M.refreshTotals(order()); refresh(); };
 acts.ln_dec = async el => {
   const l = S.get('order_items', el.dataset.id); if (!l) return;
   const sent = Number(l.sent_qty || 0);

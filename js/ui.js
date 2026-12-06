@@ -13,7 +13,9 @@ let modalOnClose = null;
 export function openModal(html, { wide = false, onClose = null } = {}) {
   modalOnClose = onClose;
   $('#modal').innerHTML = `<div class="ov" data-act="ovclose"><div class="box${wide ? ' wide' : ''}" role="dialog" aria-modal="true">${html}</div></div>`;
-  const f = $('#modal [autofocus]'); if (f) setTimeout(() => f.focus(), 30);
+  const f = $('#modal [autofocus]'), was = document.activeElement;
+  // focus the first box, unless the person (or a scanner) already started typing in another box
+  if (f) setTimeout(() => { const a = document.activeElement; if (f.isConnected && (a === was || !a || a === document.body || !a.closest('#modal'))) f.focus(); }, 30);
 }
 export function closeModal() {
   $('#modal').innerHTML = '';

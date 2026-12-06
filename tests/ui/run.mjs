@@ -257,6 +257,7 @@ try {
     if (f.qty != null) await page.fill('#pr-qty', String(f.qty));
     if (f.batch) { await page.fill('#pr-batch', f.batch); await page.fill('#pr-exp', f.exp); }
     if (f.rx) await page.check('#pr-rx');
+    if (f.imeis) { await page.check('#pr-serial'); await page.fill('#pr-imeis', f.imeis.join('\n')); await page.fill('#pr-warr', String(f.warr || 0)); }
     if (f.sizes) { await page.click(`[data-act=pd_sizeset]:has-text("${f.sizes}")`); await page.fill('#pr-cols', f.cols); await page.dispatchEvent('#pr-cols', 'input');
       for (const [id, n] of Object.entries(f.grid)) await page.fill('#' + id, String(n)); }
     await page.click('[data-act=pd_save]');
@@ -488,6 +489,80 @@ try {
   const sdb = await db(`select (select count(*)::int from appointments) a, (select count(*)::int from order_items where staff_name is not null) l, (select commission_pct from staff where name = 'Mary Kpan') c`);
   ok(sdb[0].a === 2 && sdb[0].l === 2 && Number(sdb[0].c) === 40, 'bookings, who did each service and commission % upload');
 
+  // ---- phone shop: IMEI, warranty, repairs ----
+  await addClient('Smart Phones LR', 'phoneshop', 'owner8@phone.test', {});
+  const ps = await setupOwner('Varney Kamara', 'owner8@phone.test', '8888');
+  const Ph = ps.page;
+  ok((await navOf(Ph)).includes('Repairs'), 'a phone shop gets Repairs');
+  await newProduct(Ph, { name: 'Tecno Spark 20', price: 120, cost: 90, imeis: ['356000000000011', '356000000000029'], warr: 90 });
+  ok((await local(Ph, async () => (await import('/js/store.js')).all('serials', x => x.status === 'in_stock').length)) === 2, 'a phone is added with the IMEI of each one (2 in stock)');
+  await Ph.click('nav.nav a[data-v=stock]');
+  await Ph.click('[data-act=pd_recv][data-id=""]');
+  await Ph.selectOption('#rv-item', { label: 'Tecno Spark 20' });
+  await Ph.waitForSelector('#rv-imeis');
+  await Ph.fill('#rv-imeis', '356000000000011');
+  await Ph.click('[data-act=prv_save]');
+  await Ph.waitForSelector('text=already in stock');
+  ok(true, 'receiving an IMEI that is already in stock is refused');
+  await Ph.fill('#rv-imeis', '356000000000037\n356000000000045'); await Ph.fill('#rv-cost', '88');
+  await Ph.click('[data-act=prv_save]');
+  await Ph.waitForSelector('text=Received 2');
+  ok((await Ph.textContent('.list')).includes('4'), 'receiving 2 more phones by IMEI makes 4 in stock');
+  await Ph.click('nav.nav a[data-v=sell]');
+  await Ph.click('.it:has-text("Tecno Spark 20")');
+  await Ph.waitForSelector('#ps-scan');
+  ok((await Ph.locator('[data-act=_psel]').count()) === 4, 'selling a phone asks which one, showing the 4 IMEIs in stock');
+  await Ph.fill('#ps-scan', '356000000000029'); await Ph.press('#ps-scan', 'Enter');
+  await Ph.waitForSelector('.ln:has-text("IMEI 356000000000029")');
+  ok((await Ph.textContent('.ln')).includes('90 days warranty'), 'the bill shows the IMEI and the 90-day warranty');
+  await Ph.click('.ln [data-act=ln_inc]');
+  await Ph.waitForSelector('text=its own IMEI');
+  ok((await Ph.locator('.ln').count()) === 1, 'the + button cannot add a second phone with the same IMEI');
+  await shot(Ph, '27-phone-imei-sale');
+  await payOrange(Ph);
+  const sold = await local(Ph, async () => { const S = await import('/js/store.js'); const x = S.all('serials', x => x.imei === '356000000000029')[0]; const K = await import('/js/views/stock.js'); const m = S.all('menu_items', m => m.name === 'Tecno Spark 20')[0]; return { st: x.status, w: x.warranty_until, left: K.onHand(m.stock_item_id) }; });
+  ok(sold.st === 'sold' && sold.w && sold.left === 3, 'after payment that IMEI is sold with a warranty date and 3 phones are left');
+  // warranty check and a repair under warranty
+  await Ph.click('nav.nav a[data-v=repairs]');
+  await Ph.fill('#wq', '356000000000029'); await Ph.click('[data-act=wq_go]');
+  await Ph.waitForSelector('#wq-res');
+  ok((await Ph.textContent('#wq-res')).includes('Under warranty until'), 'checking the IMEI shows it is under warranty');
+  await Ph.click('[data-act=rp_new]');
+  await Ph.waitForFunction(() => document.activeElement && document.activeElement.id === 'rp-name');
+  await Ph.fill('#rp-name', 'Joseph Doe'); await Ph.fill('#rp-phone', '0777 555 444');
+  await Ph.fill('#rp-imei', '356000000000029'); await Ph.dispatchEvent('#rp-imei', 'input');
+  await Ph.waitForSelector('#rp-warr');
+  ok((await Ph.inputValue('#rp-dev')) === 'Tecno Spark 20' && await Ph.isChecked('#rp-warr'), 'a repair ticket for that IMEI fills the model and offers a free warranty repair');
+  await Ph.fill('#rp-prob', 'Not charging');
+  await Ph.click('[data-act=rp_save]');
+  await Ph.waitForSelector('#modal .due');
+  ok((await Ph.textContent('#modal .due')).includes('Free'), 'the warranty repair is free');
+  await Ph.click('#modal [data-act=mclose]');
+  // a paid repair
+  await Ph.click('[data-act=rp_new]');
+  await Ph.waitForFunction(() => document.activeElement && document.activeElement.id === 'rp-name');
+  await Ph.fill('#rp-name', 'Mercy Kollie'); await Ph.fill('#rp-phone', '0886 777 888'); await Ph.fill('#rp-dev', 'Samsung A10'); await Ph.fill('#rp-prob', 'Broken screen');
+  await Ph.fill('#rp-price', '40'); await Ph.fill('#xp-amt', '10');
+  await Ph.click('[data-act=rp_save]');
+  await Ph.waitForSelector('#modal .due');
+  ok((await Ph.textContent('#modal .due')).includes('$30.00'), 'a $40 screen repair with a $10 deposit leaves $30 to pay');
+  await Ph.click('#modal [data-act=rp_stage][data-v=ready]');
+  await Ph.waitForSelector('#modal a:has-text("ready")');
+  ok(true, 'when it is ready there is a WhatsApp "ready" message');
+  await Ph.click('#modal [data-act=rp_stage][data-v=collected]');
+  await Ph.waitForSelector('text=Take the payment first');
+  ok(true, 'it cannot be collected before it is paid');
+  await Ph.fill('#xp-amt', '30'); await Ph.click('#modal [data-act=rp_pay]');
+  await Ph.waitForSelector('#modal .due:has-text("Fully paid")');
+  await Ph.click('#modal [data-act=rp_stage][data-v=collected]');
+  await Ph.waitForSelector('#modal [data-act=rp_stage][data-v=collected].on');
+  await shot(Ph, '28-phone-repair');
+  await Ph.click('#modal [data-act=mclose]');
+  await synced(Ph);
+  const pdb = await db(`select (select count(*)::int from serials) s, (select count(*)::int from serials where status = 'sold') sold, (select count(*)::int from repairs) r,
+    (select coalesce(sum(amount),0)::numeric from payments where repair_id is not null) rp`);
+  ok(pdb[0].s === 4 && pdb[0].sold === 1 && pdb[0].r === 2 && Number(pdb[0].rp) === 40, 'IMEIs, sales, repairs and repair payments upload');
+
   // ---- boutique: sizes and colours ----
   await addClient('Kiki Fashion', 'boutique', 'owner4@fashion.test', {});
   const bq = await setupOwner('Kiki Doe', 'owner4@fashion.test', '2222');
@@ -550,6 +625,7 @@ try {
   // ---- tailoring ----
   await B.click('nav.nav a[data-v=tailoring]');
   await B.click('[data-act=tj_new]');
+  await B.waitForFunction(() => document.activeElement && document.activeElement.id === 'tj-name');
   await B.fill('#tj-name', 'Comfort Weah'); await B.fill('#tj-phone', '0886 444 555'); await B.fill('#tj-garment', 'Kaftan');
   await B.fill('#tj-m0', '38'); await B.fill('#tj-m1', '32'); await B.fill('#tj-price', '40'); await B.fill('#xp-amt', '15');
   await B.click('[data-act=tj_save]');

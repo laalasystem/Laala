@@ -23,16 +23,17 @@ const payUsdSum = L => L.reduce((a, p) => a + M.payUsd(p), 0);
 
 // A small "take money" box used by layaway and tailoring. Reads #xp-amt, #xp-ref and the chosen method.
 let xpm = 'cash_usd';
-const payBox = (dueUsd, label = 'Amount') => `<div class="methods" style="grid-template-columns:repeat(4,1fr)">${PAYS.map(([k, l]) => `<button class="${xpm === k ? 'on' : ''}" data-act="xp_m" data-v="${k}">${l}</button>`).join('')}</div>
+export const payBox = (dueUsd, label = 'Amount') => `<div class="methods" style="grid-template-columns:repeat(4,1fr)">${PAYS.map(([k, l]) => `<button class="${xpm === k ? 'on' : ''}" data-act="xp_m" data-v="${k}">${l}</button>`).join('')}</div>
   ${xpm === 'om' || xpm === 'momo' ? `<div class="chips" style="margin-bottom:10px"><button class="chip${xpCur === 'USD' ? ' on' : ''}" data-act="xp_cur" data-v="USD">US$</button><button class="chip${xpCur === 'LRD' ? ' on' : ''}" data-act="xp_cur" data-v="LRD">L$</button></div>` : ''}
   <div class="grid2"><label class="f">${label} (${curNow() === 'LRD' ? 'L$' : 'US$'})<input id="xp-amt" type="number" inputmode="decimal" min="0" step="0.01" placeholder="${curNow() === 'LRD' ? Math.round(dueUsd * M.rate()) : r2(dueUsd)}"></label>
   ${xpm === 'om' || xpm === 'momo' ? '<label class="f">Transaction ID<input id="xp-ref"></label>' : ''}</div>`;
 let xpCur = 'USD', redraw = null;
+export const setRedraw = f => { redraw = f; };
 const curNow = () => (PAYS.find(p => p[0] === xpm) || [])[3] || xpCur;
 acts.xp_m = el => { xpm = el.dataset.v; if (redraw) redraw(); };
 acts.xp_cur = el => { xpCur = el.dataset.v; if (redraw) redraw(); };
 // Read the box: returns a payment (not saved) or null with a message shown.
-function readPay(maxUsd) {
+export function readPay(maxUsd) {
   const a = parseFloat(($('#xp-amt') || {}).value), cur = curNow(), m = PAYS.find(p => p[0] === xpm)[2], ref = (($('#xp-ref') || {}).value || '').trim();
   if (!(a > 0)) { toast('Enter the amount received'); return null; }
   if (m !== 'Cash' && ref.length < 3) { toast('Enter the transaction ID'); return null; }

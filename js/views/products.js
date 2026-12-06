@@ -10,6 +10,7 @@ import { A, acts, inputs, render, openModal, closeModal, mhead } from '../ui.js'
 import { onHand, batchesOf, expiringSoon, lowStock, lowSizes, variantStock, variantKey } from './stock.js';
 import { readPhoto } from './idcard.js';
 import { slowSellers } from './extras.js';
+import { imeiList, checkNew, addSerials, inStock } from './phoneshop.js';
 
 const fmtQ = n => (Math.round(n * 100) / 100).toLocaleString('en-US');
 const SIGN = { purchase: 1, return: 1, sale: -1, waste: -1, adjust: 1, count: 1 };
@@ -50,6 +51,9 @@ export function productForm(m) {
       ${MOD.has('wholesale') ? `<label class="f">Wholesale price (one piece)<input id="pr-whole" type="number" inputmode="decimal" min="0" step="0.01" value="${m && m.wholesale_price != null ? m.wholesale_price : ''}"></label>` : ''}
       <label class="f">Show at the till<select id="mi-act"><option value="1">Yes</option><option value="0" ${m && m.active === false ? 'selected' : ''}>No, hide it</option></select></label>
     </div>
+    ${MOD.has('serials') ? `<label class="tgl"><input type="checkbox" id="pr-serial" ${m && m.serial ? 'checked' : ''} ${m ? 'disabled' : ''}><span><b>Each one has an IMEI or serial number</b><br><span class="mut small">Phones, tablets, laptops. Received and sold by IMEI; warranty checked by IMEI.</span></span></label>
+      <label class="f" style="max-width:260px">Warranty (days, 0 = none)<input id="pr-warr" type="number" min="0" value="${m && m.warranty_days != null ? m.warranty_days : ''}" placeholder="e.g. 90"></label>
+      ${m ? '' : '<label class="f">IMEI numbers of the ones you have now (one per line, phones only)<textarea id="pr-imeis" rows="3" placeholder="356789101112131"></textarea></label>'}` : ''}
     ${MOD.has('rx') ? `<label class="tgl"><input type="checkbox" id="pr-rx" ${m && m.rx ? 'checked' : ''}><span><b>Needs a prescription</b><br><span class="mut small">The seller writes the doctor and patient when selling it.</span></span></label>` : ''}
     ${V ? `<div class="card" style="padding:12px 14px;margin-bottom:12px"><h3>Sizes and colours</h3>
       <div class="chips" style="flex-wrap:wrap;margin:8px 0">${SIZE_SETS.map(([n, L]) => `<button class="chip" data-act="pd_sizeset" data-v="${esc(L.join(','))}">${n}</button>`).join('')}</div>
@@ -96,7 +100,9 @@ acts.pd_save = el => {
   if (V) { grid.sizes = list($('#pr-sizes').value); grid.colours = list($('#pr-cols').value); }
   const variants = V && grid.sizes.length ? { sizes: grid.sizes, colours: grid.colours } : null;
   const batch = ($('#pr-batch') || {}).value?.trim() || '', exp = ($('#pr-exp') || {}).value || '';
-  const qty = Number(($('#pr-qty') || {}).value) || 0;
+  const serial = m ? !!m.serial : !!($('#pr-serial') || {}).checked, imeis = imeiList(($('#pr-imeis') || {}).value);
+  if (!m && serial) { const e = checkNew(imeis); if (e) return toast(e); if (Number(($('#pr-qty') || {}).value) > 0 && !imeis.length) return toast('Write the IMEI of each phone'); }
+  const qty = serial ? imeis.length : Number(($('#pr-qty') || {}).value) || 0;
   if (!m && qty > 0 && MOD.typeKey() === 'pharmacy' && (!batch || !exp)) return toast('Write the batch number and expiry date');
   const num = id => { const v = ($(id) || {}).value; return v == null || v === '' ? null : Number(v); };
   let s = stockOf(m);
@@ -104,7 +110,8 @@ acts.pd_save = el => {
   const row = S.save('menu_items', Object.assign(m || { area: 'Products', station: 'none', options: [], sort: S.all('menu_items').length, online: false }, {
     name, category_id: $('#mi-cat').value || null, price, currency: cur, active: $('#mi-act').value === '1', image: photo,
     barcode: $('#mi-bc') ? $('#mi-bc').value.trim() || null : (m ? m.barcode || null : null), rx: !!($('#pr-rx') || {}).checked,
-    variants, cost, stock_item_id: s.id, stock_per_sale: 1, recipe: [],
+    variants, cost, stock_item_id: s.id, stock_per_sale: 1, recipe: [], serial,
+    ...($('#pr-warr') ? { warranty_days: num('#pr-warr') } : {}),
     ...($('#pr-pack') ? { pack_size: num('#pr-pack') > 1 ? num('#pr-pack') : null, pack_price: num('#pr-packp') } : {}),
     ...($('#pr-whole') ? { wholesale_price: num('#pr-whole') } : {}) }));
   const base = { stock_item_id: s.id, kind: 'count', ref: 'Opening stock', by_name: A.user.name, at: nowIso() };
@@ -112,6 +119,7 @@ acts.pd_save = el => {
     const cols = variants.colours.length ? variants.colours : [''];
     cols.forEach((c, i) => variants.sizes.forEach((z, j) => { const n = Number(($(`#pv-${i}-${j}`) || {}).value) || 0; if (n > 0) S.save('stock_moves', { ...base, qty: n, variant: variantKey(c, z) }); }));
   } else if (!m && qty > 0) S.save('stock_moves', { ...base, qty, batch: batch || null, expiry: exp || null });
+  if (!m && serial && imeis.length) addSerials(row, s, imeis, cost);
   M.log(m ? 'Changed a product' : 'Added a product', `${name} · ${money(price, cur)}`);
   closeModal(); toast('Saved · ' + name); render();
   return row;
@@ -164,6 +172,7 @@ acts.pd_open = el => {
     const st = variantStock(s.id), cols = m.variants.colours.length ? m.variants.colours : [''];
     sizes = `<h3>Sizes and colours</h3><div class="tbl-scroll"><table class="vgrid"><thead><tr><th></th>${m.variants.sizes.map(z => `<th>${esc(z)}</th>`).join('')}</tr></thead><tbody>${cols.map(c => `<tr><th>${esc(c || 'Pieces')}</th>${m.variants.sizes.map(z => { const v = st[variantKey(c, z)] || 0; return `<td class="${v <= 0 ? 'out' : v <= 1 ? 'lowv' : ''}">${fmtQ(v)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
+  if (m.serial) { const L = inStock(m); sizes += `<h3>IMEIs in stock (${L.length})</h3><p class="small num" id="pd-imeis">${L.map(x => esc(x.imei)).join('<br>') || 'None'}</p>`; }
   openModal(`${mhead(esc(m.name))}
     <div class="due"><div><small>In stock now</small><strong class="num">${fmtQ(n)} ${esc(s.unit)}</strong></div><div style="text-align:right"><small>Sells for</small><b>${money(m.price, m.currency)}</b>${s.cost != null ? `<br><small>Cost ${money(s.cost, s.cost_currency)}</small>` : ''}</div></div>
     <div class="grid2" style="gap:10px;margin-bottom:14px">
@@ -189,6 +198,7 @@ function recvForm(m, items) {
   let body = '';
   if (m) {
     if (m.variants) { const cols = m.variants.colours.length ? m.variants.colours : ['']; body = `<h3>How many of each came in</h3>${variantTable('rv', cols, m.variants.sizes, () => '')}`; }
+    else if (m.serial) body = `<label class="f">Scan the IMEI of each phone (one per line)<textarea id="rv-imeis" rows="4" autofocus></textarea></label>`;
     else body = `<label class="f">How many ${esc(s.unit)} came in<input id="rv-qty" type="number" inputmode="decimal" min="0" autofocus></label>`;
     body += `<div class="grid2"><label class="f">Cost of one (${m.currency === 'LRD' ? 'L$' : 'US$'})<input id="rv-cost" type="number" inputmode="decimal" min="0" step="0.01" value="${s && s.cost != null && s.cost_currency === m.currency ? s.cost : ''}"></label>
       <label class="f">Transport, customs and other costs for this delivery (optional)<input id="rv-extra" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Shared over every piece"></label>
@@ -213,7 +223,10 @@ acts.prv_save = el => {
     const cols = m.variants.colours.length ? m.variants.colours : [''];
     cols.forEach((c, i) => m.variants.sizes.forEach((z, j) => { const n = Number(($(`#rv-${i}-${j}`) || {}).value) || 0; if (n > 0) { total += n; S.save('stock_moves', { ...base, qty: n, variant: variantKey(c, z) }); } }));
   } else {
-    total = Number($('#rv-qty').value) || 0;
+    const imeis = m.serial ? imeiList($('#rv-imeis').value) : [];
+    if (m.serial) { const e = checkNew(imeis); if (e) return toast(e); }
+    total = m.serial ? imeis.length : Number($('#rv-qty').value) || 0;
+    if (m.serial && total) addSerials(m, s, imeis, cost);
     if (total > 0 && MOD.typeKey() === 'pharmacy' && (!batch || !exp)) return toast('Write the batch number and expiry date');
     if (total > 0) S.save('stock_moves', { ...base, qty: total, batch: batch || null, expiry: exp || null });
   }

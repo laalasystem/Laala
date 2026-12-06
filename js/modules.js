@@ -28,6 +28,8 @@ export const MODULES = {
   nightcount:{ label: 'Night count', note: 'Count the bottles at closing and see what is missing.' },
   gate:     { label: 'Gate fees', note: 'Charge entry at the door and count people in.' },
   happyhour:{ label: 'Happy hour', note: 'Drinks cheaper at set hours, priced by the till.' },
+  serials:  { label: 'IMEI / serial numbers', note: 'Each phone has its own IMEI: receive, sell and check warranty by IMEI.' },
+  repairs:  { label: 'Repair tickets', note: 'Take phones in for repair, track them and tell the customer when ready.' },
   appointments:{ label: 'Bookings', note: 'Book customers for each stylist, with WhatsApp reminders.' },
   commission:{ label: 'Commission', note: 'Record who did each service and pay them a % of it with their salary.' },
 };
@@ -42,6 +44,7 @@ export const TYPES = {
   supermarket: { label: 'Supermarket or wholesale', word: 'Products', areas: ['Products'], modules: ['barcode', 'expiry', 'cartons', 'wholesale', 'credit', 'rewards'] },
   pharmacy:    { label: 'Pharmacy', word: 'Products', areas: ['Products'], modules: ['barcode', 'expiry', 'rx', 'insurance', 'credit'] },
   salon:       { label: 'Salon or barber shop', word: 'Services', areas: ['Services', 'Products'], modules: ['appointments', 'commission', 'credit', 'rewards'] },
+  phoneshop:   { label: 'Phone shop', word: 'Products', areas: ['Products'], modules: ['barcode', 'serials', 'repairs', 'credit'] },
   boutique:    { label: 'Clothing store or boutique', word: 'Products', areas: ['Products'], modules: ['barcode', 'variants', 'layaway', 'tailoring', 'credit', 'rewards'] },
 };
 export const DEFAULT_TYPE = 'shop';

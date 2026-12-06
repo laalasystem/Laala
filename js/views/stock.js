@@ -8,6 +8,7 @@ import * as P from './purchases.js';
 import * as MOD from '../modules.js';
 import { vRetailStock } from './products.js';
 
+import { serialMoves } from './phoneshop.js';
 const SIGN = { purchase: 1, return: 1, sale: -1, waste: -1, adjust: 1, count: 1 };
 const KIND = { purchase: 'Delivery', return: 'Returned (sale voided)', sale: 'Sold', waste: 'Used / spoiled', adjust: 'Correction', count: 'Stock count' };
 
@@ -37,6 +38,7 @@ export function unitCostUsd(mi) {
 // Pharmacy: medicine leaves from the batch that expires first (expired batches last).
 // Boutique: each size and colour has its own stock.
 export function stockForOrder(order, sign) {
+  serialMoves(order, sign);
   if (sign > 0) {
     const taken = S.all('stock_moves', m => m.kind === 'sale' && (m.order_id ? m.order_id === order.id : m.ref === order.number));
     const tagged = taken.filter(m => m.order_id === order.id);
