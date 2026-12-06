@@ -17,6 +17,7 @@ import { tabOk } from './bar.js';
 import { pickStylist } from './salon.js';
 import { pickSerial, serialOf } from './phoneshop.js';
 import { isMeasured, askQty, packName } from './hardware.js';
+import { hasOpts, pickOptions } from './split.js';
 
 let draft = null;   // a new bill that has no items yet
 
@@ -147,6 +148,9 @@ acts.it_add = async el => {
   if (!mq && unit !== 'carton' && isMeasured(m)) return askQty(m, q => acts.it_add({ dataset: { id: m.id, qty: q, unit: unit || '' } }));
   const serial = el.dataset.serial || null;
   if (!serial && m.serial && MOD.has('serials')) return pickSerial(m, imei => acts.it_add({ dataset: { id: m.id, serial: imei } }));
+  // restaurant: choices and extras (chicken or fish, extra pepper)
+  const opts = el.dataset.opts ? JSON.parse(el.dataset.opts) : null;
+  if (!opts && hasOpts(m) && !MOD.isRetail()) return pickOptions(m, c => acts.it_add({ dataset: { id: m.id, opts: JSON.stringify(c) } }));
   const staffId = el.dataset.staff || null;
   if (!staffId && MOD.has('commission') && m.area === 'Services') return pickStylist(m, sid => acts.it_add({ dataset: { id: m.id, staff: sid } }));
   const who = staffId ? S.get('staff', staffId) : null;
@@ -155,11 +159,11 @@ acts.it_add = async el => {
   const o = ensureOrder();
   if (rx) { o.rx = [...(o.rx || []), rx]; S.save('orders', o); M.log('Recorded a prescription', `${m.name} · ${rx.patient} · ${rx.doctor}`); }
   const per = unit === 'carton' ? Number(m.pack_size) : null;
-  const price = MOD.isRetail() ? unitPrice(m, unit, o.wholesale) : M.priceNow(m);
+  const price = MOD.isRetail() ? unitPrice(m, unit, o.wholesale) : Math.round((M.priceNow(m) + (opts ? opts.extra : 0)) * 100) / 100;
   if (!(await tabOk(o, price / (m.currency === 'LRD' ? M.rate() : 1)))) return;
-  const ex = M.orderLines(o.id).find(l => l.item_id === m.id && (l.variant || null) === variant && (Number(l.per) || null) === per && !l.void && !Number(l.sent_qty) && !l.note && Number(l.price) === price && (l.staff_id || null) === staffId && !serial && !l.serial && !mq);
+  const ex = M.orderLines(o.id).find(l => l.item_id === m.id && (l.variant || null) === variant && (Number(l.per) || null) === per && !l.void && !Number(l.sent_qty) && !l.note && Number(l.price) === price && (l.staff_id || null) === staffId && !serial && !l.serial && !mq && JSON.stringify(l.options || []) === JSON.stringify(opts ? opts.names : []));
   if (ex) { ex.qty = Number(ex.qty) + 1; S.save('order_items', ex); }
-  else S.save('order_items', { order_id: o.id, item_id: m.id, name: variant ? `${m.name} (${variant})` : per ? `${m.name} (${packName(m)} of ${per})` : who ? `${m.name} · ${who.name}` : serial ? `${m.name} · IMEI ${serial}${Number(m.warranty_days) > 0 ? ' · ' + m.warranty_days + ' days warranty' : ''}` : m.name, variant, per, serial, staff_id: staffId, staff_name: who ? who.name : null, qty: mq || 1, price, currency: m.currency, area: m.area, station: m.station, options: [], note: '', sent_qty: 0, void: false });
+  else S.save('order_items', { order_id: o.id, item_id: m.id, name: opts && opts.names.length ? `${m.name} (${opts.names.join(', ')})` : variant ? `${m.name} (${variant})` : per ? `${m.name} (${packName(m)} of ${per})` : who ? `${m.name} · ${who.name}` : serial ? `${m.name} · IMEI ${serial}${Number(m.warranty_days) > 0 ? ' · ' + m.warranty_days + ' days warranty' : ''}` : m.name, variant, per, serial, staff_id: staffId, staff_name: who ? who.name : null, qty: mq || 1, price, currency: m.currency, area: m.area, station: m.station, options: opts ? opts.names : [], note: '', sent_qty: 0, void: false });
   M.refreshTotals(o); refresh();
 };
 acts.ln_inc = async el => { const l = S.get('order_items', el.dataset.id); if (!l) return; if (l.serial) return toast('Each phone has its own IMEI. Tap the product again to add another.'); if (!(await tabOk(order(), Number(l.price) / (l.currency === 'LRD' ? M.rate() : 1)))) return; l.qty = Number(l.qty) + 1; S.save('order_items', l); M.refreshTotals(order()); refresh(); };
@@ -238,6 +242,7 @@ acts.od_more = () => {
     <label class="f">Customer (for points and history)<input id="om-cust" list="om-custs" value="${esc(o.customer_id && S.get('customers', o.customer_id) ? custLabel(S.get('customers', o.customer_id)) : '')}" placeholder="Type name or phone">${custDatalist('om-custs')}</label>
     <label class="f">Move to table<select id="om-table"><option value="">Keep where it is</option>${tables.map(t => `<option value="${t.id}">${esc(t.name)} (${esc(t.area)})</option>`).join('')}</select></label></div>
     <button class="btn pri block" data-act="om_save">Save</button><div class="sep"></div>
+    ${o.status === 'open' ? `<div class="row" style="margin-bottom:10px"><button class="btn" data-act="om_split">Split the bill</button><button class="btn" data-act="om_join">Join with another bill</button></div>` : ''}
     <div class="row"><button class="btn" data-act="om_disc">Discount${o.discount_pct ? ' (' + o.discount_pct + '%)' : ''}</button><button class="btn danger" data-act="om_void">Cancel this bill</button></div>
     ${A.user.role !== 'server' && M.orderLines(o.id).some(l => !l.void) ? '<button class="btn block" style="margin-top:10px" data-act="om_inv">Customer pays later → make invoice</button>' : ''}`);
 };
@@ -251,7 +256,7 @@ acts.om_save = () => {
   { const c = fromLabel($('#om-cust').value); o.customer_id = c ? c.id : null; }
   if (tid) {
     const busy = S.all('orders', x => x.status === 'open' && x.table_id === tid && x.id !== o.id)[0];
-    if (busy) { toast('That table already has an open bill'); return; }
+    if (busy) { toast('That table already has a bill. Use “Join with another bill” to put them together.'); return; }
     const t = S.get('floor_tables', tid); o.table_id = t.id; o.table_label = t.name; o.place = t.area; M.log('Moved a bill', o.number + ' to ' + t.name);
   }
   S.save('orders', o); closeModal(); refresh();

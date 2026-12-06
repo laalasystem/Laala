@@ -1111,6 +1111,111 @@ try {
   const tdb = await db(`select (select count(*)::int from tax_payments where receipt_no = 'LBDI-778899') t, (select count(*)::int from bills) b, (select paid_from from expenses where description = 'Generator fuel') f`);
   ok(tdb[0].t === 1 && tdb[0].b === 2 && tdb[0].f === 'bank', 'tax payments, bills and bank costs are saved online');
 
+  // ================= Phase 4: restaurant and lodge =================
+  const R = rs.page;
+  // choices and extras on a menu item
+  await R.click('nav.nav a[data-v=settings]'); await R.click('[data-act=st_tab][data-v=menu]');
+  await R.click('[data-act=mn_edit][data-id=""]');
+  await R.waitForFunction(() => document.activeElement && document.activeElement.id === 'mi-name');
+  await R.fill('#mi-name', 'Rice plate'); await R.fill('#mi-price', '5'); await R.selectOption('#mi-cat', { label: 'Food · Main meals' });
+  await R.click('summary:has-text("Choices and extras")');
+  await R.fill('#mi-opts', 'Choose: Chicken, Fish +1, Beef\nExtras: Extra pepper +0.5, No onion');
+  await R.click('[data-act=mn_save]');
+  const opts = await local(R, async () => { const S = await import('/js/store.js'); return S.all('menu_items', m => m.name === 'Rice plate')[0].options; });
+  ok(opts.length === 2 && !opts[0].many && opts[1].many && opts[0].list[1].p === 1, 'a menu item keeps its choices (one) and extras (any)');
+  await R.click('nav.nav a[data-v=tables]'); await R.click('[data-act=tb_open] >> nth=0');
+  await R.click('.it:has-text("Rice plate")'); await R.waitForSelector('[data-act=op_go]');
+  await R.click('[data-act=op_pick][data-g="0"][data-x="1"]'); await R.click('[data-act=op_pick][data-g="1"][data-x="0"]');
+  ok((await R.textContent('[data-act=op_go]')).includes('$6.50'), 'fish (+$1) and extra pepper (+$0.50) make the plate $6.50');
+  await shot(R, '42-restaurant-choices');
+  await R.click('[data-act=op_go]'); await R.waitForSelector('.ln:has-text("Rice plate (Fish, Extra pepper)")');
+  await R.click('.it:has-text("Rice plate")'); await R.click('[data-act=op_go]');
+  await R.waitForSelector('.ln:has-text("Rice plate (Chicken)")');
+  ok((await R.locator('.ln:has-text("Rice plate")').count()) === 2, 'different choices go on separate lines');
+  await R.click('[data-act=od_send]');
+  const tk = await local(R, async () => { const S = await import('/js/store.js'); return S.all('kitchen_tickets').flatMap(k => k.items.map(i => i.name || i.n || JSON.stringify(i))).join(' | '); });
+  ok(tk.includes('Rice plate (Fish, Extra pepper)'), 'the kitchen sees the choices and extras');
+  // split the bill
+  const firstBill = await local(R, async () => (await import('/js/ui.js')).A.orderId);
+  await R.click('[data-act=od_more]'); await R.click('[data-act=om_split]'); await R.waitForSelector('#sp-new');
+  await R.click('.li:has-text("Rice plate (Chicken)") [data-act=sp_q][data-v="1"]');
+  ok((await R.textContent('#sp-new')).includes('$5.00'), 'the separate bill shows $5.00');
+  await shot(R, '43-restaurant-split');
+  await R.click('[data-act=sp_go]'); await R.waitForSelector('text=Separate bill');
+  const sp = await local(R, async (id) => { const S = await import('/js/store.js'); const o = S.get('orders', id); return S.all('orders', x => x.status === 'open' && x.table_id === o.table_id).map(x => x.total_usd).sort(); }, firstBill);
+  ok(sp.length === 2 && sp[0] === 5 && sp[1] === 6.5, 'split makes two bills on the same table: ' + sp.join(' and '));
+  await R.click('nav.nav a[data-v=tables]');
+  ok((await R.textContent('.main')).includes('bill 2'), 'the second bill shows on the Tables screen');
+  // join it back
+  await R.click('.tbl:has-text("bill 2")'); await R.click('[data-act=od_more]'); await R.click('[data-act=om_join]');
+  await R.click(`[data-act=om_joingo][data-id="${firstBill}"]`); await R.click('[data-act=_askyes]'); await R.waitForSelector('text=Bills joined');
+  const jn = await local(R, async (id) => { const S = await import('/js/store.js'); const o = S.get('orders', id); return [o.total_usd, S.all('orders', x => x.status === 'merged').length]; }, firstBill);
+  ok(jn[0] === 11.5 && jn[1] === 1, 'joining puts everything back on one bill ($11.50)');
+
+  // lodge: own room types with their price
+  await R.click('nav.nav a[data-v=rooms]'); await R.click('[data-act=rm_edit][data-id=""]');
+  await R.fill('#rm-name', 'Room 1'); await R.fill('#rm-type', 'Deluxe'); await R.dispatchEvent('#rm-type', 'change');
+  await R.fill('#rm-pday', '3500'); await R.selectOption('#rm-pcur', 'LRD'); await R.click('[data-act=rm_save]');
+  await R.click('[data-act=rm_edit][data-id=""]'); await R.fill('#rm-name', 'Room 2'); await R.fill('#rm-type', 'Deluxe'); await R.dispatchEvent('#rm-type', 'change');
+  ok(await R.inputValue('#rm-pday') === '3500', 'a second Deluxe room gets the Deluxe price');
+  await R.click('[data-act=rm_save]'); await R.waitForSelector('.tbl:has-text("Room 2")');
+  ok((await R.textContent('.main')).includes('Deluxe'), 'rooms show under the business\'s own room type');
+  // a booking with a deposit
+  const day2 = await local(R, async () => { const M = await import('/js/model.js'); const d = new Date(M.today() + 'T12:00:00'); d.setDate(d.getDate() + 2); return d.toISOString().slice(0, 10); });
+  await R.click('[data-act=lg_book]'); await R.fill('#bk-day', day2); await R.dispatchEvent('#bk-day', 'change');
+  await R.fill('#bk-n', '2'); await R.dispatchEvent('#bk-n', 'change');
+  await R.fill('#bk-name', 'Mr. Kollie'); await R.fill('#bk-phone', '0886111222'); await R.selectOption('#bk-room', { label: 'Room 1 · Deluxe' });
+  await R.fill('#bk-dep', '1000'); await R.click('[data-act=lb_save]'); await R.waitForSelector('text=Room 1 booked');
+  await R.click('[data-act=lg_tab][data-v=cal]'); await R.waitForSelector('.caltbl');
+  ok((await R.locator('td.cal.bk').count()) === 2, 'the calendar shows the booking on 2 nights');
+  await shot(R, '44-lodge-calendar');
+  // no double booking
+  await R.click('[data-act=lg_book]'); await R.fill('#bk-day', day2); await R.dispatchEvent('#bk-day', 'change');
+  ok(!(await R.locator('#bk-room option').allTextContents()).some(x => x.includes('Room 1')), 'a booked room cannot be booked again for the same nights');
+  await R.click('#modal [data-act=mclose]');
+  // check in with the guest register
+  await R.click('[data-act=lg_tab][data-v=rooms]'); await R.click('[data-act=rm_in]:has-text("Room 2")');
+  await R.waitForSelector('#ci-name'); await R.fill('#ci-name', 'Ms. Hawa Sirleaf'); await R.fill('#ci-phone', '0777 999 000');
+  await R.click('summary:has-text("Guest register")'); await R.fill('#gr-idn', 'LR-A12345'); await R.fill('#gr-from', 'Gbarnga'); await R.fill('#gr-to', 'Buchanan');
+  await shot(R, '45-lodge-checkin');
+  await R.click('[data-act=ci_go]'); await R.waitForSelector('text=checked in to Room 2');
+  await R.click('#modal [data-act=mclose]').catch(() => {});
+  // Room 1 for 3 nights clashes with the booking
+  await R.click('[data-act=rm_in]:has-text("Room 1")'); await R.waitForSelector('#ci-name'); await R.fill('#ci-name', 'Walk-in guest');
+  await R.fill('#ci-qty', '3'); await R.dispatchEvent('#ci-qty', 'change'); await R.waitForTimeout(100); await R.fill('#ci-name', 'Walk-in guest');
+  await R.click('[data-act=ci_go]'); await R.waitForSelector('text=booked for Mr. Kollie');
+  ok(true, 'checking in over a booked night is stopped');
+  await R.click('#modal [data-act=mclose]');
+  // pay and check out: the room needs cleaning
+  await local(R, async () => { const S = await import('/js/store.js'); const s = S.all('stays', x => x.guest_name === 'Ms. Hawa Sirleaf')[0]; const o = S.get('orders', s.order_id); S.save('payments', { order_id: o.id, method: 'Cash', currency: 'LRD', amount: o.total_lrd, rate: o.rate, received_by: 'test', received_at: new Date().toISOString() }); o.status = 'paid'; o.closed_at = new Date().toISOString(); S.save('orders', o); });
+  await R.click('[data-act=rm_stay]:has-text("Room 2")'); await R.click('[data-act=st_out]'); await R.waitForSelector('text=needs cleaning');
+  await R.waitForSelector('.tbl.hk-dirty:has-text("Room 2")');
+  ok(true, 'after check-out the room shows "Needs cleaning"');
+  await R.click('.tbl.hk-dirty:has-text("Room 2")'); await R.click('[data-act=hk_clean]'); await R.waitForSelector('[data-act=rm_in]:has-text("Room 2")');
+  ok(true, 'housekeeping marks the room clean and it is free again');
+  // a returning guest
+  await R.click('[data-act=rm_in]:has-text("Room 2")'); await R.waitForSelector('#ci-phone'); await R.fill('#ci-phone', '0777999000'); await R.dispatchEvent('#ci-phone', 'change');
+  await R.waitForSelector('#ci-past >> text=Welcome back');
+  await R.click('[data-act=ci_past]');
+  ok(await R.inputValue('#ci-name') === 'Ms. Hawa Sirleaf' && await R.inputValue('#gr-idn') === 'LR-A12345', 'a returning guest is found by phone and their details filled in');
+  await R.click('#modal [data-act=mclose]');
+  // cancel the booking and give back the deposit
+  await R.click('[data-act=lg_tab][data-v=cal]'); await R.click('td.cal.bk button >> nth=0'); await R.click('[data-act=lb_cancel]'); await R.click('[data-act=_askyes]');
+  await R.waitForFunction(() => !document.querySelector('td.cal.bk'));
+  const dep = await local(R, async () => { const S = await import('/js/store.js'); return S.all('payments', p => p.reservation_id).map(p => Number(p.amount)).sort((a, b) => a - b); });
+  ok(dep.length === 2 && dep[0] === -1000 && dep[1] === 1000, 'cancelling gives the L$1,000 deposit back');
+  // guest register and occupancy
+  await R.click('[data-act=lg_tab][data-v=guests]');
+  ok((await R.textContent('table')).includes('LR-A12345'), 'the guest register lists the guest with their ID');
+  const gpdf = await local(R, async () => { const P = await import('/js/print.js'); const L = await import('/js/views/lodge.js'); const M = await import('/js/model.js'); const c = await P.capturePdf(() => L.registerPdf(M.today().slice(0, 7))); return c ? await c.blob.text() : ''; });
+  ok(gpdf.includes('LR-A12345') && gpdf.includes('Gbarnga'), 'the guest register PDF has the ID and where the guest came from');
+  await R.click('[data-act=lg_tab][data-v=report]'); await R.waitForSelector('#oc-pct');
+  ok(/\d+%/.test(await R.textContent('#oc-pct')), 'the occupancy report shows rooms filled %');
+  await shot(R, '46-lodge-occupancy');
+  await synced(R);
+  const ldb = await db(`select (select count(*)::int from stays where id_no = 'LR-A12345') s, (select housekeeping from rooms where name = 'Room 2') h, (select count(*)::int from reservations where room_id is not null) r, (select count(*)::int from orders where status = 'merged') m`);
+  ok(ldb[0].s === 1 && ldb[0].h === 'clean' && ldb[0].r === 1 && ldb[0].m === 1, 'guest register, housekeeping, bookings and joined bills are saved online');
+
   // ---------- 5. a stranger ----------
   const { page: st } = await newPage('stranger');
   await st.goto(BASE + '/');

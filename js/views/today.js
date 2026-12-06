@@ -55,6 +55,12 @@ export function alerts() {
   if (MOD.has('agent')) { const lf = lowFloat(); if (lf.length) out.push({ kind: 'warn', title: 'Mobile money running low', body: lf.map(x => `${x.n} ${x.c === 'LRD' ? lrd(x.v) : usd(x.v)}`).join(', '), go: 'agent' }); if (!momoBal().counted) out.push({ kind: 'info', title: 'Count your mobile money balances', body: 'Enter the float on each line and the cash, once, to start.', go: 'agent' }); }
   if (!MOD.has('church')) { const tx = taxesDue(); if (tx.length) { const late = tx.filter(x => x.due < M.today()); out.push({ kind: late.length ? 'bad' : 'warn', title: late.length ? `${late.length} tax payment${late.length === 1 ? ' is' : 's are'} late` : `Tax to pay by ${tx[tx.length - 1].due}`, body: tx.slice(0, 3).map(x => `${x.title}: ${lrd(x.amountLrd)}`).join(', '), go: 'taxes' }); } }
   const bd = billsDue(); if (bd.length && M.isMgr(A.user)) out.push({ kind: bd.some(x => x.due < M.today()) ? 'bad' : 'warn', title: `${bd.length} bill${bd.length === 1 ? '' : 's'} to pay`, body: bd.slice(0, 3).map(x => `${x.name} ${x.currency === 'LRD' ? lrd(x.amount) : usd(x.amount)} (${x.due})`).join(', '), go: 'books' });
+  if (MOD.has('rooms')) {
+    const de = M.settings().dayEnd, arr = S.all('reservations', r => r.kind === 'room' && r.status === 'booked' && dayKey(r.at, de) <= M.today());
+    if (arr.length) out.push({ kind: arr.some(r => dayKey(r.at, de) < M.today()) ? 'warn' : 'info', title: `${arr.length} guest${arr.length === 1 ? '' : 's'} arriving`, body: arr.slice(0, 4).map(r => r.name).join(', '), go: 'rooms' });
+    const dirty = S.all('rooms', r => r.active !== false && r.housekeeping === 'dirty' && !S.all('stays', s => s.room_id === r.id && !s.checked_out_at).length);
+    if (dirty.length) out.push({ kind: 'info', title: `${dirty.length} room${dirty.length === 1 ? '' : 's'} to clean`, body: dirty.slice(0, 5).map(r => r.name).join(', '), go: 'rooms' });
+  }
   const errs = (S.meta.syncErrors || []).length;
   if (errs) out.push({ kind: 'bad', title: 'Some changes could not upload', body: errs + ' change(s). Open Settings → Device & sync.', go: 'settings' });
   return out;

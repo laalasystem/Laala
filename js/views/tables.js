@@ -13,11 +13,12 @@ export function vTables() {
   const ai = a => { const i = M.places().indexOf(a); return i < 0 ? 99 : i; };
   const tables = S.all('floor_tables').sort((a, b) => ai(a.area) - ai(b.area) || (a.area + a.name).localeCompare(b.area + b.name, undefined, { numeric: true }));
   const open = openOrders();
-  const byTable = new Map(open.filter(o => o.table_id).map(o => [o.table_id, o]));
+  const byTable = new Map(), extra = [];
+  for (const o of open.filter(o => o.table_id)) if (byTable.has(o.table_id)) extra.push(o); else byTable.set(o.table_id, o);   // a split bill shows beside the table's first bill
   const places = ['All', ...new Set(tables.map(t => t.area))];
   const shown = A.place === 'All' ? tables : tables.filter(t => t.area === A.place);
   const areas = [...new Set(shown.map(t => t.area))];
-  const loose = open.filter(o => !o.table_id || !tables.some(t => t.id === o.table_id));
+  const loose = [...open.filter(o => !o.table_id || !tables.some(t => t.id === o.table_id)), ...extra];
   const upcoming = bookings(), soon = new Map(upcoming.filter(r => r.table_id && new Date(r.at) - Date.now() < 3 * 3600000).map(r => [r.table_id, r]));
   const todayN = upcoming.filter(r => new Date(r.at).toDateString() === new Date().toDateString()).length;
   const card = (o, label, sub, id) => {

@@ -16,6 +16,7 @@ export const goTab = t => { tab = t; };
 let tab = 'business';
 import { barSettings } from './bar.js';
 import { agentSettings } from './momo.js';
+import { hasOpts, optsText, parseOpts } from './split.js';
 const TABS = () => [['business', 'Business'], ['staff', 'Staff'], ...(MOD.has('tables') ? [['tables', 'Tables']] : []), ['menu', MOD.itemsWord()], ...(MOD.has('events') ? [['bailey', 'Events brand']] : []), ...(['tabs', 'empties', 'gate', 'happyhour'].some(x => MOD.has(x)) ? [['bar', 'Bar']] : []), ...(MOD.has('agent') ? [['agent', 'Mobile money']] : []), ['device', 'Device & sync'], ['import', 'Restore backup']];
 
 export function vSettings() {
@@ -255,6 +256,8 @@ acts.mn_edit = el => {
       <div class="grid2" style="margin-top:10px"><label class="f">Special price<input id="sp-price" type="number" inputmode="decimal" value="${sp.price ?? ''}" placeholder="Empty = no special"></label>
       <label class="f">From<input id="sp-from" type="time" value="${esc(sp.from || '16:00')}"></label><label class="f">To<input id="sp-to" type="time" value="${esc(sp.to || '19:00')}"></label></div>
       <div class="chips" style="flex-wrap:wrap">${M.DAYS.map((d, i) => `<label class="chip${!days.length || days.includes(i) ? ' on' : ''}"><input type="checkbox" class="sp-day" value="${i}" ${!days.length || days.includes(i) ? 'checked' : ''} style="display:none" data-in="sp_day">${d}</label>`).join('')}</div></details>
+    <details class="card" style="padding:10px 14px;margin-bottom:12px" ${hasOpts(m) ? 'open' : ''}><summary><b>Choices and extras</b> <span class="mut small">chicken or fish, extra pepper…</span></summary>
+      <label class="f" style="margin-top:8px">One group per line. A price after + is added to the item.<textarea id="mi-opts" rows="3" placeholder="Choose: Chicken, Fish +1, Beef&#10;Extras: Extra pepper +0.25, No onion, Plantain +1">${esc(optsText(m))}</textarea></label></details>
     <details class="card" style="padding:10px 14px;margin-bottom:12px;${MOD.has('kitchen') || MOD.has('bar') ? '' : 'display:none'}" ${m && (m.recipe || []).length ? 'open' : ''}><summary><b>Recipe & food cost</b> <span class="mut small">ingredients taken out of stock for each one sold</span></summary>
       <div id="mi-rec" style="margin-top:10px">${((m && m.recipe) || []).map(recRow).join('')}</div>
       <button class="btn sm" data-act="mi_recadd">+ Ingredient</button>
@@ -292,7 +295,7 @@ acts.mn_save = el => {
   const recipe = readRecipe(), cost = recipe.length ? Math.round(recipeCost(recipe, cur).cost * 100) / 100 : null;
   const old = m ? money(m.price, m.currency) : '';
   const row = S.save('menu_items', Object.assign(m || { sort: S.all('menu_items').length, options: [] }, { name, price, currency: cur, category_id: cat ? cat.id : null, area: cat ? cat.area : mArea, station: $('#mi-st').value, active: $('#mi-act').value === '1',
-    online: $('#mi-on').value === '1', barcode: $('#mi-bc') ? $('#mi-bc').value.trim() || null : (m ? m.barcode || null : null), description: $('#mi-desc').value.trim() || null, image: mPhoto, special, recipe, cost }));
+    online: $('#mi-on').value === '1', barcode: $('#mi-bc') ? $('#mi-bc').value.trim() || null : (m ? m.barcode || null : null), description: $('#mi-desc').value.trim() || null, image: mPhoto, special, recipe, cost, options: $('#mi-opts') ? parseOpts($('#mi-opts').value) : (m ? m.options || [] : []) }));
   M.log(m ? 'Changed a menu item' : 'Added a menu item', name + ' · ' + (old && old !== money(row.price, row.currency) ? old + ' → ' : '') + money(row.price, row.currency) + (special ? ' · special ' + money(special.price, cur) + ' ' + special.from + '–' + special.to : ''));
   closeModal(); render();
 };

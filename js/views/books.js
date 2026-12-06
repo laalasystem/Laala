@@ -44,6 +44,8 @@ export function profitLoss(D) {
   const other = {};
   for (const p of S.all('payments', p => !p.void && !p.old && !p.order_id && M.isMoney(p) && inP(p.received_at))) {
     const k = OTHER.find(([f]) => p[f]); if (k) other[k[1]] = (other[k[1]] || 0) + M.payUsd(p);
+    // a room deposit kept when the guest cancelled or did not come
+    if (p.reservation_id) { const b = S.get('reservations', p.reservation_id); if (b && ['cancelled', 'no_show'].includes(b.status)) other['Room deposits kept'] = (other['Room deposits kept'] || 0) + M.payUsd(p); }
   }
   const momo = S.all('momo_tx', x => inP(x.at) && Number(x.commission)).reduce((a, x) => a + toUsd(x.commission, x.currency), 0);
   if (momo) other['Mobile money commission'] = momo;
