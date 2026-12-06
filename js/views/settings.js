@@ -268,17 +268,22 @@ function device() {
     <p><b>${esc(d.name)}</b> · code <b>${esc(d.code)}</b> (receipt numbers start with ${esc(d.code)}-)<br><span class="mut small">Signed in as ${esc(acc.email || '')} (${acc.role === 'owner' ? 'owner login' : 'staff devices login'})</span></p>
     <p class="mut small">${st.online ? 'Online' : 'Offline'} · ${S.pendingCount()} change(s) waiting to upload · last sync ${st.last ? dtm(st.last) : 'not yet'}</p>
     ${st.error ? `<div class="warnbox">${esc(st.error)}</div>` : ''}
-    ${S.meta.dbUpdate ? `<div class="warnbox"><b>Database update needed.</b> This version needs a small update to the database. Nothing is lost: the records wait on this device. Open Supabase → SQL Editor and run the newest update file in the <b>supabase</b> folder on GitHub, then tap Sync now.<br><span class="small">${esc(S.meta.dbUpdate.msg || '')}</span></div>` : ''}
+    ${S.meta.dbUpdate ? `<div class="warnbox"><b>Database update needed.</b> This version needs a small update to the database. Nothing is lost: the records wait on this device. Please tell ${esc(APP.name)} support. When they have updated it, tap Sync now.<br><span class="small">${esc(S.meta.dbUpdate.msg || '')}</span></div>` : ''}
     <div class="row"><button class="btn" data-act="dv_sync">Sync now</button><button class="btn danger" data-act="dv_signout">Sign this device out</button></div></div>
     ${acc.role === 'owner' ? `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>Staff devices login</h2>
-      <p class="mut small">Staff phones and tablets sign in with a separate login, so the owner's password stays private. Create it first in Supabase → Authentication → Add user, then allow it here.</p>
+      <p class="mut small">Staff phones and tablets sign in with a separate login, so the owner's password stays private. Type an email for the staff devices here and allow it. Then, on each staff device, choose “Create your login” with that email (once), and sign in.</p>
       <div class="row"><label class="f" style="margin:0">Login email<input id="dv-email" type="email" value="" placeholder="e.g. shop.devices@gmail.com"></label></div>
       <div class="row" style="margin-top:10px"><button class="btn go" data-act="dv_allow">Allow this login</button><button class="btn danger" data-act="dv_block">Block this login</button></div></div>` : ''}
     <div class="card" style="max-width:720px"><h2>Devices</h2><div class="list" style="margin-top:10px">${S.all('devices').map(x => `<div class="li"><div class="grow"><b>${esc(x.name)}</b> <span class="tag">${esc(x.code)}</span></div></div>`).join('')}</div>
     ${errs.length ? `<h3 style="margin-top:14px">Upload problems</h3><p class="mut small">${errs.slice(-5).map(e => esc(dtm(e.at) + ' · ' + e.table + ' · ' + e.msg)).join('<br>')}</p>` : ''}</div>`;
 }
 acts.dv_sync = async () => { await Y.run(); toast(Y.status.error ? 'Sync problem: ' + Y.status.error : 'Up to date'); render(); };
-acts.dv_allow = async () => { try { await Y.rpc('add_device_account', { device_email: $('#dv-email').value.trim() }); toast('Allowed. Staff devices can now sign in with it.'); } catch (e) { toast(e.message); } };
+acts.dv_allow = async () => {
+  try {
+    const r = await Y.rpc('add_device_account', { device_email: $('#dv-email').value.trim() });
+    toast(r === 'invited' ? 'Allowed. On each staff device choose "Create your login" with this email.' : r === 'already' ? 'This login is already allowed.' : 'Allowed. Staff devices can now sign in with it.');
+  } catch (e) { toast(e.message); }
+};
 acts.dv_block = async () => { if (!(await ask('Block this login?', 'Every device signed in with it stops syncing straight away.', 'Block', true))) return; try { await Y.rpc('remove_device_account', { device_email: $('#dv-email').value.trim() }); toast('Blocked'); } catch (e) { toast(e.message); } };
 acts.dv_signout = async () => {
   if (S.pendingCount()) return toast('Some changes have not uploaded yet. Connect to the internet and sync first.');

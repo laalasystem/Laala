@@ -2,6 +2,9 @@
 // Upload: local changes waiting in the outbox. Download: anything changed since the last check.
 // Live: other devices' changes arrive within seconds while online.
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+
+// False until the database address is filled in js/config.js.
+export const configured = () => !!(window.__MOCK_SB__ || (SUPABASE_URL && SUPABASE_KEY));
 import * as S from './store.js';
 import { debounce } from './util.js';
 
@@ -21,9 +24,15 @@ export function client() {
   return sb;
 }
 
+// First time: make a login with the email the business was registered with.
+export async function signUp(email, password) {
+  const { data, error } = await client().auth.signUp({ email, password });
+  if (error) throw new Error(/registered/i.test(error.message) ? 'This email already has a login. Sign in instead.' : error.message);
+  return { needsConfirm: !data.session };
+}
 export async function signIn(email, password) {
   const { data, error } = await client().auth.signInWithPassword({ email, password });
-  if (error) throw new Error(error.message === 'Invalid login credentials' ? 'Wrong email or password' : error.message);
+  if (error) throw new Error(error.message === 'Invalid login credentials' ? 'Wrong email or password' : /confirm/i.test(error.message) ? 'Open the email we sent you and confirm your address first.' : error.message);
   return data;
 }
 // Check the owner's email and password without changing who this device is signed in as.
