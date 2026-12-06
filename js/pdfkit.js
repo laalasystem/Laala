@@ -45,7 +45,7 @@ function letterhead(P, lk, logo) {
   P.setTextColor(...lk.accent2); P.setFont('times', 'bold'); P.setFontSize(19); P.text(lk.name.toUpperCase(), R, 12.5, { align: 'right' });
   P.setFont('helvetica', 'italic'); P.setFontSize(8.5); P.setTextColor(...lk.accent2); P.text(lk.tagline || '', R, 17.5, { align: 'right' });
   P.setFont('helvetica', 'normal'); P.setFontSize(7.8); P.setTextColor(222, 214, 200);
-  const c1 = [lk.address].filter(Boolean).join(''), c2 = [lk.phone && 'Tel ' + lk.phone, lk.email].filter(Boolean).join('   ·   ');
+  const c1 = [lk.address].filter(Boolean).join(''), c2 = [lk.phone && 'Tel ' + lk.phone, lk.email, lk.tin && 'TIN ' + lk.tin].filter(Boolean).join('   ·   ');
   if (c1) P.text(P.splitTextToSize(c1, 105)[0], R, 23, { align: 'right' });
   if (c2) P.text(c2, R, 27.5, { align: 'right' });
   if (lk.key === 'bailey') { P.setFontSize(6.8); P.setTextColor(170, 160, 135); P.text('A ' + M.bizName() + ' business', R, 31.3, { align: 'right' }); }

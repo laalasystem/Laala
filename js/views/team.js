@@ -12,6 +12,7 @@ import { lateMins } from './dash.js';
 import { shiftId } from './shifts.js';
 import { commissionFor } from './salon.js';
 import * as MOD from '../modules.js';
+import { taxSet, payeUsd } from '../tax.js';
 
 const pad = n => String(n).padStart(2, '0');
 const thisMonth = () => new Date().toISOString().slice(0, 7);
@@ -43,7 +44,9 @@ export function calcPay(s, p) {
   const late = lates.length * (Number(pset().late_fee) || 0);
   const r = { days, hours: Math.round(hours * 10) / 10, lateTimes: lates.length, lateMin, base: Math.round(base * 100) / 100, bonus: sum('bonus'), advances: sum('advance'), deductions: sum('deduction'), late, items: sm };
   const cm = commissionFor(s, p); r.comm = cm.comm; r.commN = cm.n; r.commSales = cm.sales; r.commPct = cm.pct;
-  r.net = Math.round((r.base + r.comm + r.bonus - r.advances - r.deductions - r.late) * 100) / 100;
+  // PAYE: only when the owner switched on "Take PAYE out of pay" in Taxes → Tax rates
+  r.paye = taxSet().payeOn ? Math.round(payeUsd(r.base + r.comm + r.bonus) * 100) / 100 : 0;
+  r.net = Math.round((r.base + r.comm + r.bonus - r.advances - r.deductions - r.late - r.paye) * 100) / 100;
   return r;
 }
 const slip = (s, p) => S.all('payroll', x => x.staff_id === s.id && x.period === p)[0] || null;
@@ -75,7 +78,7 @@ acts.tm_pay = el => {
     <table><tbody><tr><td>${s.pay_unit === 'month' ? 'Monthly pay' : s.pay_unit === 'day' ? c.days + ' day(s) × ' + usd(s.pay_rate) : c.hours + ' hour(s) × ' + usd(s.pay_rate)}</td><td class="n">${usd(c.base)}</td></tr>
     ${c.comm ? `<tr><td>+ Commission: ${c.commPct}% of ${usd(c.commSales)} (${c.commN} services)</td><td class="n">${usd(c.comm)}</td></tr>` : ''}
     ${c.bonus ? `<tr><td>+ Bonus</td><td class="n">${usd(c.bonus)}</td></tr>` : ''}${c.advances ? `<tr><td>− Advances already given</td><td class="n">−${usd(c.advances)}</td></tr>` : ''}
-    ${c.deductions ? `<tr><td>− Deductions</td><td class="n">−${usd(c.deductions)}</td></tr>` : ''}${c.late ? `<tr><td>− Late ${c.lateTimes} time(s)</td><td class="n">−${usd(c.late)}</td></tr>` : ''}
+    ${c.deductions ? `<tr><td>− Deductions</td><td class="n">−${usd(c.deductions)}</td></tr>` : ''}${c.late ? `<tr><td>− Late ${c.lateTimes} time(s)</td><td class="n">−${usd(c.late)}</td></tr>` : ''}${c.paye ? `<tr><td>− PAYE (tax, paid to the LRA)</td><td class="n" id="tp-paye">−${usd(c.paye)}</td></tr>` : ''}
     <tr><td><b>Net pay</b></td><td class="n"><b>${usd(c.net)}</b><br><span class="mut small">${lrd(c.net * M.rate())}</span></td></tr></tbody></table>
     <div class="grid2" style="margin-top:12px"><label class="f">Paid by<select id="tp-m">${['Cash from the office / safe', 'Cash from the drawer', 'Orange Money', 'MTN MoMo', 'Bank transfer'].map(m => `<option>${m}</option>`).join('')}</select></label>
     <label class="f">Paid in<select id="tp-c"><option value="USD">US$ ${usd(c.net)}</option><option value="LRD">L$ ${lrd(c.net * M.rate())}</option></select></label></div>
@@ -84,7 +87,7 @@ acts.tm_pay = el => {
 };
 acts.tm_paygo = el => {
   const s = S.get('staff', el.dataset.id), c = calcPay(s, period), m = $('#tp-m').value, cur = $('#tp-c').value;
-  const row = S.save('payroll', Object.assign(slip(s, period) || { period, staff_id: s.id }, { staff_name: s.name, days: c.days, hours: c.hours, late_mins: c.lateMin, base: c.base, commission: c.comm || 0, bonus: c.bonus, advances: c.advances, deductions: c.deductions + c.late, net: c.net, currency: cur, status: 'paid', paid_at: nowIso(), method: m, note: $('#tp-n').value.trim() || null }));
+  const row = S.save('payroll', Object.assign(slip(s, period) || { period, staff_id: s.id }, { staff_name: s.name, days: c.days, hours: c.hours, late_mins: c.lateMin, base: c.base, commission: c.comm || 0, bonus: c.bonus, advances: c.advances, deductions: c.deductions + c.late, paye: c.paye || 0, net: c.net, currency: cur, status: 'paid', paid_at: nowIso(), method: m, note: $('#tp-n').value.trim() || null }));
   if (m === 'Cash from the drawer') S.save('expenses', { day: M.today(), description: 'Salary ' + monthName(period) + ': ' + s.name, amount: cur === 'LRD' ? Math.round(c.net * M.rate()) : c.net, currency: cur, taken_by: s.name, given_by: A.user.name, shift_id: shiftId() });
   M.log('Paid salary', `${s.name} · ${monthName(period)} · ${usd(c.net)} · ${m}`);
   closeModal(); render(); sendSlip(s, row);
@@ -104,7 +107,8 @@ async function slipPdf(s, sl) {
     ['Pay (' + usd(s.pay_rate || 0) + ' per ' + s.pay_unit + ')', usd(sl.base)],
     ...(Number(sl.commission) ? [['Commission', '+' + usd(sl.commission)]] : []),
     ...items.map(x => [{ advance: 'Advance', bonus: 'Bonus', deduction: 'Deduction' }[x.kind] + ' · ' + x.day + (x.reason ? ' · ' + x.reason : ''), (x.kind === 'bonus' ? '+' : '−') + money(x.amount, x.currency)]),
-    ...(Number(sl.deductions) > items.filter(x => x.kind === 'deduction').reduce((a, x) => a + toUsd(x.amount, x.currency), 0) + 0.004 ? [['Lateness', '−' + usd(Number(sl.deductions) - items.filter(x => x.kind === 'deduction').reduce((a, x) => a + toUsd(x.amount, x.currency), 0))]] : [])],
+    ...(Number(sl.deductions) > items.filter(x => x.kind === 'deduction').reduce((a, x) => a + toUsd(x.amount, x.currency), 0) + 0.004 ? [['Lateness', '−' + usd(Number(sl.deductions) - items.filter(x => x.kind === 'deduction').reduce((a, x) => a + toUsd(x.amount, x.currency), 0))]] : []),
+    ...(Number(sl.paye) ? [['PAYE (income tax paid to the LRA)', '−' + usd(sl.paye)]] : [])],
     { total: ['Net paid · ' + (sl.method || ''), sl.currency === 'LRD' ? lrd(sl.net * M.rate()) : usd(sl.net)] });
   K.signatures(P, ['Paid by', 'Received by ' + s.name]); K.finish(P);
   await saveBlob(P.output('blob'), 'Payslip ' + s.name + ' ' + sl.period + '.pdf', 'application/pdf');

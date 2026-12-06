@@ -12,10 +12,10 @@ import { shiftId } from './shifts.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const paidOf = p => (p.payments || []).reduce((a, x) => a + Number(x.amount), 0);
-const owedOf = p => p.status === 'received' ? Math.max(0, Number(p.total) - paidOf(p)) : 0;
+export const owedOf = p => p.status === 'received' ? Math.max(0, Number(p.total) - paidOf(p)) : 0;
 const items = () => S.all('stock_items', s => s.active !== false).sort((a, b) => a.name.localeCompare(b.name));
 const fmtQ = n => (Math.round(n * 1000) / 1000).toLocaleString('en-US');
-const owedUsd = p => owedOf(p) / (p.currency === 'LRD' ? M.rate() : 1);
+export const owedUsd = p => owedOf(p) / (p.currency === 'LRD' ? M.rate() : 1);
 
 // ---------------- purchases ----------------
 let pFilter = 'open';
@@ -68,7 +68,7 @@ acts.pu_save = el => {
   closeModal(); render(); openPurchase(row.id);
 };
 acts.pu_open = el => openPurchase(el.dataset.id);
-function openPurchase(id) {
+export function openPurchase(id) {
   const p = S.get('purchases', id), sup = p.supplier_id && S.get('suppliers', p.supplier_id), owed = owedOf(p);
   openModal(`${mhead(esc(p.number) + ' · ' + esc(p.supplier_name || 'No supplier'))}
     <div class="due"><div><small>${p.status === 'ordered' ? 'Ordered' : owed > 0.004 ? 'Still to pay' : 'Paid in full'}</small><strong class="num">${money(p.status === 'ordered' ? p.total : owed, p.currency)}</strong></div><div style="text-align:right"><small>Total</small><b class="num">${money(p.total, p.currency)}</b><br><span class="small" style="opacity:.8">${esc(p.date || '')}${p.received_at ? ' · received ' + dtm(p.received_at) : ''}</span></div></div>

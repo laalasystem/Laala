@@ -1034,6 +1034,83 @@ try {
   ok(rtxt.includes('TIN 500123456') && rtxt.includes('WhatsApp 0886 555 111'), 'the business TIN and WhatsApp print on receipts');
   await shot(Sh, '16-business-profile');
 
+  // ================= Phase 3: books and taxes =================
+  const shNav = await Sh.$$eval('nav.nav a', a => a.map(x => x.textContent.trim()));
+  ok(shNav.includes('Books') && shNav.includes('Taxes'), 'the owner gets Books and Taxes');
+  const chNav2 = await Ch.$$eval('nav.nav a', a => a.map(x => x.textContent.trim()));
+  ok(chNav2.includes('Books') && !chNav2.includes('Taxes'), 'a church gets Books but no Taxes screen');
+  // PAYE bands from the LRA booklet: L$25,000 a month = L$300,000 a year → 6,500 + 15% of 100,000 = 21,500 a year
+  const paye = await local(Sh, async () => { const T = await import('/js/tax.js'); return [T.payeLrd(5000), T.payeLrd(10000), T.payeLrd(25000), T.payeLrd(100000)]; });
+  ok(paye[0] === 0 && paye[1] === 208 && paye[2] === 1792 && paye[3] === 16375, 'PAYE follows the LRA bands (0, 208, 1,792, 16,375 a month): ' + paye.join(', '));
+  // a sale last month so last month's GST is due
+  await local(Sh, async () => { const S = await import('/js/store.js'); const M = await import('/js/model.js'); const T = await import('/js/tax.js');
+    const ym = T.addMonths(M.today().slice(0, 7), -1); S.save('orders', { number: 'OLD-1', status: 'paid', place: 'Shop', total_usd: 110, total_lrd: 110 * M.rate(), rate: M.rate(), opened_at: ym + '-15T12:00:00', closed_at: ym + '-15T12:00:00' }); });
+  await newProduct(Sh, { name: 'Mosquito net', price: 11, cost: 6, qty: 10 });
+  await Sh.click('nav.nav a[data-v=sell]'); await Sh.click('.it:has-text("Mosquito net")'); await payOrange(Sh);
+  await Sh.click('nav.nav a[data-v=books]'); await Sh.waitForSelector('#pl-profit');
+  const pl = await local(Sh, async () => { const B = await import('/js/views/books.js'); const T = await import('/js/tax.js'); const M = await import('/js/model.js'); const p = B.profitLoss(T.monthDays(M.today().slice(0, 7)).filter(d => d <= M.today())); return { sales: p.sales, tax: p.tax, net: p.net, cogs: p.cogs, other: p.otherTot, cost: p.costTot, profit: p.profit }; });
+  ok(pl.sales > 0 && Math.abs(pl.tax - pl.sales * 10 / 110) < 0.01, 'GST inside prices is 10/110 of sales (' + pl.tax.toFixed(2) + ' of ' + pl.sales.toFixed(2) + ')');
+  ok(pl.cogs > 0 && Math.abs(pl.profit - (pl.net - pl.cogs + pl.other - pl.cost)) < 0.01, 'profit = sales without tax − cost of goods + other income − costs ' + JSON.stringify(pl));
+  await shot(Sh, '38-books-profit');
+  // a cost paid from the bank: in the books, not in the till drawer
+  const drawerBefore = await local(Sh, async () => { const Mo = await import('/js/views/money.js'); const M = await import('/js/model.js'); return Mo.dayMoney(M.today()).exp.length; });
+  await Sh.click('[data-act=bk_cost]'); await Sh.waitForFunction(() => document.activeElement && document.activeElement.id === 'bc-d');
+  await Sh.fill('#bc-d', 'Generator fuel'); await Sh.fill('#bc-a', '20'); await Sh.selectOption('#bc-c', 'USD'); await Sh.selectOption('#bc-f', 'bank');
+  await Sh.click('[data-act=bk_costgo]'); await Sh.waitForSelector('#pl-profit');
+  const pl2 = await local(Sh, async () => { const B = await import('/js/views/books.js'); const T = await import('/js/tax.js'); const M = await import('/js/model.js'); const Mo = await import('/js/views/money.js'); return { profit: B.profitLoss(T.monthDays(M.today().slice(0, 7)).filter(d => d <= M.today())).profit, drawer: Mo.dayMoney(M.today()).exp.length }; });
+  ok(Math.abs(pl.profit - 20 - pl2.profit) < 0.01, 'a $20 cost paid from the bank lowers the profit by $20');
+  ok(pl2.drawer === drawerBefore, 'a cost paid from the bank does not change the till cash count');
+  // bills to pay: rent every month
+  await Sh.click('[data-act=bk_tab][data-v=bills]'); await Sh.click('[data-act=bl_new]');
+  await Sh.waitForFunction(() => document.activeElement && document.activeElement.id === 'bl-n');
+  await Sh.fill('#bl-n', 'Shop rent'); await Sh.fill('#bl-p', 'Mr. Cooper'); await Sh.fill('#bl-a', '150'); await Sh.selectOption('#bl-r', 'month');
+  await Sh.click('[data-act=bl_save]'); await Sh.waitForSelector('.li:has-text("Shop rent")');
+  await Sh.click('nav.nav a[data-v=today]');
+  ok((await Sh.textContent('.today')).includes('1 bill to pay'), 'Today reminds the owner of a bill due');
+  await Sh.click('nav.nav a[data-v=books]'); await Sh.click('[data-act=bk_tab][data-v=bills]');
+  await Sh.click('.li:has-text("Shop rent") [data-act=bl_pay]'); await Sh.waitForSelector('#bp-a');
+  await Sh.click('[data-act=bl_paygo]'); await Sh.waitForSelector('.li:has-text("Shop rent") >> text=every month');
+  const bills = await local(Sh, async () => { const S = await import('/js/store.js'); return S.all('bills').map(b => b.status + ' ' + b.due).sort(); });
+  ok(bills.length === 2 && bills[0].startsWith('open') && bills[1].startsWith('paid') && bills[0].slice(5) > bills[1].slice(5), 'paying a monthly bill makes next month\'s bill (' + bills.join(' / ') + ')');
+  // cash book and own & owe
+  await Sh.click('[data-act=bk_tab][data-v=cash]'); await Sh.waitForSelector('#cb-out');
+  ok((await Sh.textContent('table')).includes('Generator fuel') && (await Sh.textContent('table')).includes('Shop rent'), 'the cash book lists money out from the bank too');
+  await Sh.click('[data-act=bk_tab][data-v=own]'); await Sh.waitForSelector('#oo-worth');
+  ok((await Sh.textContent('.main')).includes('Stock on the shelf'), 'own and owe shows stock, customers, suppliers and taxes');
+  await shot(Sh, '39-books-own-owe');
+  // monthly report PDF with the TIN
+  const pdf = await local(Sh, async () => { const P = await import('/js/print.js'); const B = await import('/js/views/books.js'); const M = await import('/js/model.js'); const c = await P.capturePdf(() => B.monthlyPdf(M.today().slice(0, 7))); return c ? { n: c.filename, t: await c.blob.text() } : null; });
+  ok(pdf && /monthly report/.test(pdf.n) && pdf.t.includes('TIN 500123456') && pdf.t.includes('Profit and loss'), 'the monthly report PDF has the profit and loss and the business TIN');
+  // taxes
+  await Sh.click('nav.nav a[data-v=taxes]'); await Sh.waitForSelector('#tx-total');
+  await shot(Sh, '40-taxes');
+  const gstRow = Sh.locator('[data-act=tx_open][data-k=gst]').nth(1);
+  ok((await gstRow.textContent()).includes('L$') && !(await gstRow.textContent()).includes('Paid'), 'last month\'s GST is waiting to be paid');
+  await gstRow.click(); await Sh.waitForSelector('#tx-amt');
+  const lastGst = await local(Sh, async () => { const X = await import('/js/views/taxes.js'); const M = await import('/js/model.js'); const T = await import('/js/tax.js'); return X.taxItems().find(x => x.kind === 'gst' && x.period === T.addMonths(M.today().slice(0, 7), -1)).amountUsd; });
+  ok(Math.abs(lastGst - 10) < 0.01, 'GST on $110 of sales (prices include GST) is $10');
+  await Sh.waitForTimeout(400); await shot(Sh, '41-tax-workings');
+  await Sh.click('[data-act=tx_pay]'); await Sh.waitForSelector('#tp-no');
+  await Sh.click('[data-act=tx_paygo]'); await Sh.waitForSelector('text=Add the bank receipt number');
+  await Sh.fill('#tp-no', 'LBDI-778899'); await Sh.click('[data-act=tx_paygo]'); await Sh.waitForSelector('text=Saved');
+  await Sh.click('[data-act=tx_tab][data-v=paid]'); await Sh.waitForSelector('[data-act=tx_open]:has-text("Paid")');
+  ok(true, 'a tax marked paid with the bank receipt number moves to Paid');
+  // tax rates are settings
+  await Sh.click('[data-act=tx_tab][data-v=rates]'); await Sh.fill('#tr-gst', '13'); await Sh.click('[data-act=tr_save]'); await Sh.waitForSelector('text=Saved');
+  const g13 = await local(Sh, async () => { const T = await import('/js/tax.js'); const M = await import('/js/model.js'); return [T.taxSet().gst, T.salesTax(M.today()).pct]; });
+  ok(g13[0] === 13 && g13[1] === 13, 'the owner can change the GST rate (now 13%) and the figures use it');
+  await Sh.check('#tr-payeOn'); await Sh.click('[data-act=tr_save]'); await Sh.waitForSelector('text=Saved');
+  await Sh.click('[data-act=tr_reset]'); await Sh.waitForSelector('text=Saved');
+  ok(await local(Sh, async () => { const T = await import('/js/tax.js'); return T.taxSet().gst === 10 && !T.taxSet().payeOn; }), '"Back to LRA booklet rates" puts the rates back');
+  // customer TIN on an invoice
+  const inv = await local(Sh, async () => { const P = await import('/js/print.js'); const D = await import('/js/views/docs.js');
+    const d = { type: 'invoice', number: 'INV-T1', doc_date: '2026-12-01', currency: 'USD', customer: { name: 'Ministry of Health', tin: '7788990' }, event: {}, lines: [{ name: 'Gloves', qty: 2, price: 5 }] };
+    const c = await P.capturePdf(() => D.docPdf(d)); return c ? await c.blob.text() : ''; });
+  ok(inv.includes('TIN 7788990') && inv.includes('TIN 500123456'), 'an invoice shows the customer TIN and the business TIN');
+  await synced(Sh);
+  const tdb = await db(`select (select count(*)::int from tax_payments where receipt_no = 'LBDI-778899') t, (select count(*)::int from bills) b, (select paid_from from expenses where description = 'Generator fuel') f`);
+  ok(tdb[0].t === 1 && tdb[0].b === 2 && tdb[0].f === 'bank', 'tax payments, bills and bank costs are saved online');
+
   // ---------- 5. a stranger ----------
   const { page: st } = await newPage('stranger');
   await st.goto(BASE + '/');

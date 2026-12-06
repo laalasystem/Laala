@@ -15,7 +15,7 @@ const shift = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDa
 export function dayMoney(d) {
   const st = M.settings();
   const pays = S.all('payments', p => !p.void && !p.old && M.isMoney(p) && dayKey(p.received_at, st.dayEnd) === d);
-  const exp = S.all('expenses', e => e.day === d);
+  const exp = S.all('expenses', e => e.day === d && (!e.paid_from || e.paid_from === 'drawer'));   // costs paid from the bank or office are in Books
   const by = {};
   for (const p of pays) { const k = p.method; by[k] = by[k] || { USD: 0, LRD: 0, n: 0 }; by[k][p.currency] += Number(p.amount); if (Number(p.amount) > 0) by[k].n++; }
   const sum = (L, cur) => L.filter(x => x.currency === cur).reduce((a, x) => a + Number(x.amount), 0);

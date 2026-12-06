@@ -91,7 +91,8 @@ function edit() {
     <label class="f">Company / organisation<input data-in="dc_f" data-k="customer.org" value="${esc(c.org || '')}"></label>
     <label class="f">Phone<input type="tel" data-in="dc_f" data-k="customer.phone" value="${esc(c.phone || '')}"></label>
     <label class="f">Email<input type="email" data-in="dc_f" data-k="customer.email" value="${esc(c.email || '')}"></label>
-    <label class="f">Address<input data-in="dc_f" data-k="customer.address" value="${esc(c.address || '')}"></label></div>
+    <label class="f">Address<input data-in="dc_f" data-k="customer.address" value="${esc(c.address || '')}"></label>
+    <label class="f">Customer TIN (tax number, if they have one)<input data-in="dc_f" data-k="customer.tin" id="dc-tin" value="${esc(c.tin || '')}"></label></div>
     <h3>Event (for catering)</h3><div class="grid2">
     <label class="f">Event<input data-in="dc_f" data-k="event.name" value="${esc(e.name || '')}" placeholder="Wedding, workshop, birthday…"></label>
     <label class="f">Event date<input type="date" data-in="dc_f" data-k="event.date" value="${esc(e.date || '')}"></label>
@@ -288,7 +289,7 @@ export async function docPdf(d) {
     d.type !== 'quote' && d.due_date ? ['Payment due', d.due_date] : null, d.from_number ? ['Reference', d.from_number] : null].filter(Boolean));
   const lk = P.lk;
   // client and event, side by side
-  const cl = [d.customer.name, d.customer.org, d.customer.address, d.customer.phone, d.customer.email].filter(Boolean);
+  const cl = [d.customer.name, d.customer.org, d.customer.address, d.customer.phone, d.customer.email, d.customer.tin && 'TIN ' + d.customer.tin].filter(Boolean);
   const ev = [d.event.name, d.event.date && 'Date: ' + d.event.date + (d.event.time ? ', ' + d.event.time : ''), d.event.place && 'Venue: ' + d.event.place, d.event.guests && 'Guests: ' + d.event.guests].filter(Boolean);
   const boxH = 9 + Math.max(cl.length, ev.length, 1) * 4.8;
   P.setFillColor(...lk.soft); P.setDrawColor(...lk.line); P.roundedRect(K.L, P.y, ev.length ? 88 : K.R - K.L, boxH, 2, 2, 'FD');

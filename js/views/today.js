@@ -18,6 +18,8 @@ import { goingOutToday, dueBackToday } from './rental.js';
 import { givingToday } from './church.js';
 import { lowFloat, balances as momoBal } from './momo.js';
 import { oldTabs, lastNightCount, emptiesNow } from './bar.js';
+import { taxesDue } from './taxes.js';
+import { billsDue } from './books.js';
 
 const MOMO = ['Orange Money', 'MTN MoMo'];
 const lastDays = n => { const out = [], t = new Date(M.today() + 'T12:00:00'); for (let i = n - 1; i >= 0; i--) { const d = new Date(t); d.setDate(t.getDate() - i); out.push(d.toISOString().slice(0, 10)); } return out; };
@@ -51,6 +53,8 @@ export function alerts() {
   if (MOD.has('tabs')) { const ot = oldTabs(); if (ot.length) out.push({ kind: 'warn', title: `${ot.length} tab${ot.length === 1 ? ' is' : 's are'} still open from last night`, body: ot.slice(0, 3).map(o => `${o.table_label} ${usd(o.total_usd)}`).join(', '), go: 'tables' }); }
   if (MOD.has('nightcount')) { const nc = lastNightCount(); if (nc && Number(nc.missing_usd) > 0.004 && Date.now() - new Date(nc.at) < 36 * 3600000) out.push({ kind: 'bad', title: `Night count: ${usd(nc.missing_usd)} of drinks missing`, body: nc.lines.filter(l => l.diff < 0).slice(0, 4).map(l => `${-l.diff} ${l.name}`).join(', '), go: 'nightcount' }); }
   if (MOD.has('agent')) { const lf = lowFloat(); if (lf.length) out.push({ kind: 'warn', title: 'Mobile money running low', body: lf.map(x => `${x.n} ${x.c === 'LRD' ? lrd(x.v) : usd(x.v)}`).join(', '), go: 'agent' }); if (!momoBal().counted) out.push({ kind: 'info', title: 'Count your mobile money balances', body: 'Enter the float on each line and the cash, once, to start.', go: 'agent' }); }
+  if (!MOD.has('church')) { const tx = taxesDue(); if (tx.length) { const late = tx.filter(x => x.due < M.today()); out.push({ kind: late.length ? 'bad' : 'warn', title: late.length ? `${late.length} tax payment${late.length === 1 ? ' is' : 's are'} late` : `Tax to pay by ${tx[tx.length - 1].due}`, body: tx.slice(0, 3).map(x => `${x.title}: ${lrd(x.amountLrd)}`).join(', '), go: 'taxes' }); } }
+  const bd = billsDue(); if (bd.length && M.isMgr(A.user)) out.push({ kind: bd.some(x => x.due < M.today()) ? 'bad' : 'warn', title: `${bd.length} bill${bd.length === 1 ? '' : 's'} to pay`, body: bd.slice(0, 3).map(x => `${x.name} ${x.currency === 'LRD' ? lrd(x.amount) : usd(x.amount)} (${x.due})`).join(', '), go: 'books' });
   const errs = (S.meta.syncErrors || []).length;
   if (errs) out.push({ kind: 'bad', title: 'Some changes could not upload', body: errs + ' change(s). Open Settings → Device & sync.', go: 'settings' });
   return out;
