@@ -1,4 +1,4 @@
-// End-to-end test of Phase 1 in a real browser:
+// End-to-end test of Phases 1 and 2 in a real browser:
 //  1. The product owner signs up to the console and adds three clients of different types.
 //  2. Each client owner creates their login, sets up a device and sees only their own parts.
 //  3. The shop sells with the internet OFF, and the sale uploads when it comes back.
@@ -31,7 +31,7 @@ async function newPage(name, viewport = { width: 1280, height: 800 }) {
   const ctx = await browser.newContext({ viewport });
   await ctx.addInitScript(MOCK);
   const page = await ctx.newPage(); pages.push([name, page]);
-  page.on('pageerror', e => errors.push(name + ': ' + e.message));
+  page.on('pageerror', e => errors.push(name + ': ' + (e.stack || e.message)));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|fonts\.g/.test(m.text())) errors.push(name + ': ' + m.text()); });
   return { ctx, page };
 }
@@ -214,18 +214,137 @@ try {
   // the shop adds a product with a barcode in Settings
   await shop.page.click('nav.nav a[data-v=settings]'); await shop.page.click('[data-act=st_tab][data-v=menu]');
   await shop.page.click('[data-act=mn_edit][data-id=""]');
+  await shop.page.waitForFunction(() => document.activeElement && document.activeElement.id === 'mi-name');
   ok(await shop.page.locator('#mi-bc').count() === 1, 'shop product form has a barcode box');
   ok(!(await shop.page.isVisible('#mi-on')), 'shop product form hides the online menu option');
   await shop.page.fill('#mi-name', 'Sugar 1kg'); await shop.page.fill('#mi-price', '1.25'); await shop.page.fill('#mi-bc', '600111');
-  await shop.page.click('[data-act=mn_save]');
+  await shop.page.click('[data-act=pd_save]');
   await synced(shop.page);
   const sug = await db(`select barcode, station, area from menu_items where name = 'Sugar 1kg'`);
   ok(sug.length === 1 && sug[0].barcode === '600111' && sug[0].station === 'none' && sug[0].area === 'Products', 'a product added in Settings keeps its barcode and goes to no kitchen');
+  const sugSt = await db(`select s.name, s.unit from menu_items m join stock_items s on s.id = m.stock_item_id where m.name = 'Sugar 1kg'`);
+  ok(sugSt.length === 1, 'a shop product gets its own stock count automatically');
 
   // business types are the same in the app and the database
   const sqlTypes = (await db(`select pg_get_constraintdef(oid) d from pg_constraint where conname = 'businesses_type_check'`))[0].d;
   const appTypes = await adm.evaluate(async () => Object.keys((await import('/js/modules.js')).TYPES));
   ok(appTypes.every(t => sqlTypes.includes(`'${t}'`)), 'every business type in the app is allowed by the database');
+
+  // ================= Phase 2: shop, pharmacy and boutique =================
+  const isoIn = d => { const x = new Date(); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
+  async function payOrange(page) {
+    await page.click('[data-act=od_pay]');
+    if (await page.locator('#sh-fu').count()) { await page.fill('#sh-fu', '0'); await page.fill('#sh-fl', '0'); await page.click('[data-act=sh_opengo]'); }
+    await page.waitForSelector('#py-amt');
+    await page.click('[data-act=py_m][data-v=om]');
+    await page.click('.chip:has-text("Exact")');
+    await page.fill('#py-ref', 'MP' + Date.now());
+    await page.click('[data-act=py_add]');
+    await page.waitForSelector('#modal .paid');
+    await page.click('#modal button:has-text("New sale")');
+  }
+  async function newProduct(page, f) {
+    await page.click('nav.nav a[data-v=settings]'); await page.click('[data-act=st_tab][data-v=menu]');
+    await page.click('[data-act=mn_edit][data-id=""]');
+    await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'mi-name');   // the form puts the cursor in Name first
+    await page.fill('#mi-name', f.name); await page.fill('#mi-price', String(f.price)); await page.fill('#pr-cost', String(f.cost));
+    if (f.qty != null) await page.fill('#pr-qty', String(f.qty));
+    if (f.batch) { await page.fill('#pr-batch', f.batch); await page.fill('#pr-exp', f.exp); }
+    if (f.rx) await page.check('#pr-rx');
+    if (f.sizes) { await page.click(`[data-act=pd_sizeset]:has-text("${f.sizes}")`); await page.fill('#pr-cols', f.cols); await page.dispatchEvent('#pr-cols', 'input');
+      for (const [id, n] of Object.entries(f.grid)) await page.fill('#' + id, String(n)); }
+    await page.click('[data-act=pd_save]');
+    await page.waitForSelector('#modal .ov', { state: 'detached' }).catch(() => {});
+  }
+  const local = (page, fn, arg) => page.evaluate(fn, arg);
+
+  // ---- pharmacy: batches, expiry, prescriptions ----
+  const P = ph.page;
+  await newProduct(P, { name: 'Amoxicillin 500mg', price: 3, cost: 1.5, qty: 10, batch: 'B1', exp: isoIn(30), rx: true });
+  ok((await P.locator('#modal .ov').count()) === 0, 'pharmacy adds a medicine with its batch, expiry date and "needs a prescription"');
+  await newProduct(P, { name: 'Cough syrup', price: 2, cost: 1, qty: 5, batch: 'OLD1', exp: isoIn(-3) });
+  await P.click('nav.nav a[data-v=stock]');
+  await P.click('[data-act=pd_recv][data-id=""]');
+  await P.selectOption('#rv-item', { label: 'Amoxicillin 500mg' });
+  await P.waitForSelector('#rv-qty');
+  await P.fill('#rv-qty', '20'); await P.fill('#rv-cost', '1.4'); await P.fill('#rv-batch', 'B2'); await P.fill('#rv-exp', isoIn(400));
+  await P.click('[data-act=prv_save]');
+  await P.waitForSelector('text=Received 20');
+  ok((await P.textContent('.list')).includes('30'), 'receiving a second batch brings Amoxicillin to 30 in stock');
+  await shot(P, '12-pharmacy-stock');
+  ok((await P.textContent('#main')).includes('Expiring soon'), 'pharmacy stock shows the "Expiring soon" box');
+  await P.click('nav.nav a[data-v=today]');
+  const phToday = await P.textContent('.today');
+  ok(phToday.includes('expired') && /expire within/.test(phToday), 'Today warns about the expired syrup and the batch expiring soon');
+  await shot(P, '13-pharmacy-today');
+
+  await P.click('nav.nav a[data-v=sell]');
+  await P.click('.it:has-text("Cough syrup")');
+  await P.waitForTimeout(300);
+  ok((await P.locator('.ln').count()) === 0, 'the till refuses to sell medicine that has expired');
+  await P.click('.it:has-text("Amoxicillin")');
+  await P.waitForSelector('#rx-doc');
+  ok(true, 'selling Amoxicillin asks for the prescription');
+  await P.fill('#rx-doc', 'JFK Hospital'); await P.fill('#rx-pat', 'Musu Kollie');
+  await P.click('[data-act=_rx_ok]');
+  await P.waitForSelector('.ln:has-text("Amoxicillin")');
+  for (let i = 0; i < 11; i++) await P.click('.ln [data-act=ln_inc]');
+  await P.waitForSelector('.ln .ctl span:text-is("12")');
+  await payOrange(P);
+  const left = await local(P, async () => { const K = await import('/js/views/stock.js'); const S = await import('/js/store.js'); const m = S.all('menu_items', x => x.name === 'Amoxicillin 500mg')[0]; return K.batchesOf(m.stock_item_id).map(b => b.batch + ':' + b.qty).join(','); });
+  ok(left === 'B1:0,B2:18', 'selling 12 takes all 10 from the batch that expires first, then 2 from the next (' + left + ')');
+  await synced(P);
+  const rxo = await db(`select rx from orders where rx is not null`);
+  ok(rxo.length === 1 && rxo[0].rx[0].patient === 'Musu Kollie', 'the prescription is saved with the sale online');
+  const bm = await db(`select count(*)::int n from stock_moves where batch is not null and kind = 'sale'`);
+  ok(bm[0].n === 2, 'the two batch sales upload to the online database');
+  // voiding the sale puts the medicine back in the same batches
+  const back = await local(P, async () => { const K = await import('/js/views/stock.js'); const S = await import('/js/store.js'); const o = S.all('orders', x => x.status === 'paid')[0]; K.stockForOrder(o, 1); const m = S.all('menu_items', x => x.name === 'Amoxicillin 500mg')[0]; return K.batchesOf(m.stock_item_id).map(b => b.batch + ':' + b.qty).join(','); });
+  ok(back === 'B1:10,B2:20', 'a voided sale goes back into the same batches (' + back + ')');
+
+  // ---- boutique: sizes and colours ----
+  await addClient('Kiki Fashion', 'boutique', 'owner4@fashion.test', {});
+  const bq = await setupOwner('Kiki Doe', 'owner4@fashion.test', '2222');
+  const B = bq.page;
+  const bCats = await local(B, async () => (await import('/js/store.js')).all('categories').map(c => c.name));
+  ok(bCats.includes('Dresses') && bCats.includes('Shoes'), 'a boutique starts with clothing groups');
+  await newProduct(B, { name: 'Ankara dress', price: 25, cost: 12, sizes: 'Clothes', cols: 'Red, Blue', grid: { 'pv-0-1': 1, 'pv-1-2': 3, 'pv-1-1': 2 } });
+  await B.click('nav.nav a[data-v=stock]');
+  const dl = await B.textContent('.list'); ok(/6\s*piece/.test(dl), 'the dress has 6 pieces across its sizes and colours: ' + dl.replace(/\s+/g, ' '));
+  await B.click('[data-act=pd_open]');
+  await B.waitForSelector('.vgrid');
+  await B.waitForTimeout(300); await shot(B, '14-boutique-sizes');
+  await B.click('#modal [data-act=mclose]');
+  await B.click('nav.nav a[data-v=sell]');
+  await B.click('.it:has-text("Ankara dress")');
+  await B.waitForSelector('.sizes');
+  ok(await B.isDisabled('.sz[data-v="S"]'), 'red size S is sold out and cannot be picked');
+  await B.waitForTimeout(300); await shot(B, '15-boutique-pick');
+  await B.click('.sz[data-v="M"]');
+  await B.waitForSelector('.ln:has-text("Ankara dress (Red / M)")');
+  ok(true, 'the bill shows the dress with its colour and size');
+  await payOrange(B);
+  await B.click('.it:has-text("Ankara dress")');
+  await B.waitForSelector('.sizes');
+  ok(await B.isDisabled('.sz[data-v="M"]'), 'after selling the last red M, it shows as sold out');
+  await B.click('#modal [data-act=mclose]');
+  await B.click('nav.nav a[data-v=today]');
+  ok((await B.textContent('.today')).includes('almost sold out'), 'Today warns that sizes are almost sold out');
+  await synced(B);
+  const vl = await db(`select variant from order_items where variant is not null`);
+  ok(vl.length === 1 && vl[0].variant === 'Red / M', 'the size and colour sold upload to the online database');
+  const iso = await db(`select count(*)::int n from menu_items m join businesses b on b.id = m.business_id where b.name = 'Kiki Fashion'`);
+  ok(iso[0].n === 1, 'the boutique sees only its own products');
+
+  // ---- business profile: TIN on receipts ----
+  const Sh = shop.page;
+  await Sh.click('nav.nav a[data-v=settings]'); await Sh.click('[data-act=st_tab][data-v=business]');
+  await Sh.fill('#bs-tin', '500123456'); await Sh.fill('#bs-whatsapp', '0886 555 111');
+  await Sh.click('[data-act=st_biz]');
+  await Sh.waitForSelector('text=Saved');
+  const rtxt = await local(Sh, async () => { const S = await import('/js/store.js'); const M = await import('/js/model.js'); const o = S.all('orders', x => x.status === 'paid')[0]; return M.receiptText(o, M.orderLines(o.id), []); });
+  ok(rtxt.includes('TIN 500123456') && rtxt.includes('WhatsApp 0886 555 111'), 'the business TIN and WhatsApp print on receipts');
+  await shot(Sh, '16-business-profile');
 
   // ---------- 5. a stranger ----------
   const { page: st } = await newPage('stranger');

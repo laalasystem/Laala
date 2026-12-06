@@ -422,3 +422,21 @@ button.tile:hover{border-color:var(--line2)}
 .lp-img{width:72px;height:72px;border-radius:16px;border:1px dashed var(--line2);background:var(--raise) center/cover no-repeat;display:grid;place-items:center;color:var(--soft);font-size:12px;font-weight:700;flex:none}
 @media (max-width:860px){ .sync span{display:inline} .sync{padding:0 10px;font-size:12px} .top .who{display:none} }
 @media (max-width:360px){ .sync span{display:none} }
+/* ---------- Phase 2: products, sizes, batches ---------- */
+.it .left{font-size:11.5px;color:var(--mut);font-weight:600}.it .left.none{color:var(--red-d)}
+.it{position:relative}
+.vgrid{width:auto;border-collapse:separate;border-spacing:4px}
+.vgrid th,.vgrid td{border:0;padding:2px 4px;text-align:center;font-size:13px}
+.vgrid th:first-child{text-align:left;padding-right:10px}
+.vgrid input{width:62px;min-height:40px;text-align:center;padding:6px}
+.vgrid td.out{color:var(--red-d);font-weight:800;background:var(--red-l);border-radius:8px}
+.vgrid td.lowv{color:#7A4700;font-weight:800;background:var(--gold-l);border-radius:8px}
+.vgrid td{min-width:44px;height:36px;font-weight:700;background:var(--raise);border-radius:8px}
+.sizes{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-top:8px}
+.sz{min-height:64px;border-radius:14px;border:1.5px solid var(--line2);background:var(--surface);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.sz b{font:700 18px var(--head)}.sz small{font-size:11.5px;color:var(--pay);font-weight:700}
+.sz:disabled{opacity:.45;cursor:not-allowed;background:var(--raise)}.sz:disabled small{color:var(--red-d)}
+.sz:not(:disabled):hover{border-color:var(--brand)}
+/* the top bar already names the screen */
+.main .page-h > h1, .main .page-h > div > h1{display:none}
+.main .page-h:has(> h1:only-child){display:none}

@@ -10,6 +10,8 @@ import { receiptA4 } from '../pdfkit.js';
 import { billToInvoice } from './docs.js';
 import { custLabel, custDatalist, fromLabel } from './customers.js';
 import * as MOD from '../modules.js';
+import { pickVariant, askRx, leftOf } from './products.js';
+import { onlyExpired } from './stock.js';
 
 let draft = null;   // a new bill that has no items yet
 
@@ -49,7 +51,8 @@ function itemsGrid() {
   const list = S.all('menu_items', m => m.active !== false && (q ? (m.name.toLowerCase().includes(q) || (m.barcode && String(m.barcode) === q)) : (one || m.area === A.area) && (!A.cat || m.category_id === A.cat)))
     .sort((a, b) => (a.sort || 0) - (b.sort || 0));
   if (!list.length) return '<p class="empty">No items here.</p>';
-  return list.map(m => `<button class="it" data-act="it_add" data-id="${m.id}"><span>${esc(m.name)}</span>${M.specialNow(m) != null ? `<b><s class="mut small" style="font-weight:600">${money(m.price, m.currency)}</s> ${money(M.priceNow(m), m.currency)}</b><i class="hh">Special</i>` : `<b>${money(m.price, m.currency)}</b>`}${counts[m.id] ? `<i class="q">${counts[m.id]}</i>` : ''}</button>`).join('');
+  const retail = MOD.isRetail();
+  return list.map(m => `<button class="it" data-act="it_add" data-id="${m.id}"><span>${esc(m.name)}</span>${M.specialNow(m) != null ? `<b><s class="mut small" style="font-weight:600">${money(m.price, m.currency)}</s> ${money(M.priceNow(m), m.currency)}</b><i class="hh">Special</i>` : `<b>${money(m.price, m.currency)}</b>`}${counts[m.id] ? `<i class="q">${counts[m.id]}</i>` : ''}${retail && m.stock_item_id ? (n => `<small class="left${n <= 0 ? ' none' : ''}">${n <= 0 ? 'none left' : (Math.round(n * 100) / 100) + ' left'}</small>`)(leftOf(m)) : ''}</button>`).join('');
 }
 
 function ticketHtml() {
@@ -117,13 +120,21 @@ acts.od_cat = el => { A.cat = el.dataset.v; render(); };
 acts.od_sheet = () => { A.sheet = !A.sheet; refresh(); };
 inputs.od_q = el => { A.q = el.value; $('#od-items').innerHTML = itemsGrid(); };
 
-acts.it_add = el => {
+acts.it_add = async el => {
   const m = S.get('menu_items', el.dataset.id); if (!m) return;
+  const variant = el.dataset.variant || null;
+  // clothing: pick the colour and size first
+  if (!variant && MOD.has('variants') && m.variants && (m.variants.sizes || []).length) return pickVariant(m, v => acts.it_add({ dataset: { id: m.id, variant: v } }));
+  // pharmacy: never sell expired medicine; write down the prescription when one is needed
+  if (m.stock_item_id && onlyExpired(m.stock_item_id)) return toast(`Only expired ${m.name} is left. Do not sell it: take it off the shelf.`);
+  let rx = null;
+  if (m.rx && MOD.has('rx') && !((order() || {}).rx || []).some(r => r.item === m.name)) { rx = await askRx(m); if (!rx) return; }
   const o = ensureOrder();
+  if (rx) { o.rx = [...(o.rx || []), rx]; S.save('orders', o); M.log('Recorded a prescription', `${m.name} · ${rx.patient} · ${rx.doctor}`); }
   const price = M.priceNow(m);
-  const ex = M.orderLines(o.id).find(l => l.item_id === m.id && !l.void && !Number(l.sent_qty) && !l.note && Number(l.price) === price);
+  const ex = M.orderLines(o.id).find(l => l.item_id === m.id && (l.variant || null) === variant && !l.void && !Number(l.sent_qty) && !l.note && Number(l.price) === price);
   if (ex) { ex.qty = Number(ex.qty) + 1; S.save('order_items', ex); }
-  else S.save('order_items', { order_id: o.id, item_id: m.id, name: m.name, qty: 1, price, currency: m.currency, area: m.area, station: m.station, options: [], note: '', sent_qty: 0, void: false });
+  else S.save('order_items', { order_id: o.id, item_id: m.id, name: variant ? `${m.name} (${variant})` : m.name, variant, qty: 1, price, currency: m.currency, area: m.area, station: m.station, options: [], note: '', sent_qty: 0, void: false });
   M.refreshTotals(o); refresh();
 };
 acts.ln_inc = el => { const l = S.get('order_items', el.dataset.id); if (!l) return; l.qty = Number(l.qty) + 1; S.save('order_items', l); M.refreshTotals(order()); refresh(); };

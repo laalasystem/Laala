@@ -5,6 +5,8 @@ import * as M from '../model.js';
 import { $, esc, money, nowIso, toast, dtm } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, approve } from '../ui.js';
 import * as P from './purchases.js';
+import * as MOD from '../modules.js';
+import { vRetailStock } from './products.js';
 
 const SIGN = { purchase: 1, return: 1, sale: -1, waste: -1, adjust: 1, count: 1 };
 const KIND = { purchase: 'Delivery', return: 'Returned (sale voided)', sale: 'Sold', waste: 'Used / spoiled', adjust: 'Correction', count: 'Stock count' };
@@ -32,22 +34,100 @@ export function unitCostUsd(mi) {
   return any ? c : null;
 }
 // Called when a bill is paid (sign -1) or a paid sale is voided (sign +1).
+// Pharmacy: medicine leaves from the batch that expires first (expired batches last).
+// Boutique: each size and colour has its own stock.
 export function stockForOrder(order, sign) {
+  if (sign > 0) {
+    const taken = S.all('stock_moves', m => m.kind === 'sale' && (m.order_id ? m.order_id === order.id : m.ref === order.number));
+    const tagged = taken.filter(m => m.order_id === order.id);
+    if (tagged.length) {
+      for (const m of tagged) S.save('stock_moves', { stock_item_id: m.stock_item_id, kind: 'return', qty: m.qty, batch: m.batch || null, expiry: m.expiry || null, variant: m.variant || null, order_id: order.id, ref: order.number, by_name: S.ctx.actor || '', at: nowIso() });
+      return;
+    }
+  }
   const lines = M.orderLines(order.id).filter(l => !l.void && l.item_id);
   const tot = {};
-  for (const l of lines) { const mi = S.get('menu_items', l.item_id); if (!mi) continue; for (const u of usesOf(mi)) tot[u.id] = (tot[u.id] || 0) + Number(l.qty) * u.qty; }
-  for (const [id, qty] of Object.entries(tot))
-    S.save('stock_moves', { stock_item_id: id, kind: sign < 0 ? 'sale' : 'return', qty: Math.round(qty * 1000) / 1000, ref: order.number, by_name: S.ctx.actor || '', at: nowIso() });
+  for (const l of lines) {
+    const mi = S.get('menu_items', l.item_id); if (!mi) continue;
+    for (const u of usesOf(mi)) { const k = u.id + '|' + (l.variant || ''); tot[k] = (tot[k] || 0) + Number(l.qty) * u.qty; }
+  }
+  const base = { ref: order.number, order_id: order.id, by_name: S.ctx.actor || '', at: nowIso() };
+  for (const [k, q] of Object.entries(tot)) {
+    const [id, variant] = k.split('|'), qty = Math.round(q * 1000) / 1000;
+    if (sign > 0) { S.save('stock_moves', { ...base, stock_item_id: id, kind: 'return', qty, variant: variant || null }); continue; }
+    if (variant) { S.save('stock_moves', { ...base, stock_item_id: id, kind: 'sale', qty, variant }); continue; }
+    let left = qty;
+    if (MOD.has('expiry')) for (const b of fefo(id)) {
+      if (left <= 0) break;
+      const take = Math.min(left, b.qty);
+      S.save('stock_moves', { ...base, stock_item_id: id, kind: 'sale', qty: Math.round(take * 1000) / 1000, batch: b.batch, expiry: b.expiry });
+      left -= take;
+    }
+    if (left > 0.0005) S.save('stock_moves', { ...base, stock_item_id: id, kind: 'sale', qty: Math.round(left * 1000) / 1000 });
+  }
 }
 export const lowStock = () => S.all('stock_items', s => s.active !== false && Number(s.reorder_level) > 0 && onHand(s.id) <= Number(s.reorder_level));
+
+// ---------- batches and expiry (pharmacy) ----------
+// Stock left in each batch of one stock item: [{batch, expiry, qty, days}] (days until expiry, negative = expired).
+export function batchesOf(stockId) {
+  const by = {};
+  for (const m of S.all('stock_moves', x => x.stock_item_id === stockId && x.batch)) {
+    const b = by[m.batch] = by[m.batch] || { batch: m.batch, expiry: null, qty: 0 };
+    if (m.expiry && (!b.expiry || m.kind === 'purchase')) b.expiry = String(m.expiry).slice(0, 10);
+    b.qty += SIGN[m.kind] * Number(m.qty);
+  }
+  const t = new Date(M.today() + 'T00:00:00');
+  return Object.values(by).map(b => ({ ...b, qty: Math.round(b.qty * 1000) / 1000, days: b.expiry ? Math.round((new Date(b.expiry + 'T00:00:00') - t) / 86400000) : null }))
+    .sort((a, b) => (a.expiry || '9999').localeCompare(b.expiry || '9999'));
+}
+// Batches to sell from, first-expiry-first-out; expired batches only after good ones.
+function fefo(stockId) {
+  const L = batchesOf(stockId).filter(b => b.qty > 0);
+  return [...L.filter(b => b.days == null || b.days >= 0), ...L.filter(b => b.days != null && b.days < 0)];
+}
+// Batches that expire within the warning time (default 90 days), or have expired, and still have stock.
+export function expiringSoon() {
+  if (!MOD.has('expiry')) return [];
+  const lim = Number(M.settings().expiryDays) || 90, out = [];
+  for (const s of S.all('stock_items', x => x.active !== false))
+    for (const b of batchesOf(s.id)) if (b.qty > 0 && b.days != null && b.days <= lim) out.push({ ...b, name: s.name, stock_item_id: s.id });
+  return out.sort((a, b) => a.days - b.days);
+}
+// Is everything left of this stock item expired? (warn before selling)
+export function onlyExpired(stockId) {
+  if (!MOD.has('expiry')) return false;
+  const L = batchesOf(stockId).filter(b => b.qty > 0);
+  return L.length > 0 && L.every(b => b.days != null && b.days < 0) && onHand(stockId) <= L.reduce((a, b) => a + b.qty, 0) + 0.0005;
+}
+
+// ---------- sizes and colours (boutique) ----------
+export const variantKey = (colour, size) => [colour, size].filter(Boolean).join(' / ');
+// Stock left for each size and colour of one stock item: { "Red / M": 3, ... }
+export function variantStock(stockId) {
+  const by = {};
+  for (const m of S.all('stock_moves', x => x.stock_item_id === stockId && x.variant)) by[m.variant] = (by[m.variant] || 0) + SIGN[m.kind] * Number(m.qty);
+  return by;
+}
+// Sizes that are almost gone (1 or 0 left) for products that have sizes and colours.
+export function lowSizes() {
+  if (!MOD.has('variants')) return [];
+  const out = [];
+  for (const mi of S.all('menu_items', m => m.active !== false && m.variants && m.stock_item_id)) {
+    const st = variantStock(mi.stock_item_id), lim = Math.max(1, Number((S.get('stock_items', mi.stock_item_id) || {}).size_low) || 1);
+    for (const [v, q] of Object.entries(st)) if (q <= lim) out.push({ item: mi, variant: v, qty: q, label: `${mi.name} ${v}${q <= 0 ? ' (sold out)' : ''}` });
+  }
+  return out;
+}
 
 let q = '', onlyLow = false, stab = 'stock';
 acts.sk_tab = el => { stab = el.dataset.v; render(); };
 export function vStock() {
   const mgr = M.isMgr(A.user);
   if (!mgr) stab = 'stock';
-  const tabs = mgr ? `<div class="chips" style="margin-bottom:14px">${[['stock', 'Stock'], ['purchases', 'Purchases'], ['suppliers', 'Suppliers'], ['food', 'Food cost']].map(([k, l]) => `<button class="chip${stab === k ? ' on' : ''}" data-act="sk_tab" data-v="${k}">${l}</button>`).join('')}</div>` : '';
+  const tabs = mgr ? `<div class="chips" style="margin-bottom:14px">${[['stock', 'Stock'], ['purchases', 'Purchases'], ['suppliers', 'Suppliers'], ...(MOD.isRetail() ? [] : [['food', 'Food cost']])].map(([k, l]) => `<button class="chip${stab === k ? ' on' : ''}" data-act="sk_tab" data-v="${k}">${l}</button>`).join('')}</div>` : '';
   if (stab !== 'stock') return `<div class="page-h"><h1>Stock</h1></div>${tabs}${({ purchases: P.vPurchases, suppliers: P.vSuppliers, food: P.vFoodCost })[stab]()}`;
+  if (MOD.isRetail()) return vRetailStock(tabs);
   return stockList(tabs);
 }
 function stockList(tabs) {
@@ -136,7 +216,3 @@ acts.sk_mvgo = el => {
   M.log({ purchase: 'Received stock', waste: 'Wrote off stock', count: 'Counted stock' }[k], `${s.name} · ${k === 'count' ? 'counted ' + v + ' (' + (qty > 0 ? '+' : '') + fmtQ(qty) + ')' : fmtQ(v) + ' ' + s.unit}${ref ? ' · ' + ref : ''}`);
   toast('Saved'); render(); acts.sk_open({ dataset: { id: s.id } });
 };
-
-// Filled in by the pharmacy and boutique parts (Phase 2).
-export const expiringSoon = () => [];
-export const lowSizes = () => [];

@@ -16,6 +16,8 @@ export const MODULES = {
   credit:   { label: 'Customer credit (pay later)', note: 'Customers buy now and pay later.' },
   barcode:  { label: 'Barcode scanning', note: 'Scan products at the till.' },
   expiry:   { label: 'Batches and expiry dates', note: 'Track expiry dates and warn before stock expires.' },
+  rx:       { label: 'Prescriptions', note: 'Record the doctor and patient when selling medicine that needs a prescription.' },
+  variants: { label: 'Sizes and colours', note: 'Stock for each size and colour; pick them when selling.' },
 };
 
 // What each business type starts with. "areas" are the groups on the selling screen.
@@ -26,7 +28,8 @@ export const TYPES = {
   hotel:       { label: 'Hotel', word: 'Price list', areas: ['Rooms', 'Food', 'Drinks'], modules: ['rooms', 'tables', 'kitchen', 'bar', 'online', 'invoices', 'rewards', 'credit'] },
   shop:        { label: 'Shop or store', word: 'Products', areas: ['Products'], modules: ['barcode', 'credit', 'invoices'] },
   supermarket: { label: 'Supermarket', word: 'Products', areas: ['Products'], modules: ['barcode', 'expiry', 'credit', 'rewards'] },
-  pharmacy:    { label: 'Pharmacy', word: 'Products', areas: ['Products'], modules: ['barcode', 'expiry', 'credit'] },
+  pharmacy:    { label: 'Pharmacy', word: 'Products', areas: ['Products'], modules: ['barcode', 'expiry', 'rx', 'credit'] },
+  boutique:    { label: 'Clothing store or boutique', word: 'Products', areas: ['Products'], modules: ['barcode', 'variants', 'credit', 'rewards'] },
 };
 export const DEFAULT_TYPE = 'shop';
 
@@ -52,3 +55,7 @@ export function areas() {
 }
 // Restaurants say "Menu"; shops say "Products".
 export const itemsWord = () => type().word;
+
+// Shops, supermarkets, pharmacies and boutiques: products are counted one by one, so each product
+// has its own stock (no recipes, no kitchen).
+export const isRetail = (b = business()) => (TYPES[b.type] || TYPES[DEFAULT_TYPE]).areas.join() === 'Products';

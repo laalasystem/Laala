@@ -6,6 +6,7 @@ import { $, esc, money, toast, dtm } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, ask } from '../ui.js';
 import { importPanel } from './importer.js';
 import { recipeCost } from './stock.js';
+import { productForm } from './products.js';
 import { backupCard, downloadBackup } from './backup.js';
 import { ensureStaffNo, readPhoto, showCard, cardPdf } from './idcard.js';
 import * as MOD from '../modules.js';
@@ -230,6 +231,7 @@ acts.mn_catsave = el => {
 };
 acts.mn_edit = el => {
   const m = el.dataset.id ? S.get('menu_items', el.dataset.id) : null;
+  if (MOD.isRetail()) return productForm(m);
   const cats = S.all('categories').sort((a, b) => (a.area + a.sort).localeCompare(b.area + b.sort));
   const sp = (m && m.special) || {}, days = sp.days || [];
   mPhoto = m ? m.image || null : null;
