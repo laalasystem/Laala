@@ -733,6 +733,68 @@ try {
   const bkdb = await db(`select (select count(*)::int from production_runs) r, (select count(*)::int from stock_moves where kind in ('make','made')) m, (select count(*)::int from customers where distributor) d`);
   ok(bkdb[0].r === 1 && bkdb[0].m === 3 && bkdb[0].d === 1, 'production, materials used and the distributor upload');
 
+  // ---- hall, chair and tent rental ----
+  await addClient('Royal Events Hall', 'hall', 'owner12@hall.test', {});
+  const hl = await setupOwner('Grace Johnson', 'owner12@hall.test', '1212');
+  const Hl = hl.page;
+  ok((await navOf(Hl)).includes('Rentals'), 'a rental business gets Rentals');
+  await Hl.click('nav.nav a[data-v=rentals]');
+  const addThing = async (name, kind, qty, price, cur, per, rep) => {
+    await Hl.click('[data-act=rn_items]');
+    await Hl.waitForFunction(() => document.activeElement && document.activeElement.id === 'ri-name');
+    await Hl.fill('#ri-name', name); await Hl.selectOption('#ri-kind', kind); await Hl.fill('#ri-qty', String(qty)); await Hl.fill('#ri-price', String(price));
+    await Hl.selectOption('#ri-cur', cur); await Hl.selectOption('#ri-per', per); if (rep) await Hl.fill('#ri-rep', String(rep));
+    await Hl.click('[data-act=rn_itemsave]');
+    await Hl.waitForSelector(`#modal .li:has-text("${name}")`);
+    await Hl.click('#modal [data-act=mclose]');
+  };
+  await addThing('Plastic chair', 'item', 100, 25, 'LRD', 'day', 1500);
+  await addThing('Main hall', 'hall', 1, 300, 'USD', 'event');
+  const tomorrowISO = await local(Hl, async () => { const M = await import('/js/model.js'); const d = new Date(M.today() + 'T12:00:00'); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10); });
+  const newBooking = async (name, chairs, hall) => {
+    await Hl.click('[data-act=rn_new]');
+    await Hl.waitForFunction(() => document.activeElement && document.activeElement.id === 'rn-name');
+    await Hl.fill('#rn-name', name); await Hl.fill('#rn-phone', '0777 246 810'); await Hl.fill('#rn-event', 'Wedding');
+    await Hl.fill('#rn-end', tomorrowISO); await Hl.dispatchEvent('#rn-end', 'input');
+    await Hl.waitForFunction(() => document.activeElement && document.activeElement.id === 'rn-name');
+    const ids = await local(Hl, async () => (await import('/js/store.js')).all('rental_items').sort((a, b) => a.name.localeCompare(b.name)).map(x => x.id));
+    if (chairs) await Hl.fill('#rq-' + ids[1], String(chairs));
+    if (hall) await Hl.fill('#rq-' + ids[0], String(hall));
+    return ids;
+  };
+  await newBooking('Weah Family', 80, 1);
+  await Hl.fill('#xp-amt', '100');
+  await Hl.click('[data-act=rn_save]');
+  await Hl.waitForSelector('#modal .due');
+  ok((await Hl.textContent('#modal .due')).includes('$225.00'), '80 chairs for 2 days (L$4,000 = $25) + the hall ($300) − $100 deposit = $225 to pay');
+  await Hl.click('#modal [data-act=mclose]');
+  const ids = await newBooking('Doe Family', 30, 0);
+  ok(await Hl.isDisabled('#rq-' + ids[0]), 'the hall cannot be booked twice for the same days');
+  await Hl.click('[data-act=rn_save]');
+  await Hl.waitForSelector('text=Only 20 Plastic chair free');
+  ok(true, 'only 20 chairs are free on those days, so 30 is refused');
+  await Hl.click('#modal [data-act=mclose]');
+  ok((await Hl.textContent('#free-' + ids[1])).includes('20 of 100') && (await Hl.textContent('#free-' + ids[0])).includes('0 of 1'), 'the "free today" boxes show 20 of 100 chairs and the hall taken');
+  await shot(Hl, '34-rentals');
+  await Hl.click('[data-act=rn_open]');
+  await Hl.click('#modal [data-act=rn_stage][data-v=out]');
+  await Hl.waitForSelector('text=Not fully paid yet');
+  await Hl.click('#modal [data-act=rn_stage][data-v=out]');
+  await Hl.waitForSelector('#modal [data-act=rn_stage][data-v=out].on');
+  await Hl.click('#modal [data-act=rn_stage][data-v=returned]');
+  await Hl.waitForSelector('#ci-1');
+  await Hl.fill('#ci-1', '77'); await Hl.click('[data-act=rn_checkin]');
+  await Hl.waitForSelector('#modal .due');
+  ok((await Hl.textContent('#modal .due')).includes('$253.13'), '3 chairs did not come back: 3 × L$1,500 = $28.13 is added ($253.13 to pay)');
+  await Hl.fill('#xp-amt', '253.13'); await Hl.click('#modal [data-act=rn_pay]');
+  await Hl.waitForSelector('#modal .due:has-text("Fully paid")');
+  await shot(Hl, '35-rental-returned');
+  await Hl.click('#modal [data-act=mclose]');
+  await synced(Hl);
+  const rdb = await db(`select status, charges_usd, finish from rentals`);
+  const rp = await db(`select coalesce(sum(amount),0)::numeric a from payments where rental_id is not null`);
+  ok(rdb.length === 1 && rdb[0].status === 'returned' && Number(rdb[0].charges_usd) === 28.13 && Number(rp[0].a) === 353.13, 'the rental, the missing-chair charge and the payments upload');
+
   // ---- boutique: sizes and colours ----
   await addClient('Kiki Fashion', 'boutique', 'owner4@fashion.test', {});
   const bq = await setupOwner('Kiki Doe', 'owner4@fashion.test', '2222');
