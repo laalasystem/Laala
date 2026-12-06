@@ -10,7 +10,7 @@ import { showReceipt } from './pay.js';
 let tab = 'open';
 export function vOrders() {
   const st = M.settings(), today = M.today();
-  const open = S.all('orders', o => o.status === 'open').sort((a, b) => a.opened_at.localeCompare(b.opened_at));
+  const open = S.all('orders', o => o.status === 'open' && o.place !== 'Layaway').sort((a, b) => a.opened_at.localeCompare(b.opened_at));
   const day = S.all('orders', o => o.status !== 'open' && o.closed_at && dayKey(o.closed_at, st.dayEnd) === today).sort((a, b) => b.closed_at.localeCompare(a.closed_at));
   const paid = day.filter(o => o.status === 'paid'), voided = day.filter(o => o.status === 'void');
   const pays = S.all('payments', p => !p.void && !p.old && M.isMoney(p) && dayKey(p.received_at, st.dayEnd) === today);

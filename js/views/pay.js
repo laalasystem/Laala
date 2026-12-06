@@ -37,8 +37,17 @@ const dueIn = (s, cur) => cur === 'LRD' ? Math.round(s.rem * s.t.rate) : Math.ro
 export function openPay(orderId, skipGate) {
   if (!skipGate && shiftGate(skip => openPay(orderId, skip))) return;
   const o = S.get('orders', orderId), t = M.totals(o, M.orderLines(o.id));
+  // an exchange where the new items cost less than what came back: the difference is given back
+  if (t.exact < -0.005) return giveBack(o, t);
   P = { orderId, m: t.onlyLrd ? 'cash_lrd' : 'cash_usd', cur: t.onlyLrd ? 'LRD' : 'USD', list: [] };
   draw();
+}
+async function giveBack(o, t) {
+  const back = t.onlyLrd ? lrd(-t.lrd) : usd(-t.exact);
+  const ok = await approve(`The new items cost less. Give back ${back} on ${o.number}`, true); if (!ok) return;
+  P = { orderId: o.id, m: 'cash_usd', cur: 'USD', list: [{ method: 'Cash', currency: t.onlyLrd ? 'LRD' : 'USD', amount: t.onlyLrd ? t.lrd : Math.round(t.exact * 100) / 100, ref: 'Money given back · ' + ok.by }] };
+  M.log('Gave money back on an exchange', `${o.number} · ${back} · ${ok.reason} · approved by ${ok.by}`);
+  finish();
 }
 function draw() {
   const s = state(), m = method(), cur = curOf(), due = dueIn(s, cur), st = M.settings();
@@ -186,6 +195,7 @@ export function showReceipt(orderId, fresh = false) {
     ${change.length ? `<div class="due" style="background:var(--pay)"><div><small>Give change</small><strong class="num">${change.map(p => money(p.amount < 0 ? -p.amount : p.change, p.currency)).join(' + ')}</strong></div></div>` : ''}
     ${fresh ? `<details style="margin:8px 0 4px"><summary class="mut small" style="font-weight:700">See the receipt</summary><pre class="rcpt" style="margin-top:8px">${esc(txt)}</pre></details>` : `<pre class="rcpt">${esc(txt)}</pre>`}
     <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn go" data-act="rc_send">Send receipt by WhatsApp</button><button class="btn" data-act="rc_print">Print</button></div>
+    ${!fresh && o.status === 'paid' && MOD.isRetail() && o.place !== 'Return' && ['owner', 'manager', 'cashier'].includes(A.user.role) ? `<button class="btn block" style="margin-top:10px" data-act="ex_open" data-id="${o.id}">Exchange or return</button>` : ''}
     ${!fresh && o.status === 'paid' && ['owner', 'manager', 'cashier'].includes(A.user.role) ? '<button class="btn danger block" style="margin-top:10px" data-act="rc_void">Void this sale</button>' : ''}
     <button class="btn dark block lg" style="margin-top:10px" data-act="mclose">${fresh ? 'New sale' : 'Done'}</button>`);
   acts.rc_print = () => printText(txt);

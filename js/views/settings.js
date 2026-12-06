@@ -44,9 +44,10 @@ const PROFILE = [
   ['Who you are', [['name', 'Business name'], ['address', 'Address', 'Broad Street, Monrovia'], ['phone', 'Phone', '0777 123 456'], ['whatsapp', 'WhatsApp', '0886 123 456'], ['email', 'Email'], ['hours', 'Opening hours', 'Mon–Sat 8 AM – 8 PM'], ['social', 'Facebook or Instagram', '@yourshop']]],
   ['Tax and registration', [['tin', 'TIN (tax number)', 'Printed on receipts'], ['reg_no', 'Business registration number']]],
   ['How customers pay you', [['om', 'Orange Money merchant code'], ['momo', 'MTN MoMo pay code'], ['bank', 'Bank account for invoices', 'Bank, account name and number']]],
+  ['Rules for staff', [['staffDiscMax', 'Staff can give a discount up to (%) without the manager', '0'], ...(MOD.isRetail() ? [['exchangeDays', 'Exchanges allowed within (days)', '7']] : []), ...(MOD.has('layaway') ? [['layawayDays', '"Keep it for me": days to pay the rest', '30']] : [])]],
   ['Receipts and reports', [['footer', 'Message at the bottom of receipts', 'Thank you! Come again.'], ['owner_wa', "Owner's WhatsApp for the daily report", '0777 123 456'], ['service', 'Service charge %'], ['tax', 'Tax % added to sales'], ['dayEnd', 'Business day ends at (hour, 5 = 5 AM)'], ['pts', 'Loyalty: US$ value of 100 points (0 = off)'], ...(MOD.has('expiry') ? [['expiryDays', 'Warn about expiry this many days before', '90']] : [])]],
 ];
-const NUMS = { service: 0, tax: 0, pts: 0, expiryDays: 90 };
+const NUMS = { service: 0, tax: 0, pts: 0, expiryDays: 90, staffDiscMax: 0, exchangeDays: 7, layawayDays: 30 };
 acts.st_biz = async () => {
   const s = { ...M.settings() };
   for (const [, rows] of PROFILE) for (const [k] of rows) { if (k === 'name') continue; const v = $('#bs-' + k).value.trim(); s[k] = k in NUMS ? Math.max(0, parseFloat(v) || NUMS[k]) : v; }

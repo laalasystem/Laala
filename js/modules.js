@@ -18,6 +18,10 @@ export const MODULES = {
   expiry:   { label: 'Batches and expiry dates', note: 'Track expiry dates and warn before stock expires.' },
   rx:       { label: 'Prescriptions', note: 'Record the doctor and patient when selling medicine that needs a prescription.' },
   variants: { label: 'Sizes and colours', note: 'Stock for each size and colour; pick them when selling.' },
+  layaway:  { label: 'Keep it for me (deposits)', note: 'A customer pays a deposit; the item is kept for them until they pay the rest.' },
+  tailoring:{ label: 'Tailoring orders', note: 'Measurements, sewing stages and a WhatsApp message when it is ready.' },
+  cartons:  { label: 'Pieces and cartons', note: 'Sell one piece or a whole carton; stock is counted in pieces.' },
+  wholesale:{ label: 'Wholesale prices', note: 'A lower price for wholesale customers and shops that buy to resell.' },
 };
 
 // What each business type starts with. "areas" are the groups on the selling screen.
@@ -26,10 +30,10 @@ export const TYPES = {
   bar:         { label: 'Bar', word: 'Menu', areas: ['Drinks', 'Food'], modules: ['tables', 'bar', 'rewards', 'credit'] },
   lodge:       { label: 'Lodge or guest house', word: 'Price list', areas: ['Rooms', 'Food', 'Drinks'], modules: ['rooms', 'credit', 'invoices'] },
   hotel:       { label: 'Hotel', word: 'Price list', areas: ['Rooms', 'Food', 'Drinks'], modules: ['rooms', 'tables', 'kitchen', 'bar', 'online', 'invoices', 'rewards', 'credit'] },
-  shop:        { label: 'Shop or store', word: 'Products', areas: ['Products'], modules: ['barcode', 'credit', 'invoices'] },
-  supermarket: { label: 'Supermarket', word: 'Products', areas: ['Products'], modules: ['barcode', 'expiry', 'credit', 'rewards'] },
+  shop:        { label: 'Shop or store', word: 'Products', areas: ['Products'], modules: ['barcode', 'cartons', 'credit', 'invoices'] },
+  supermarket: { label: 'Supermarket or wholesale', word: 'Products', areas: ['Products'], modules: ['barcode', 'expiry', 'cartons', 'wholesale', 'credit', 'rewards'] },
   pharmacy:    { label: 'Pharmacy', word: 'Products', areas: ['Products'], modules: ['barcode', 'expiry', 'rx', 'credit'] },
-  boutique:    { label: 'Clothing store or boutique', word: 'Products', areas: ['Products'], modules: ['barcode', 'variants', 'credit', 'rewards'] },
+  boutique:    { label: 'Clothing store or boutique', word: 'Products', areas: ['Products'], modules: ['barcode', 'variants', 'layaway', 'tailoring', 'credit', 'rewards'] },
 };
 export const DEFAULT_TYPE = 'shop';
 

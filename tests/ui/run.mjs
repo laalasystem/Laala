@@ -336,6 +336,137 @@ try {
   const iso = await db(`select count(*)::int n from menu_items m join businesses b on b.id = m.business_id where b.name = 'Kiki Fashion'`);
   ok(iso[0].n === 1, 'the boutique sees only its own products');
 
+  // ================= Extras: boutique and supermarket =================
+  const stockOfV = (page, name, v) => local(page, async ([name, v]) => { const K = await import('/js/views/stock.js'); const S = await import('/js/store.js'); const m = S.all('menu_items', x => x.name === name)[0]; return v ? (K.variantStock(m.stock_item_id)[v] || 0) : K.onHand(m.stock_item_id); }, [name, v]);
+  async function pickDress(colour, size) {
+    await B.click('.it:has-text("Ankara dress")'); await B.waitForSelector('.sizes');
+    await B.click(`[data-act=_vp_col][data-v="${colour}"]`); await B.waitForTimeout(100);
+    await B.click(`.sz[data-v="${size}"]`);
+    await B.waitForSelector(`.ln:has-text("${colour} / ${size}")`);
+  }
+  // ---- keep it for me (layaway) ----
+  await B.click('nav.nav a[data-v=sell]');
+  await pickDress('Blue', 'L');
+  await B.click('[data-act=od_keep]');
+  await B.fill('#ly-name', 'Fatu Kamara'); await B.fill('#ly-phone', '0777 222 333'); await B.fill('#xp-amt', '10');
+  await B.click('[data-act=ly_save]');
+  await B.waitForSelector('text=Deposit $10.00 saved');
+  ok(await stockOfV(B, 'Ankara dress', 'Blue / L') === 2, '"Keep it for me" takes the blue L dress off the shelf (3 → 2)');
+  await B.click('nav.nav a[data-v=layaway]');
+  ok((await B.textContent('.list')).includes('Fatu Kamara') && (await B.textContent('.list')).includes('$15.00'), 'the kept list shows Fatu with $15 still to pay');
+  await shot(B, '17-boutique-kept');
+  await B.click('[data-act=ly_open]'); await B.fill('#xp-amt', '15'); await B.click('[data-act=ly_pay]');
+  await B.waitForSelector('#modal .paid');
+  ok((await B.textContent('#modal .paid')).includes('Paid'), 'paying the rest completes the sale and shows the receipt');
+  await B.click('#modal button:has-text("New sale")');
+  ok(await stockOfV(B, 'Ankara dress', 'Blue / L') === 2, 'stock is not taken twice when the kept items are collected');
+
+  // ---- tailoring ----
+  await B.click('nav.nav a[data-v=tailoring]');
+  await B.click('[data-act=tj_new]');
+  await B.fill('#tj-name', 'Comfort Weah'); await B.fill('#tj-phone', '0886 444 555'); await B.fill('#tj-garment', 'Kaftan');
+  await B.fill('#tj-m0', '38'); await B.fill('#tj-m1', '32'); await B.fill('#tj-price', '40'); await B.fill('#xp-amt', '15');
+  await B.click('[data-act=tj_save]');
+  await B.waitForSelector('.li:has-text("Comfort Weah")');
+  await B.click('.li:has-text("Comfort Weah")');
+  await B.click('[data-act=tj_stage][data-v=ready]');
+  await B.waitForSelector('[data-act=tj_stage][data-v=ready].on');
+  const wa = await B.getAttribute('a[data-act=tj_wa]', 'href');
+  ok(wa.includes('231886444555') && decodeURIComponent(wa).includes('Kaftan is ready') && decodeURIComponent(wa).includes('$25.00'), 'a ready tailoring order has a WhatsApp message with the balance');
+  await B.click('[data-act=tj_stage][data-v=collected]');
+  ok((await B.textContent('#toast')).includes('balance first'), 'it cannot be collected before the balance is paid');
+  await B.fill('#xp-amt', '25'); await B.click('[data-act=tj_pay]');
+  await B.waitForSelector('text=Fully paid');
+  await B.click('[data-act=tj_stage][data-v=collected]');
+  await B.waitForSelector('[data-act=tj_stage][data-v=collected].on');
+  ok(true, 'after paying the balance the kaftan is collected');
+  await shot(B, '18-tailoring');
+  await B.click('#modal [data-act=mclose]');
+
+  // ---- exchange ----
+  await B.click('nav.nav a[data-v=sell]');
+  await pickDress('Blue', 'M');
+  await payOrange(B);
+  ok(await stockOfV(B, 'Ankara dress', 'Blue / M') === 1, 'selling a blue M leaves 1');
+  await B.click('[data-act=ex_start]');
+  await B.click('#modal [data-act=ex_open] >> nth=0');
+  await B.selectOption('.ex-q', '1');
+  await B.click('[data-act=ex_swap]');
+  await B.waitForSelector('.ln:has-text("Returned: Ankara dress (Blue / M)")');
+  ok(await stockOfV(B, 'Ankara dress', 'Blue / M') === 2, 'the returned blue M goes back on the shelf');
+  await pickDress('Blue', 'L');
+  ok((await B.textContent('.ticket .tot.big')).includes('$0.00'), 'swapping for a dress of the same price costs nothing');
+  await B.click('[data-act=od_pay]'); await B.click('[data-act=py_finish]');
+  await B.waitForSelector('#modal .paid'); await B.click('#modal button:has-text("New sale")');
+  ok(await stockOfV(B, 'Ankara dress', 'Blue / L') === 1, 'the blue L taken instead leaves the shelf');
+
+  // ---- money back (needs a reason from the owner or manager) ----
+  await pickDress('Blue', 'M'); await payOrange(B);
+  await B.click('[data-act=ex_start]'); await B.click('#modal [data-act=ex_open] >> nth=0');
+  await B.selectOption('.ex-q', '1'); await B.click('[data-act=ex_refund]');
+  await B.fill('#ap-why', 'Wrong size, no other size left'); await B.click('[data-act=_apok]');
+  await B.waitForSelector('#modal .paid');
+  await B.click('#modal button:has-text("New sale")');
+  await synced(B);
+  const ret = await db(`select o.total_usd, p.amount from orders o join payments p on p.order_id = o.id where o.place = 'Return'`);
+  ok(ret.length === 1 && Number(ret[0].total_usd) === -25 && Number(ret[0].amount) === -25, 'money back is a $25 return sale with $25 given back, so sales and cash stay right');
+
+  // ---- markdown, slow sellers, price tags ----
+  await B.click('nav.nav a[data-v=stock]'); await B.click('[data-act=pd_open]');
+  await B.click('[data-act=md_open]'); await B.click('[data-act=md_pct][data-v="20"]'); await B.click('[data-act=md_save]');
+  const md = await local(B, async () => { const S = await import('/js/store.js'); const m = S.all('menu_items', x => x.name === 'Ankara dress')[0]; return [m.price, m.was_price]; });
+  ok(md[0] === 20 && md[1] === 25, 'a 20% markdown makes the dress $20 and remembers the $25 price');
+  await B.click('nav.nav a[data-v=sell]');
+  ok((await B.textContent('.it:has-text("Ankara dress")')).includes('$25.00'), 'the till shows the old price crossed out');
+  await B.click('nav.nav a[data-v=stock]');
+  ok((await B.textContent('#main')).includes('Not selling'), 'stock has a "Not selling" filter for slow sellers');
+  await B.click('[data-act=pd_open]'); await B.click('[data-act=tg_open]');
+  const [pop] = await Promise.all([B.waitForEvent('popup'), B.click('[data-act=tg_print]')]);
+  await pop.waitForLoadState();
+  const tagHtml = await pop.content();
+  ok((tagHtml.match(/class="t"/g) || []).length === 3 && tagHtml.includes('<rect'), 'price tags print with a barcode for every piece in stock');
+  await pop.close();
+
+  // ---- new arrivals message ----
+  await B.click('nav.nav a[data-v=customers]');
+  await B.click('.li:has-text("Fatu Kamara")').catch(() => {});
+  await B.click('#modal [data-act=mclose]').catch(() => {});
+  await local(B, async () => { const S = await import('/js/store.js'); const c = S.all('customers', x => x.name === 'Fatu Kamara')[0]; c.sizes = 'M, 38'; S.save('customers', c); });
+  await B.click('[data-act=na_open]'); await B.fill('#na-size', 'M'); await B.press('#na-size', 'Enter');
+  await B.waitForTimeout(200);
+  ok((await B.locator('[data-act=na_send]').count()) === 1, 'the new-arrivals message can go only to customers who wear size M');
+  await B.click('#modal [data-act=mclose]');
+
+  // ---- supermarket: cartons, wholesale, delivery costs ----
+  await addClient('Big Save Supermarket', 'supermarket', 'owner5@super.test', {});
+  const sm = await setupOwner('Joseph Tarr', 'owner5@super.test', '5555');
+  const SM = sm.page;
+  await SM.click('nav.nav a[data-v=settings]'); await SM.click('[data-act=st_tab][data-v=menu]');
+  await SM.click('[data-act=mn_edit][data-id=""]');
+  await SM.waitForFunction(() => document.activeElement && document.activeElement.id === 'mi-name');
+  await SM.fill('#mi-name', 'Malta can'); await SM.fill('#mi-price', '1'); await SM.fill('#pr-cost', '0.5');
+  await SM.fill('#pr-pack', '24'); await SM.fill('#pr-packp', '20'); await SM.fill('#pr-whole', '0.8'); await SM.fill('#pr-qty', '240');
+  await SM.click('[data-act=pd_save]');
+  await SM.click('nav.nav a[data-v=sell]');
+  await SM.click('.it:has-text("Malta can")'); await SM.click('[data-act=_pu][data-v=carton]');
+  await SM.waitForSelector('.ln:has-text("Malta can (carton of 24)")');
+  ok((await SM.textContent('.ln:has-text("carton")')).includes('$20.00'), 'a carton of 24 sells at the carton price ($20)');
+  await SM.click('[data-act=od_whole]');
+  await SM.click('.it:has-text("Malta can")'); await SM.click('[data-act=_pu][data-v=piece]');
+  await SM.waitForSelector('.ln:has-text("$0.80")');
+  ok(true, 'with wholesale on, one piece sells at the wholesale price ($0.80)');
+  await shot(SM, '19-supermarket-carton');
+  await payOrange(SM);
+  ok(await stockOfV(SM, 'Malta can') === 215, 'a carton takes 24 pieces and the single piece 1 (240 → 215)');
+  await SM.click('nav.nav a[data-v=stock]');
+  await SM.click('[data-act=pd_recv][data-id=""]'); await SM.selectOption('#rv-item', { label: 'Malta can' });
+  await SM.waitForSelector('#rv-qty'); await SM.fill('#rv-qty', '48'); await SM.fill('#rv-cost', '0.5'); await SM.fill('#rv-extra', '4.8');
+  await SM.click('[data-act=prv_save]'); await SM.waitForSelector('text=Received 48');
+  const rc = await local(SM, async () => { const S = await import('/js/store.js'); const m = S.all('menu_items', x => x.name === 'Malta can')[0]; return S.get('stock_items', m.stock_item_id).cost; });
+  ok(rc === 0.6, 'transport and customs are shared over the delivery: real cost $0.60 a can (' + rc + ')');
+  await SM.click('nav.nav a[data-v=money]'); await SM.waitForSelector('.made');
+  ok(true, 'supermarket money screen opens');
+
   // ---- business profile: TIN on receipts ----
   const Sh = shop.page;
   await Sh.click('nav.nav a[data-v=settings]'); await Sh.click('[data-act=st_tab][data-v=business]');

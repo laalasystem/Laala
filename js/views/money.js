@@ -7,6 +7,7 @@ import { A, acts, render, openModal, closeModal, mhead, approve, ask } from '../
 import { sendReport } from './dash.js';
 import { vShifts, vAccounts, shiftBanner, shiftId } from './shifts.js';
 import { deviceCopy } from './backup.js';
+import { byTill } from './extras.js';
 
 let day = null;
 const shift = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
@@ -62,6 +63,7 @@ function vOverview(tabs) {
     </div>
     <div class="card"><h2>How customers paid</h2>${mixRows.length ? mixRows.map(([k, v]) => `<div class="mix"><div class="mrow"><span>${esc(k)}</span><span class="num">${M.showMain(v, r)}</span></div><div class="mbar2"><i style="width:${(v / mixMax * 100).toFixed(0)}%"></i></div></div>`).join('') : '<p class="mut">No money in yet.</p>'}</div>
     </div>
+    ${(t => t.length > 1 ? `<h2 style="margin:20px 2px 10px">Money in by till</h2><div class="list">${t.map(([k, v]) => `<div class="li"><div class="grow">${esc(k)}</div><b class="num">${M.showMain(v, r)}</b></div>`).join('')}</div>` : '')(byTill(ms.flatMap(m => m.pays)))}
     <h2 style="margin:20px 2px 10px">Where money went</h2>
     <div class="list">${Object.entries(grp).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="li"><div class="grow">${esc(k)}</div><b class="num">${M.showMain(v, r)}</b></div>`).join('') || '<p class="empty">No money out in this period.</p>'}</div>`;
 }

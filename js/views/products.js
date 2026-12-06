@@ -9,6 +9,7 @@ import { $, esc, money, nowIso, toast, dtm } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead } from '../ui.js';
 import { onHand, batchesOf, expiringSoon, lowStock, lowSizes, variantStock, variantKey } from './stock.js';
 import { readPhoto } from './idcard.js';
+import { slowSellers } from './extras.js';
 
 const fmtQ = n => (Math.round(n * 100) / 100).toLocaleString('en-US');
 const SIGN = { purchase: 1, return: 1, sale: -1, waste: -1, adjust: 1, count: 1 };
@@ -44,6 +45,9 @@ export function productForm(m) {
       ${MOD.has('barcode') ? `<label class="f">Barcode (scan or type)<input id="mi-bc" value="${esc(m ? m.barcode || '' : '')}" autocomplete="off"></label>` : ''}
       <label class="f">Counted in<input id="pr-unit" value="${esc(s ? s.unit : V ? 'piece' : MOD.has('rx') ? 'pack' : 'piece')}" list="pr-units"><datalist id="pr-units">${['piece', 'pack', 'box', 'bottle', 'strip', 'tablet', 'carton', 'bag', 'kg', 'litre', 'pair'].map(u => `<option value="${u}">`).join('')}</datalist></label>
       <label class="f">Warn me when it gets down to<input id="pr-low" type="number" inputmode="decimal" min="0" value="${s ? s.reorder_level || '' : ''}" placeholder="e.g. 5"></label>
+      ${MOD.has('cartons') ? `<label class="f">Pieces in a carton (empty = sold by piece only)<input id="pr-pack" type="number" inputmode="numeric" min="0" value="${m && m.pack_size ? m.pack_size : ''}"></label>
+      <label class="f">Price of a whole carton<input id="pr-packp" type="number" inputmode="decimal" min="0" step="0.01" value="${m && m.pack_price != null ? m.pack_price : ''}" placeholder="Empty = pieces × price"></label>` : ''}
+      ${MOD.has('wholesale') ? `<label class="f">Wholesale price (one piece)<input id="pr-whole" type="number" inputmode="decimal" min="0" step="0.01" value="${m && m.wholesale_price != null ? m.wholesale_price : ''}"></label>` : ''}
       <label class="f">Show at the till<select id="mi-act"><option value="1">Yes</option><option value="0" ${m && m.active === false ? 'selected' : ''}>No, hide it</option></select></label>
     </div>
     ${MOD.has('rx') ? `<label class="tgl"><input type="checkbox" id="pr-rx" ${m && m.rx ? 'checked' : ''}><span><b>Needs a prescription</b><br><span class="mut small">The seller writes the doctor and patient when selling it.</span></span></label>` : ''}
@@ -93,13 +97,16 @@ acts.pd_save = el => {
   const variants = V && grid.sizes.length ? { sizes: grid.sizes, colours: grid.colours } : null;
   const batch = ($('#pr-batch') || {}).value?.trim() || '', exp = ($('#pr-exp') || {}).value || '';
   const qty = Number(($('#pr-qty') || {}).value) || 0;
-  if (!m && qty > 0 && MOD.has('expiry') && (!batch || !exp)) return toast('Write the batch number and expiry date');
+  if (!m && qty > 0 && MOD.typeKey() === 'pharmacy' && (!batch || !exp)) return toast('Write the batch number and expiry date');
+  const num = id => { const v = ($(id) || {}).value; return v == null || v === '' ? null : Number(v); };
   let s = stockOf(m);
   s = S.save('stock_items', Object.assign(s || { active: true }, { name, unit: $('#pr-unit').value.trim() || 'piece', reorder_level: Number($('#pr-low').value) || 0, cost, cost_currency: cur }));
   const row = S.save('menu_items', Object.assign(m || { area: 'Products', station: 'none', options: [], sort: S.all('menu_items').length, online: false }, {
     name, category_id: $('#mi-cat').value || null, price, currency: cur, active: $('#mi-act').value === '1', image: photo,
     barcode: $('#mi-bc') ? $('#mi-bc').value.trim() || null : (m ? m.barcode || null : null), rx: !!($('#pr-rx') || {}).checked,
-    variants, cost, stock_item_id: s.id, stock_per_sale: 1, recipe: [] }));
+    variants, cost, stock_item_id: s.id, stock_per_sale: 1, recipe: [],
+    ...($('#pr-pack') ? { pack_size: num('#pr-pack') > 1 ? num('#pr-pack') : null, pack_price: num('#pr-packp') } : {}),
+    ...($('#pr-whole') ? { wholesale_price: num('#pr-whole') } : {}) }));
   const base = { stock_item_id: s.id, kind: 'count', ref: 'Opening stock', by_name: A.user.name, at: nowIso() };
   if (!m && variants) {
     const cols = variants.colours.length ? variants.colours : [''];
@@ -119,8 +126,9 @@ export function vRetailStock(tabs = '') {
   const expIds = new Set(exp.map(b => b.stock_item_id)), szIds = new Set(sz.map(x => x.item.id));
   const value = items.reduce((a, m) => { const s = stockOf(m); return a + Math.max(0, s ? onHand(s.id) : 0) * (costUsd(s) || 0); }, 0);
   const ql = q.toLowerCase();
-  const L = items.filter(m => (!ql || m.name.toLowerCase().includes(ql) || String(m.barcode || '') === q) && (show === 'all' || (show === 'low' && low.has(m.stock_item_id)) || (show === 'exp' && expIds.has(m.stock_item_id)) || (show === 'sizes' && szIds.has(m.id))));
-  const chips = [['all', 'All'], ['low', `Running low (${low.size})`], ...(X ? [['exp', `Expiring (${exp.length})`]] : []), ...(V ? [['sizes', `Sizes low (${szIds.size})`]] : [])];
+  const L = items.filter(m => (!ql || m.name.toLowerCase().includes(ql) || String(m.barcode || '') === q) && (show === 'all' || (show === 'low' && low.has(m.stock_item_id)) || (show === 'exp' && expIds.has(m.stock_item_id)) || (show === 'sizes' && szIds.has(m.id)) || (show === 'slow' && slow.has(m.id))));
+  const slow = new Set(slowSellers().map(m => m.id));
+  const chips = [['all', 'All'], ['low', `Running low (${low.size})`], ['slow', `Not selling (${slow.size})`], ...(X ? [['exp', `Expiring (${exp.length})`]] : []), ...(V ? [['sizes', `Sizes low (${szIds.size})`]] : [])];
   return `<div class="page-h"><div><h1>Stock</h1><span class="mut small">${items.length} products</span></div>
       <div class="row" style="flex:none">${mgr ? '<button class="btn" data-act="pd_new">+ Product</button>' : ''}<button class="btn pri" data-act="pd_recv" data-id="">Receive new stock</button></div></div>${tabs}
     <div class="td-tiles" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:14px">
@@ -162,7 +170,8 @@ acts.pd_open = el => {
       <button class="btn go" data-act="pd_recv" data-id="${m.id}">+ Receive stock</button>
       ${m.variants || bt.length ? '' : `<button class="btn" data-act="sk_mv" data-id="${s.id}" data-v="count">Count it</button>`}
       <button class="btn" data-act="sk_mv" data-id="${s.id}" data-v="waste">− Used / spoiled</button>
-      ${mgr ? `<button class="btn" data-act="pd_edit" data-id="${m.id}">Edit product</button>` : ''}</div>
+      ${mgr ? `<button class="btn" data-act="pd_edit" data-id="${m.id}">Edit product</button><button class="btn" data-act="md_open" data-id="${m.id}">${m.was_price ? 'On sale · change' : 'Mark down (sale price)'}</button>` : ''}
+      ${MOD.has('barcode') ? `<button class="btn" data-act="tg_open" data-id="${m.id}">Print price tags</button>` : ''}</div>
     ${bt.length ? `<h3>Batches</h3><table style="margin-bottom:12px"><thead><tr><th>Batch</th><th>Expires</th><th class="n">Left</th></tr></thead><tbody>${bt.map(b => `<tr><td>${esc(b.batch)}</td><td>${b.expiry ? esc(b.expiry) : '—'} ${b.days != null && b.days < 0 ? '<span class="tag red">expired</span>' : b.days != null && b.days <= (Number(M.settings().expiryDays) || 90) ? `<span class="tag gold">${b.days} days</span>` : ''}</td><td class="n"><b>${fmtQ(b.qty)}</b></td></tr>`).join('')}</tbody></table>` : ''}
     ${sizes}
     <h3 style="margin-top:12px">History</h3><table><tbody>${moves.map(x => `<tr><td class="small">${dtm(x.at)}<br><span class="mut">${esc(KIND[x.kind])}${x.variant ? ' · ' + esc(x.variant) : ''}${x.batch ? ' · batch ' + esc(x.batch) : ''}${x.ref ? ' · ' + esc(x.ref) : ''}${x.by_name ? ' · ' + esc(x.by_name) : ''}</span></td><td class="n"><b>${SIGN[x.kind] * x.qty > 0 ? '+' : ''}${fmtQ(SIGN[x.kind] * x.qty)}</b></td></tr>`).join('') || '<tr><td class="mut">Nothing yet</td></tr>'}</tbody></table>`, { wide: true });
@@ -182,6 +191,7 @@ function recvForm(m, items) {
     if (m.variants) { const cols = m.variants.colours.length ? m.variants.colours : ['']; body = `<h3>How many of each came in</h3>${variantTable('rv', cols, m.variants.sizes, () => '')}`; }
     else body = `<label class="f">How many ${esc(s.unit)} came in<input id="rv-qty" type="number" inputmode="decimal" min="0" autofocus></label>`;
     body += `<div class="grid2"><label class="f">Cost of one (${m.currency === 'LRD' ? 'L$' : 'US$'})<input id="rv-cost" type="number" inputmode="decimal" min="0" step="0.01" value="${s && s.cost != null && s.cost_currency === m.currency ? s.cost : ''}"></label>
+      <label class="f">Transport, customs and other costs for this delivery (optional)<input id="rv-extra" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Shared over every piece"></label>
       <label class="f">Supplier (optional)<input id="rv-sup" list="rv-sups"><datalist id="rv-sups">${S.all('suppliers').map(x => `<option value="${esc(x.name)}">`).join('')}</datalist></label>
       ${X ? `<label class="f">Batch number<input id="rv-batch" placeholder="On the box"></label><label class="f">Expiry date<input id="rv-exp" type="date"></label>` : ''}</div>
       <button class="btn pri block lg" data-act="prv_save" data-id="${m.id}">Save</button>`;
@@ -204,11 +214,14 @@ acts.prv_save = el => {
     cols.forEach((c, i) => m.variants.sizes.forEach((z, j) => { const n = Number(($(`#rv-${i}-${j}`) || {}).value) || 0; if (n > 0) { total += n; S.save('stock_moves', { ...base, qty: n, variant: variantKey(c, z) }); } }));
   } else {
     total = Number($('#rv-qty').value) || 0;
-    if (total > 0 && MOD.has('expiry') && (!batch || !exp)) return toast('Write the batch number and expiry date');
+    if (total > 0 && MOD.typeKey() === 'pharmacy' && (!batch || !exp)) return toast('Write the batch number and expiry date');
     if (total > 0) S.save('stock_moves', { ...base, qty: total, batch: batch || null, expiry: exp || null });
   }
   if (!(total > 0)) return toast('Enter how many came in');
-  if (cost != null) { s.cost = cost; s.cost_currency = m.currency; S.save('stock_items', s); }
+  // transport, customs and other costs of this delivery are shared over every piece: the real cost of one
+  const extra = Number(($('#rv-extra') || {}).value) || 0, real = cost != null && total > 0 ? Math.round((cost + extra / total) * 100) / 100 : null;
+  if (extra && real != null) for (const x of S.all('stock_moves', x => x.stock_item_id === s.id && x.kind === 'purchase' && x.cost === cost && x.at === base.at)) { x.cost = real; S.save('stock_moves', x); }
+  if (cost != null) { s.cost = real; s.cost_currency = m.currency; S.save('stock_items', s); }
   M.log('Received stock', `${m.name} · ${fmtQ(total)} ${s.unit}${batch ? ' · batch ' + batch + ' exp ' + exp : ''}${sup ? ' · ' + sup : ''}`);
   closeModal(); toast(`Received ${fmtQ(total)} ${s.unit} · ${m.name}`); render();
 };

@@ -1,6 +1,7 @@
 // Customer records: regulars, companies and catering clients — visits, spending, points, what they owe.
 import * as S from '../store.js';
 import * as M from '../model.js';
+import * as MOD from '../modules.js';
 import { $, esc, usd, money, toast, dtm } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, ask } from '../ui.js';
 import { docTotals } from './docs.js';
@@ -56,7 +57,7 @@ export function vCustomers() {
   const rows = all.filter(c => !q || custLabel(c).toLowerCase().includes(q.toLowerCase())).map(c => [c, stats(c)]);
   rows.sort((a, b) => sortBy === 'spent' ? b[1].spent - a[1].spent : sortBy === 'owes' ? b[1].owed - a[1].owed : a[0].name.localeCompare(b[0].name));
   const owing = rows.filter(r => r[1].owed > 0.01).length;
-  return `<div class="page-h"><div><h1>Customers</h1><span class="mut small">${all.length} customers${owing ? ' · ' + owing + ' owe money' : ''}</span></div><button class="btn pri" data-act="cu_edit" data-id="">+ Customer</button></div>
+  return `<div class="page-h"><div><h1>Customers</h1><span class="mut small">${all.length} customers${owing ? ' · ' + owing + ' owe money' : ''}</span></div><div class="row" style="flex:none">${MOD.has('variants') ? '<button class="btn" data-act="na_open">New arrivals message</button>' : ''}<button class="btn pri" data-act="cu_edit" data-id="">+ Customer</button></div></div>
     <div class="row" style="margin-bottom:10px"><input placeholder="Search name, phone or company" value="${esc(q)}" data-in="cu_q"></div>
     <div class="chips" style="margin-bottom:12px">${[['name', 'A–Z'], ['spent', 'Best customers'], ['owes', 'Who owes']].map(([k, l]) => `<button class="chip${sortBy === k ? ' on' : ''}" data-act="cu_sort" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="list">${rows.slice(0, 300).map(([c, s]) => `<button class="li" data-act="cu_open" data-id="${c.id}"><div class="grow"><b>${esc(c.name)}</b>${c.org ? ' <span class="mut small">' + esc(c.org) + '</span>' : ''}${c.blocked ? ' <span class="tag red">blocked</span>' : ''}${s.owed > 0.01 ? ` <span class="tag red">owes ${usd(s.owed)}</span>` : ''}<br>
@@ -70,6 +71,7 @@ acts.cu_edit = el => {
   openModal(`${mhead(c ? 'Edit ' + esc(c.name) : 'New customer')}
     <div class="grid2">${[['name', 'Name'], ['phone', 'Phone'], ['org', 'Company / organisation'], ['email', 'Email'], ['address', 'Address']].map(([k, l]) => `<label class="f">${l}<input id="cu-${k}" value="${esc(c ? c[k] || '' : '')}" ${k === 'name' ? 'autofocus' : ''}></label>`).join('')}
     <label class="f">Credit limit US$ (can take on account up to)<input id="cu-credit" type="number" value="${c && c.credit_limit != null ? c.credit_limit : ''}"></label></div>
+    ${MOD.has('variants') ? `<label class="f">Sizes they wear (for new-arrival messages)<input id="cu-sizes" value="${esc(c ? c.sizes || '' : '')}" placeholder="M, 38, size 40 shoes"></label>` : ''}
     <label class="f">Notes (likes, allergies, birthday…)<textarea id="cu-notes" rows="2">${esc(c ? c.notes || '' : '')}</textarea></label>
     <button class="btn pri block" data-act="cu_save" data-id="${c ? c.id : ''}">Save</button>`);
 };
@@ -78,6 +80,7 @@ acts.cu_save = el => {
   if (!g('name')) return toast('Enter the name');
   if (g('phone') && S.all('customers', x => x.id !== (c && c.id) && norm(x.phone) && norm(x.phone) === norm(g('phone'))).length) return toast('Another customer has this phone number');
   const row = S.save('customers', Object.assign(c || { points: 0 }, { name: g('name'), phone: g('phone') || null, org: g('org') || null, email: g('email') || null, address: g('address') || null, notes: g('notes') || null, credit_limit: g('credit') === '' ? null : Number(g('credit')) }));
+  if ($('#cu-sizes')) { row.sizes = $('#cu-sizes').value.trim() || null; S.save('customers', row); }
   M.log(c ? 'Changed a customer' : 'Added a customer', row.name);
   closeModal(); render();
 };

@@ -25,6 +25,7 @@ import { vClub, followUps } from './views/club.js';
 import { vOnline, onlineCount, newOrders } from './views/online.js';
 import { vTeam as vStaffPage } from './views/team.js';
 import { vToday } from './views/today.js';
+import { vLayaway, vTailoring } from './views/extras.js';
 import { APP } from './config.js';
 
 const LOCK_MIN = 10;              // lock the screen after 10 minutes without use
@@ -44,6 +45,8 @@ const NAV = [
   ['bar', 'Bar', 'bar', u => u.role !== 'kitchen', 'bar'],
   ['docs', 'Invoices', 'docs', u => till(u) || u.role === 'event_lead', 'invoices'],
   ['club', 'Rewards Club', 'gift', till, 'rewards'],
+  ['layaway', 'Kept for customers', 'bag', till, 'layaway'],
+  ['tailoring', 'Tailoring', 'scissors', till, 'tailoring'],
   ['customers', 'Customers', 'customers', till],
   ['stock', 'Stock', 'stock', u => u.role !== 'server'],
   ['money', 'Money', 'money', till],
@@ -81,7 +84,7 @@ const titleOf = v => v === 'more' ? 'More' : v === 'order' ? 'Bill' : navLabel(v
 const initials = t => String(t || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'BD';
 
 function shell(body) {
-  const u = A.user, open = S.all('orders', o => o.status === 'open').length;
+  const u = A.user, open = S.all('orders', o => o.status === 'open' && o.place !== 'Layaway').length;
   const newK = S.all('kitchen_tickets', k => k.status === 'new' && (k.station || 'kitchen') === 'kitchen').length;
   const newB = S.all('kitchen_tickets', k => k.status === 'new' && k.station === 'bar').length;
   const overdue = S.all('stays', x => !x.checked_out_at && new Date(x.check_out_due) < new Date()).length;
@@ -120,7 +123,7 @@ function screen() {
   const u = A.user;
   if (!allowed(u, A.view)) A.view = floor(u) ? M.home() : u.role === 'event_lead' ? 'docs' : u.role === 'bar' ? 'bar' : 'kitchen';
   if (A.view === 'order' && !A.orderId && !document.querySelector('.ord')) { /* draft bill */ }
-  const v = { more: vMore, today: vToday, tables: vTables, sell: vSell, order: vOrder, orders: vOrders, kitchen: () => vKitchen('kitchen'), bar: () => vKitchen('bar'), settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
+  const v = { layaway: vLayaway, tailoring: vTailoring, more: vMore, today: vToday, tables: vTables, sell: vSell, order: vOrder, orders: vOrders, kitchen: () => vKitchen('kitchen'), bar: () => vKitchen('bar'), settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
   return shell(v());
 }
 

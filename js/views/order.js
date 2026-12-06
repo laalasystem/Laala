@@ -11,6 +11,7 @@ import { billToInvoice } from './docs.js';
 import { custLabel, custDatalist, fromLabel } from './customers.js';
 import * as MOD from '../modules.js';
 import { pickVariant, askRx, leftOf } from './products.js';
+import { layawayStart, pickUnit, unitPrice, setWholesale } from './extras.js';
 import { onlyExpired } from './stock.js';
 
 let draft = null;   // a new bill that has no items yet
@@ -52,7 +53,7 @@ function itemsGrid() {
     .sort((a, b) => (a.sort || 0) - (b.sort || 0));
   if (!list.length) return '<p class="empty">No items here.</p>';
   const retail = MOD.isRetail();
-  return list.map(m => `<button class="it" data-act="it_add" data-id="${m.id}"><span>${esc(m.name)}</span>${M.specialNow(m) != null ? `<b><s class="mut small" style="font-weight:600">${money(m.price, m.currency)}</s> ${money(M.priceNow(m), m.currency)}</b><i class="hh">Special</i>` : `<b>${money(m.price, m.currency)}</b>`}${counts[m.id] ? `<i class="q">${counts[m.id]}</i>` : ''}${retail && m.stock_item_id ? (n => `<small class="left${n <= 0 ? ' none' : ''}">${n <= 0 ? 'none left' : (Math.round(n * 100) / 100) + ' left'}</small>`)(leftOf(m)) : ''}</button>`).join('');
+  return list.map(m => `<button class="it" data-act="it_add" data-id="${m.id}"><span>${esc(m.name)}</span>${M.specialNow(m) != null ? `<b><s class="mut small" style="font-weight:600">${money(m.price, m.currency)}</s> ${money(M.priceNow(m), m.currency)}</b><i class="hh">Special</i>` : `<b>${m.was_price ? `<s class="mut small" style="font-weight:600">${money(m.was_price, m.currency)}</s> ` : ''}${money(m.price, m.currency)}</b>`}${counts[m.id] ? `<i class="q">${counts[m.id]}</i>` : ''}${retail && m.stock_item_id ? (n => `<small class="left${n <= 0 ? ' none' : ''}">${n <= 0 ? 'none left' : (Math.round(n * 100) / 100) + ' left'}</small>`)(leftOf(m)) : ''}</button>`).join('');
 }
 
 function ticketHtml() {
@@ -79,6 +80,8 @@ function ticketHtml() {
       <div class="tot"><span></span><span class="num small">${t.onlyLrd ? usd(t.usd) : lrd(t.lrd)} at L$${t.rate}</span></div>` : ''}
       <div class="acts">${MOD.has('kitchen') || MOD.has('bar') ? `<button class="btn" data-act="od_send" ${unsent ? '' : 'disabled'}>Send${unsent ? ' (' + unsent + ')' : ''}</button>` : ''}
       <button class="btn" data-act="od_bill" ${live ? '' : 'disabled'}>Bill</button>
+      ${o && MOD.has('layaway') && A.user.role !== 'server' && !o.return_of ? `<button class="btn" data-act="od_keep" ${live ? '' : 'disabled'}>Keep it for me</button>` : ''}
+      ${o && MOD.has('wholesale') ? `<button class="btn${o.wholesale ? ' dark' : ''}" data-act="od_whole">Wholesale ${o.wholesale ? 'on' : 'off'}</button>` : ''}
       ${A.user.role === 'server' ? '<p class="mut small" style="grid-column:1/-1;margin:4px 0 0">The cashier takes payment.</p>' : `<button class="btn go lg" data-act="od_pay" ${live ? '' : 'disabled'}>Pay${t ? ' ' + (t.onlyLrd ? lrd(t.lrd) : usd(t.usd)) : ''}</button>`}</div></div>`;
 }
 
@@ -91,6 +94,7 @@ export function vOrder() {
   return `<div class="ord"><section class="menu">
     <div class="row" style="flex-wrap:wrap">${A.view === 'sell' ? '' : `<button class="btn sm" data-act="od_back" style="flex:none">← ${M.home() === 'tables' ? 'Tables' : 'Till'}</button>`}
       <div class="chips" style="flex:1">${(M.areas().length > 1 ? M.areas() : []).map(a => `<button class="chip${A.area === a && !A.q ? ' on' : ''}" data-act="od_area" data-v="${a}">${a}</button>`).join('')}</div></div>
+    ${A.view === 'sell' && MOD.isRetail() && A.user.role !== 'server' ? '<div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn sm" style="flex:none" data-act="ex_start">Exchange or return</button></div>' : ''}
     <input class="search" type="search" placeholder="${MOD.has('barcode') ? 'Scan a barcode or search' : 'Search'}" value="${esc(A.q)}" data-in="od_q" data-enter="od_scan" autocomplete="off">
     ${A.q ? '' : `<div class="chips" style="margin-bottom:10px"><button class="chip${!A.cat ? ' on' : ''}" data-act="od_cat" data-v="">All</button>${cats.map(c => `<button class="chip${A.cat === c.id ? ' on' : ''}" data-act="od_cat" data-v="${c.id}">${esc(c.name)}</button>`).join('')}</div>`}
     <div class="items" id="od-items">${itemsGrid()}</div></section>
@@ -105,6 +109,8 @@ function refresh() {
 }
 export const refreshOrder = refresh;
 
+acts.od_keep = () => { const o = order(); if (o) layawayStart(o); };
+acts.od_whole = () => { const o = order(); if (o) { setWholesale(o, !o.wholesale); refresh(); } };
 acts.od_back = () => { A.view = M.home(); A.orderId = null; draft = null; render(); };
 // A barcode scanner types the code and presses Enter: add that product at once.
 acts.od_scan = el => {
@@ -127,14 +133,18 @@ acts.it_add = async el => {
   if (!variant && MOD.has('variants') && m.variants && (m.variants.sizes || []).length) return pickVariant(m, v => acts.it_add({ dataset: { id: m.id, variant: v } }));
   // pharmacy: never sell expired medicine; write down the prescription when one is needed
   if (m.stock_item_id && onlyExpired(m.stock_item_id)) return toast(`Only expired ${m.name} is left. Do not sell it: take it off the shelf.`);
+  const unit = el.dataset.unit || null;
+  // supermarket: one piece or a whole carton
+  if (!unit && MOD.has('cartons') && Number(m.pack_size) > 1) return pickUnit(m, !!(order() || {}).wholesale, u => acts.it_add({ dataset: { id: m.id, variant: variant || '', unit: u } }));
   let rx = null;
   if (m.rx && MOD.has('rx') && !((order() || {}).rx || []).some(r => r.item === m.name)) { rx = await askRx(m); if (!rx) return; }
   const o = ensureOrder();
   if (rx) { o.rx = [...(o.rx || []), rx]; S.save('orders', o); M.log('Recorded a prescription', `${m.name} · ${rx.patient} · ${rx.doctor}`); }
-  const price = M.priceNow(m);
-  const ex = M.orderLines(o.id).find(l => l.item_id === m.id && (l.variant || null) === variant && !l.void && !Number(l.sent_qty) && !l.note && Number(l.price) === price);
+  const per = unit === 'carton' ? Number(m.pack_size) : null;
+  const price = MOD.isRetail() ? unitPrice(m, unit, o.wholesale) : M.priceNow(m);
+  const ex = M.orderLines(o.id).find(l => l.item_id === m.id && (l.variant || null) === variant && (Number(l.per) || null) === per && !l.void && !Number(l.sent_qty) && !l.note && Number(l.price) === price);
   if (ex) { ex.qty = Number(ex.qty) + 1; S.save('order_items', ex); }
-  else S.save('order_items', { order_id: o.id, item_id: m.id, name: variant ? `${m.name} (${variant})` : m.name, variant, qty: 1, price, currency: m.currency, area: m.area, station: m.station, options: [], note: '', sent_qty: 0, void: false });
+  else S.save('order_items', { order_id: o.id, item_id: m.id, name: variant ? `${m.name} (${variant})` : per ? `${m.name} (carton of ${per})` : m.name, variant, per, qty: 1, price, currency: m.currency, area: m.area, station: m.station, options: [], note: '', sent_qty: 0, void: false });
   M.refreshTotals(o); refresh();
 };
 acts.ln_inc = el => { const l = S.get('order_items', el.dataset.id); if (!l) return; l.qty = Number(l.qty) + 1; S.save('order_items', l); M.refreshTotals(order()); refresh(); };
@@ -237,7 +247,7 @@ acts.om_disc = async () => {
 };
 acts.om_discset = async el => {
   const o = order(), p = Number(el.dataset.v);
-  if (p > Number(o.discount_pct || 0)) { const ok = await approve(`Give ${p}% discount on ${o.number}`); if (!ok) return; M.log('Gave a discount', `${p}% on ${o.number} · approved by ${ok.by}`); }
+  if (p > Number(o.discount_pct || 0) && p > (Number(M.settings().staffDiscMax) || 0)) { const ok = await approve(`Give ${p}% discount on ${o.number}`); if (!ok) return; M.log('Gave a discount', `${p}% on ${o.number} · approved by ${ok.by}`); }
   else closeModal();
   o.discount_pct = p; M.refreshTotals(o); refresh();
 };

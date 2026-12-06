@@ -49,7 +49,7 @@ export function stockForOrder(order, sign) {
   const tot = {};
   for (const l of lines) {
     const mi = S.get('menu_items', l.item_id); if (!mi) continue;
-    for (const u of usesOf(mi)) { const k = u.id + '|' + (l.variant || ''); tot[k] = (tot[k] || 0) + Number(l.qty) * u.qty; }
+    for (const u of usesOf(mi)) { const k = u.id + '|' + (l.variant || ''); tot[k] = (tot[k] || 0) + Number(l.qty) * (Number(l.per) || 1) * u.qty; }
   }
   const base = { ref: order.number, order_id: order.id, by_name: S.ctx.actor || '', at: nowIso() };
   for (const [k, q] of Object.entries(tot)) {
