@@ -11,6 +11,7 @@ import { stockForOrder } from './stock.js';
 import { addPoints, custDatalist, fromLabel } from './customers.js';
 import { shiftId, canCharge, shiftGate } from './shifts.js';
 import * as MOD from '../modules.js';
+import { insurers } from './insurance.js';
 
 const METHODS = [
   { k: 'cash_usd', label: 'Cash US$', method: 'Cash', cur: 'USD' },
@@ -20,6 +21,7 @@ const METHODS = [
   { k: 'card', label: 'Card', method: 'Card' },
   { k: 'bank', label: 'Bank', method: 'Bank transfer' },
   { k: 'account', label: 'On account', method: 'Account', cur: 'USD' },
+  { k: 'ins', label: 'Insurance card', method: 'Insurance', cur: 'USD' },
 ];
 let P = null;   // { orderId, m, cur, list: [...] }
 
@@ -60,9 +62,12 @@ function draw() {
     ${P.chg || s.done || !MOD.has('rewards') ? '' : `<div class="row" style="margin-bottom:10px"><input id="py-code" placeholder="🎁 Reward code (e.g. 9CCMV6)" style="text-transform:uppercase" data-enter="py_code"><button class="btn sm" style="flex:none" data-act="py_code">Use code</button></div>`}
     ${P.list.length ? `<table style="margin-bottom:12px"><tbody>${P.list.map((p, i) => `<tr><td>${p.amount < 0 ? 'Change given' : esc(p.method) + (p.method === 'Cash' ? ' ' + (p.currency === 'LRD' ? 'L$' : 'US$') : '') + (p.ref ? ' · ' + esc(p.ref) : '')}</td><td class="n">${p.amount < 0 ? '−' + money(-p.amount, p.currency) : money(p.amount, p.currency)}</td><td class="n"><button class="btn sm ghost" data-act="py_rm" data-i="${i}">Remove</button></td></tr>`).join('')}</tbody></table>` : ''}
     ${P.chg ? changeBox(s) : s.done ? `<button class="btn go block lg" data-act="py_finish">Complete sale</button>` : `
-    <div class="methods">${METHODS.filter(x => x.k !== 'account' || MOD.has('credit')).map(x => `<button class="${P.m === x.k ? 'on' : ''}" data-act="py_m" data-v="${x.k}">${x.label}</button>`).join('')}</div>
+    <div class="methods">${METHODS.filter(x => (x.k !== 'account' || MOD.has('credit')) && (x.k !== 'ins' || MOD.has('insurance'))).map(x => `<button class="${P.m === x.k ? 'on' : ''}" data-act="py_m" data-v="${x.k}">${x.label}</button>`).join('')}</div>
     ${m.cur ? '' : `<div class="chips" style="margin-bottom:10px"><button class="chip${cur === 'LRD' ? ' on' : ''}" data-act="py_cur" data-v="LRD">Paid in L$</button><button class="chip${cur === 'USD' ? ' on' : ''}" data-act="py_cur" data-v="USD">Paid in US$</button></div>`}
     ${m.method === 'Orange Money' ? `<div class="info">Merchant code <b>${esc(st.om)}</b> · guest dials <b>*144*253#</b> (L$) or <b>*144*164#</b> (US$), or scans the QR.</div>` : ''}
+    ${m.method === 'Insurance' ? `<div class="info">The insurance company pays this part later (Insurance claims). The patient pays any rest now.</div>
+      <div class="grid2"><label class="f">Insurance company<input id="py-ins" list="py-insl" autocomplete="off" value="${esc(P.ins || '')}"><datalist id="py-insl">${insurers().map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
+      <label class="f">Card number<input id="py-card" autocomplete="off"></label><label class="f">Patient name<input id="py-pat" value="${esc(((s.o.rx || [])[0] || {}).patient || '')}"></label></div>` : ''}
     ${m.method === 'Account' ? `<div class="info">The customer pays later. It is added to their account (Money → Customer accounts).</div>` : ''}
     ${m.method === 'MTN MoMo' ? `<div class="info">Merchant number <b>${esc(st.momo)}</b> · guest dials <b>*156*3#</b> or scans the MoMoPay QR.</div>` : ''}
     <label class="f">${cash ? 'Cash received' : 'Amount received'} (${cur === 'LRD' ? 'L$' : 'US$'})<input id="py-amt" type="number" inputmode="decimal" min="0" step="${cur === 'LRD' ? 1 : 0.01}" autofocus data-enter="py_add"></label>
@@ -86,6 +91,16 @@ acts.py_add = () => {
   const msg = t => { $('#py-msg').textContent = t; };
   if (isNaN(a) || a <= 0) return msg('Enter the amount received');
   if (['Orange Money', 'MTN MoMo', 'Bank transfer'].includes(m.method) && ref.length < 3) return msg('Enter the transaction ID');
+  let extra = {};
+  if (m.method === 'Insurance') {
+    const ins = $('#py-ins').value.trim(), card = $('#py-card').value.trim(), pat = $('#py-pat').value.trim();
+    if (!ins || !card || !pat) return msg('Write the insurance company, card number and patient');
+    if (a > due + 1e-9) return msg('That is more than the bill.');
+    extra = { insurer: ins, patient: pat }; P.ins = ins;
+    P.list.push({ method: 'Insurance', currency: cur, amount: a, ref: card, ...extra });
+    if (state().done) finish(); else { P.m = 'cash_usd'; draw(); }
+    return;
+  }
   if (m.method === 'Account') {
     const c = s.o.customer_id && S.get('customers', s.o.customer_id);
     if (!c) return msg('Link the customer first (box above)');
@@ -171,7 +186,7 @@ acts.py_pts = () => {
 function finish() {
   const s = state(), o = s.o, now = nowIso();
   if (!s.done) return;
-  for (const p of P.list) S.save('payments', { order_id: o.id, method: p.method, currency: p.currency, amount: p.amount, tendered: p.tendered, change: p.change, ref: p.ref || null, rate: s.t.rate, received_by: A.user.name, received_at: now, receipt_no: o.number, shift_id: shiftId(), customer_id: p.method === 'Account' ? o.customer_id : null });
+  for (const p of P.list) S.save('payments', { order_id: o.id, method: p.method, currency: p.currency, amount: p.amount, tendered: p.tendered, change: p.change, ref: p.ref || null, rate: s.t.rate, received_by: A.user.name, received_at: now, receipt_no: o.number, shift_id: shiftId(), customer_id: p.method === 'Account' ? o.customer_id : null, insurer: p.insurer || null, patient: p.patient || null });
   o.status = 'paid'; o.closed_at = now; o.rate = s.t.rate; o.total_usd = s.t.usd; o.total_lrd = s.t.lrd;
   S.save('orders', o);
   stockForOrder(o, -1); addPoints(o, 1);

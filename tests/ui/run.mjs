@@ -302,6 +302,52 @@ try {
   const back = await local(P, async () => { const K = await import('/js/views/stock.js'); const S = await import('/js/store.js'); const o = S.all('orders', x => x.status === 'paid')[0]; K.stockForOrder(o, 1); const m = S.all('menu_items', x => x.name === 'Amoxicillin 500mg')[0]; return K.batchesOf(m.stock_item_id).map(b => b.batch + ':' + b.qty).join(','); });
   ok(back === 'B1:10,B2:20', 'a voided sale goes back into the same batches (' + back + ')');
 
+  // ---- pharmacy: insurance claims ----
+  await P.click('nav.nav a[data-v=sell]');
+  await P.click('.it:has-text("Amoxicillin")');
+  await P.waitForSelector('#rx-doc');
+  await P.fill('#rx-doc', 'ELWA Hospital'); await P.fill('#rx-pat', 'Joseph Togba');
+  await P.click('[data-act=_rx_ok]');
+  await P.waitForSelector('.ln:has-text("Amoxicillin")');
+  for (let i = 0; i < 3; i++) await P.click('.ln [data-act=ln_inc]');
+  await P.waitForSelector('.ln .ctl span:text-is("4")');
+  await P.click('[data-act=od_pay]');
+  await P.waitForSelector('#py-amt');
+  await P.click('[data-act=py_m][data-v=ins]');
+  await P.waitForSelector('#py-ins');
+  ok((await P.inputValue('#py-pat')) === 'Joseph Togba', 'paying by insurance card fills in the patient from the prescription');
+  await P.fill('#py-ins', 'Liberty Health'); await P.fill('#py-card', 'LH-7781');
+  await P.fill('#py-amt', '10');
+  await shot(P, '17-pharmacy-insurance-pay');
+  await P.click('[data-act=py_add]');
+  await P.waitForSelector('[data-act=py_m][data-v=om]');
+  await P.click('[data-act=py_m][data-v=om]');
+  await P.fill('#py-amt', '2'); await P.fill('#py-ref', 'MP' + Date.now());
+  await P.click('[data-act=py_add]');
+  await P.waitForSelector('#modal .paid');
+  await P.click('#modal button:has-text("New sale")');
+  ok(await local(P, async () => { const M = await import('/js/model.js'); return !M.isMoney({ method: 'Insurance' }); }), 'insurance is not counted as money in the drawer');
+  await P.click('nav.nav a[data-v=today]');
+  ok((await P.textContent('.today')).includes('Insurance owes you'), 'Today shows what insurance owes');
+  await P.click('nav.nav a[data-v=claims]');
+  ok((await P.textContent('#main')).includes('Liberty Health') && (await P.textContent('.td-big')).includes('10'), 'Insurance claims shows US$10 owed by Liberty Health');
+  const [sheetPg] = await Promise.all([P.waitForEvent('popup'), P.click('[data-act=cl_make]')]);
+  await sheetPg.waitForLoadState();
+  const sheetTxt = await sheetPg.textContent('body');
+  ok(sheetTxt.includes('Joseph Togba') && sheetTxt.includes('LH-7781') && sheetTxt.includes('Amoxicillin') && sheetTxt.includes('ELWA Hospital'), 'the claim sheet lists the patient, card number, medicine and doctor');
+  await sheetPg.close();
+  await shot(P, '18-insurance-claims');
+  await P.click('[data-act=cl_paid]');
+  await P.waitForSelector('#cl-amt');
+  await P.fill('#cl-ref', 'TRF-5521');
+  await P.click('[data-act=cl_paygo]');
+  await P.waitForSelector('text=Paid ✓');
+  ok((await P.textContent('.td-big')).includes('0.00'), 'after the claim is paid nothing is owed');
+  await synced(P);
+  const cl = await db(`select status, paid_usd from claims`);
+  const ip = await db(`select count(*)::int n from payments where method = 'Insurance' and claim_id is not null and insurer = 'Liberty Health'`);
+  ok(cl.length === 1 && cl[0].status === 'paid' && Number(cl[0].paid_usd) === 10 && ip[0].n === 1, 'the claim and its payment upload to the online database');
+
   // ---- boutique: sizes and colours ----
   await addClient('Kiki Fashion', 'boutique', 'owner4@fashion.test', {});
   const bq = await setupOwner('Kiki Doe', 'owner4@fashion.test', '2222');

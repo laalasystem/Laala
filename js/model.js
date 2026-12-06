@@ -33,7 +33,7 @@ export const home = () => MOD.has('tables') ? 'tables' : 'sell';
 export const isMgr = s => !!s && (s.role === 'owner' || s.role === 'manager');
 
 // Points and "on account" sales are not money received. Account sales are paid later (Money → Accounts).
-export const isMoney = p => p.method !== 'Loyalty points' && p.method !== 'Account';
+export const isMoney = p => p.method !== 'Loyalty points' && p.method !== 'Account' && p.method !== 'Insurance';
 
 // Time specials and happy hour: { price, from: '16:00', to: '19:00', days: [0..6] } (empty days = every day).
 export function specialNow(m, d = new Date()) {
