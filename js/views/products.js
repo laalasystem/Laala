@@ -13,7 +13,7 @@ import { slowSellers } from './extras.js';
 import { imeiList, checkNew, addSerials, inStock } from './phoneshop.js';
 
 const fmtQ = n => (Math.round(n * 100) / 100).toLocaleString('en-US');
-const SIGN = { purchase: 1, return: 1, sale: -1, waste: -1, adjust: 1, count: 1 };
+const SIGN = { purchase: 1, return: 1, sale: -1, waste: -1, adjust: 1, count: 1, make: -1, made: 1 };
 // Ready-made size sets for clothing stores.
 export const SIZE_SETS = [
   ['Clothes', ['S', 'M', 'L', 'XL', 'XXL']],
@@ -166,7 +166,7 @@ acts.pd_open = el => {
   const m = S.get('menu_items', el.dataset.id), s = stockOf(m); if (!m || !s) return;
   const n = onHand(s.id), mgr = M.isMgr(A.user);
   const moves = S.all('stock_moves', x => x.stock_item_id === s.id).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30);
-  const KIND = { purchase: 'Received', return: 'Returned (sale voided)', sale: 'Sold', waste: 'Used / spoiled', adjust: 'Correction', count: 'Stock count' };
+  const KIND = { purchase: 'Received', return: 'Returned (sale voided)', sale: 'Sold', waste: 'Used / spoiled', adjust: 'Correction', count: 'Stock count', make: 'Used in production', made: 'Made' };
   const bt = MOD.has('expiry') ? batchesOf(s.id).filter(b => Math.abs(b.qty) > 0.0005) : [];
   let sizes = '';
   if (m.variants) {

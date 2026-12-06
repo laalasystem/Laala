@@ -9,8 +9,8 @@ import * as MOD from '../modules.js';
 import { vRetailStock } from './products.js';
 
 import { serialMoves } from './phoneshop.js';
-const SIGN = { purchase: 1, return: 1, sale: -1, waste: -1, adjust: 1, count: 1 };
-const KIND = { purchase: 'Delivery', return: 'Returned (sale voided)', sale: 'Sold', waste: 'Used / spoiled', adjust: 'Correction', count: 'Stock count' };
+const SIGN = { purchase: 1, return: 1, sale: -1, waste: -1, adjust: 1, count: 1, make: -1, made: 1 };
+const KIND = { purchase: 'Delivery', return: 'Returned (sale voided)', sale: 'Sold', waste: 'Used / spoiled', adjust: 'Correction', count: 'Stock count', make: 'Used in production', made: 'Made' };
 
 export function onHand(itemId) {
   return S.all('stock_moves', m => m.stock_item_id === itemId).reduce((a, m) => a + SIGN[m.kind] * Number(m.qty), 0);
@@ -57,6 +57,8 @@ export function stockForOrder(order, sign) {
   for (const [k, q] of Object.entries(tot)) {
     const [id, variant] = k.split('|'), qty = Math.round(q * 1000) / 1000;
     if (sign > 0) { S.save('stock_moves', { ...base, stock_item_id: id, kind: 'return', qty, variant: variant || null }); continue; }
+    // a return sale (negative lines): the goods come back on the shelf
+    if (qty < 0) { S.save('stock_moves', { ...base, stock_item_id: id, kind: 'return', qty: -qty, variant: variant || null }); continue; }
     if (variant) { S.save('stock_moves', { ...base, stock_item_id: id, kind: 'sale', qty, variant }); continue; }
     let left = qty;
     if (MOD.has('expiry')) for (const b of fefo(id)) {

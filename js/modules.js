@@ -33,6 +33,8 @@ export const MODULES = {
   agent:    { label: 'Mobile money agent', note: 'Orange and MTN float, cash in and cash out, commission.' },
   measure:  { label: 'Sell by length or weight', note: 'Metres of wire, kg of nails: the till asks how much.' },
   delivery: { label: 'Deliveries', note: 'Deliver orders to the site, with driver, WhatsApp and a delivery note.' },
+  production:{ label: 'Production', note: 'Recipes, materials and what you make each day, with the real cost of each piece.' },
+  distributors:{ label: 'Distributors', note: 'Distributors take goods on credit, bring back what did not sell, and pay later.' },
   appointments:{ label: 'Bookings', note: 'Book customers for each stylist, with WhatsApp reminders.' },
   commission:{ label: 'Commission', note: 'Record who did each service and pay them a % of it with their salary.' },
 };
@@ -50,6 +52,8 @@ export const TYPES = {
   phoneshop:   { label: 'Phone shop', word: 'Products', areas: ['Products'], modules: ['barcode', 'serials', 'repairs', 'credit'] },
   momo:        { label: 'Mobile money agent', word: 'Products', areas: ['Products'], modules: ['agent', 'barcode', 'credit'] },
   hardware:    { label: 'Hardware or building materials', word: 'Products', areas: ['Products'], modules: ['barcode', 'cartons', 'measure', 'delivery', 'invoices', 'wholesale', 'credit'] },
+  bakery:      { label: 'Bakery', word: 'Products', areas: ['Products'], modules: ['production', 'distributors', 'wholesale', 'credit', 'barcode'] },
+  water:       { label: 'Water factory (sachet and bottled)', word: 'Products', areas: ['Products'], modules: ['production', 'distributors', 'wholesale', 'cartons', 'credit'] },
   boutique:    { label: 'Clothing store or boutique', word: 'Products', areas: ['Products'], modules: ['barcode', 'variants', 'layaway', 'tailoring', 'credit', 'rewards'] },
 };
 export const DEFAULT_TYPE = 'shop';

@@ -659,6 +659,80 @@ try {
   const hdb = await db(`select status, received_by, fee from deliveries`);
   ok(hdb.length === 1 && hdb[0].status === 'delivered' && Number(hdb[0].fee) === 500, 'the delivery uploads as delivered');
 
+  // ---- bakery: materials, recipes, production, distributors ----
+  await addClient('Golden Loaf Bakery', 'bakery', 'owner11@bake.test', {});
+  const bk = await setupOwner('Hawa Kamara', 'owner11@bake.test', '1111');
+  const Bk = bk.page;
+  ok((await navOf(Bk)).includes('Production') && (await navOf(Bk)).includes('Distributors'), 'a bakery gets Production and Distributors');
+  await local(Bk, async () => {
+    const S = await import('/js/store.js');
+    const si = S.save('stock_items', { name: 'Sliced bread', unit: 'loaf', reorder_level: 0, active: true });
+    S.save('menu_items', { name: 'Sliced bread', category_id: S.all('categories', c => c.name === 'Bread')[0].id, area: 'Products', station: 'none', price: 1, wholesale_price: 0.8, currency: 'USD', options: [], active: true, sort: 0, stock_item_id: si.id, stock_per_sale: 1 });
+  });
+  await Bk.click('nav.nav a[data-v=production]');
+  await Bk.click('[data-act=pn_tab][data-v=materials]');
+  for (const [n, u, c, q] of [['Flour', 'kg', 0.5, 50], ['Sugar', 'kg', 1, 10]]) {
+    await Bk.click('[data-act=pn_mat]');
+    await Bk.waitForFunction(() => document.activeElement && document.activeElement.id === 'mt-name');
+    await Bk.fill('#mt-name', n); await Bk.fill('#mt-unit', u); await Bk.fill('#mt-cost', String(c)); await Bk.fill('#mt-qty', String(q));
+    await Bk.click('[data-act=pn_matsave]');
+    await Bk.waitForSelector(`.li:has-text("${n}")`);
+  }
+  await Bk.click('[data-act=pn_tab][data-v=recipes]');
+  await Bk.click('[data-act=pn_recipe]');
+  await Bk.waitForFunction(() => document.activeElement && document.activeElement.id === 'rc-yield');
+  await Bk.fill('#rc-yield', '40');
+  await Bk.selectOption('#rc-m0', { label: 'Flour (kg)' }); await Bk.fill('#rc-q0', '10');
+  await Bk.selectOption('#rc-m1', { label: 'Sugar (kg)' }); await Bk.fill('#rc-q1', '1');
+  await Bk.click('[data-act=pn_recsave]');
+  await Bk.waitForSelector('text=One batch makes 40');
+  ok((await Bk.textContent('#main')).includes('costs $0.15'), 'the recipe shows each loaf costs $0.15 in materials (10 kg flour + 1 kg sugar for 40)');
+  await Bk.click('[data-act=pn_make] >> nth=0');
+  await Bk.waitForSelector('#pm-b');
+  await Bk.fill('#pm-b', '6'); await Bk.click('#modal [data-act=pn_make]');
+  await Bk.waitForSelector('#pm-good[value="240"]');
+  await Bk.click('[data-act=pn_makego]');
+  await Bk.waitForSelector('text=Not enough Flour');
+  ok(true, '6 batches are refused: they need 60 kg of flour and there are only 50');
+  await Bk.fill('#pm-b', '2'); await Bk.click('#modal [data-act=pn_make]');
+  await Bk.waitForSelector('#pm-good[value="80"]');
+  await Bk.fill('#pm-good', '78');
+  await Bk.click('[data-act=pn_makego]');
+  await Bk.waitForSelector('text=2 lost');
+  const bst = async () => local(Bk, async () => { const S = await import('/js/store.js'); const K = await import('/js/views/stock.js'); const q = n => K.onHand(S.all('stock_items', s => s.name === n)[0].id); return [q('Sliced bread'), q('Flour'), q('Sugar'), S.all('stock_items', s => s.name === 'Sliced bread')[0].cost]; });
+  let b1 = await bst();
+  ok(b1[0] === 78 && b1[1] === 30 && b1[2] === 8 && b1[3] === 0.15, '2 batches: 78 good loaves in stock, flour 50 → 30 kg, sugar 10 → 8 kg, real cost $0.15 a loaf (' + b1.join(', ') + ')');
+  await shot(Bk, '32-bakery-production');
+  // distributors
+  await Bk.click('nav.nav a[data-v=distributors]');
+  await Bk.click('[data-act=ds_new]');
+  await Bk.waitForFunction(() => document.activeElement && document.activeElement.id === 'ds-name');
+  await Bk.fill('#ds-name', 'Mama Musu'); await Bk.fill('#ds-phone', '0777 321 654'); await Bk.fill('#ds-route', 'Red Light'); await Bk.fill('#ds-lim', '50');
+  await Bk.click('[data-act=ds_save]');
+  await Bk.click('[data-act=ds_load][data-v=out]');
+  await Bk.fill('#dl-0', '50'); await Bk.click('[data-act=ds_loadgo]');
+  await Bk.waitForSelector('#modal .ov', { state: 'detached' });
+  ok((await Bk.textContent('.li:has-text("Mama Musu") .num')).includes('$40.00'), 'Mama Musu takes 50 loaves on credit at the $0.80 distributor price: owes $40');
+  await Bk.click('[data-act=ds_load][data-v=back]');
+  await Bk.fill('#dl-0', '5'); await Bk.click('[data-act=ds_loadgo]');
+  await Bk.waitForSelector('#modal .ov', { state: 'detached' });
+  ok((await Bk.textContent('.li:has-text("Mama Musu") .num')).includes('$36.00'), 'she brings back 5 unsold: owes $36');
+  await Bk.click('.li:has-text("Mama Musu") [data-act=ac_pay]');
+  if (await Bk.locator('#sh-fu').count()) { await Bk.fill('#sh-fu', '0'); await Bk.fill('#sh-fl', '0'); await Bk.click('[data-act=sh_opengo]'); }
+  await Bk.waitForSelector('#ap-a');
+  await Bk.fill('#ap-a', '20'); await Bk.click('[data-act=ac_paygo]');
+  await Bk.waitForSelector('#modal .ov', { state: 'detached' });
+  ok((await Bk.textContent('.li:has-text("Mama Musu") .num')).includes('$16.00'), 'she pays $20: owes $16');
+  await shot(Bk, '33-bakery-distributors');
+  await Bk.click('nav.nav a[data-v=production]');
+  await Bk.click('[data-act=pn_spoil]');
+  await Bk.fill('#sp-q', '3'); await Bk.fill('#sp-why', 'Old'); await Bk.click('[data-act=pn_spoilgo]');
+  b1 = await bst();
+  ok(b1[0] === 30, 'stock of bread: 78 made − 50 taken + 5 back − 3 spoiled = 30 (' + b1[0] + ')');
+  await synced(Bk);
+  const bkdb = await db(`select (select count(*)::int from production_runs) r, (select count(*)::int from stock_moves where kind in ('make','made')) m, (select count(*)::int from customers where distributor) d`);
+  ok(bkdb[0].r === 1 && bkdb[0].m === 3 && bkdb[0].d === 1, 'production, materials used and the distributor upload');
+
   // ---- boutique: sizes and colours ----
   await addClient('Kiki Fashion', 'boutique', 'owner4@fashion.test', {});
   const bq = await setupOwner('Kiki Doe', 'owner4@fashion.test', '2222');
