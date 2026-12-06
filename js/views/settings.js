@@ -8,14 +8,17 @@ import { importPanel } from './importer.js';
 import { recipeCost } from './stock.js';
 import { backupCard, downloadBackup } from './backup.js';
 import { ensureStaffNo, readPhoto, showCard, cardPdf } from './idcard.js';
+import * as MOD from '../modules.js';
+import { APP } from '../config.js';
 
 export const goTab = t => { tab = t; };
 let tab = 'business';
-const TABS = [['business', 'Business'], ['staff', 'Staff'], ['tables', 'Tables'], ['menu', 'Menu'], ['bailey', 'Bailey Caters'], ['device', 'Device & sync'], ['import', 'Old data']];
+const TABS = () => [['business', 'Business'], ['staff', 'Staff'], ...(MOD.has('tables') ? [['tables', 'Tables']] : []), ['menu', MOD.itemsWord()], ...(MOD.has('events') ? [['bailey', 'Events brand']] : []), ['device', 'Device & sync'], ['import', 'Restore backup']];
 
 export function vSettings() {
+  if (!TABS().some(t => t[0] === tab)) tab = 'business';
   return `<div class="page-h"><h1>Settings</h1></div>
-    <div class="chips" style="margin-bottom:16px">${TABS.map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="st_tab" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="chips" style="margin-bottom:16px">${TABS().map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="st_tab" data-v="${k}">${l}</button>`).join('')}</div>
     ${({ business, staff, tables, menu, device, import: importPanel, bailey })[tab]()}`;
 }
 acts.st_tab = el => { tab = el.dataset.v; render(); };
@@ -30,6 +33,7 @@ function business() {
     ${[['name', 'Business name', M.bizName()], ['address', 'Address', s.address], ['phone', 'Phone', s.phone], ['email', 'Email', s.email], ['tin', 'TIN (tax number)', s.tin], ['om', 'Orange Money merchant code', s.om], ['momo', 'MTN MoMo merchant number', s.momo], ['bank', 'Bank details for invoices', s.bank], ['service', 'Service charge %', s.service], ['tax', 'Tax %', s.tax], ['dayEnd', 'Business day ends at (hour, 5 = 5 AM)', s.dayEnd], ['footer', 'Receipt footer', s.footer], ['pts', 'Loyalty: US$ value of 100 points (0 = off)', s.pts], ['owner_wa', "Owner's WhatsApp number (for daily reports)", s.owner_wa]]
       .map(([k, l, v]) => `<label class="f">${l}<input id="bs-${k}" value="${esc(v ?? '')}" ${owner ? '' : 'disabled'}></label>`).join('')}</div>
     ${owner ? '<button class="btn pri" data-act="st_biz">Save business details</button>' : ''}</div>
+    ${plan()}
     ${M.isMgr(A.user) ? backupCard() : ''}
     ${owner && S.meta.ckHidden ? '<button class="btn" style="margin-top:16px" data-act="ck_show">Show the setup checklist</button>' : ''}`;
 }
@@ -41,22 +45,31 @@ acts.st_biz = async () => {
   catch (e) { toast(navigator.onLine ? e.message : 'Connect to the internet to save business details'); }
 };
 
-// ---------- Bailey Caters (catering & events business under Capital Grill) ----------
+// What this business has switched on. Set by the product owner when the client is added.
+function plan() {
+  const b = MOD.business(), on = MOD.modulesOn();
+  return `<div class="card" style="max-width:720px;margin-top:16px"><h2>Your plan</h2>
+    <p class="mut small" style="margin-top:0">Business type: <b>${esc(MOD.type().label)}</b>${b.plan ? ' · Plan: <b>' + esc(b.plan) + '</b>' : ''}${b.licence_until ? ' · Paid until <b>' + esc(b.licence_until) + '</b>' : ''}</p>
+    <p class="small" style="margin:0">Switched on: ${on.length ? on.map(m => '<span class="tag green">' + esc(MOD.MODULES[m].label) + '</span>').join(' ') : 'the basic parts only'}</p>
+    <p class="mut small">To add or remove parts, contact ${esc(APP.name)}.</p></div>`;
+}
+
+// ---------- events brand (an optional second name for events and catering) ----------
 function bailey() {
   const b = M.brand('bailey'), raw = { ...M.BAILEY, ...(M.settings().bailey || {}) }, owner = (S.meta.account || {}).role === 'owner';
-  return `<div class="card" style="max-width:760px"><div class="bc-head" style="margin-bottom:6px"><img src="img/bailey.jpg" alt=""><div><h2 style="margin:0">${esc(b.name)}</h2><span class="mut small">${esc(b.tagline)} · shown on its quotations, proformas, invoices, event sheets and staff ID cards</span></div></div>
+  return `<div class="card" style="max-width:760px"><div class="bc-head" style="margin-bottom:6px"><img src="img/logo.jpg" alt=""><div><h2 style="margin:0">${esc(b.name)}</h2><span class="mut small">${esc(b.tagline)} · shown on its quotations, proformas, invoices, event sheets and staff ID cards</span></div></div>
     ${owner ? '' : '<div class="info">Only the owner login can change these.</div>'}
-    <p class="mut small">Leave a box empty to use Capital Grill's details for it.</p>
+    <p class="mut small">Leave a box empty to use the main business details for it.</p>
     <div class="grid2">${[['name', 'Business name'], ['tagline', 'Slogan'], ['phone', 'Phone'], ['email', 'Email'], ['address', 'Address'], ['tin', 'TIN (tax number)'], ['om', 'Orange Money merchant code'], ['momo', 'MTN MoMo merchant number'], ['bank', 'Bank details']]
       .map(([k, l]) => `<label class="f">${l}<input id="bc-${k}" value="${esc(raw[k] || '')}" placeholder="${esc(k === 'name' || k === 'tagline' ? '' : (M.settings()[k] || ''))}" ${owner ? '' : 'disabled'}></label>`).join('')}</div>
     <label class="f">Terms on quotations<textarea id="bc-terms_quote" rows="2" ${owner ? '' : 'disabled'}>${esc(raw.terms_quote || '')}</textarea></label>
     <label class="f">Terms on proforma invoices<textarea id="bc-terms_proforma" rows="2" ${owner ? '' : 'disabled'}>${esc(raw.terms_proforma || '')}</textarea></label>
-    ${owner ? '<button class="btn pri" data-act="st_bailey">Save Bailey Caters details</button>' : ''}</div>`;
+    ${owner ? '<button class="btn pri" data-act="st_bailey">Save events brand details</button>' : ''}</div>`;
 }
 acts.st_bailey = async () => {
   const b = {}; for (const k of ['name', 'tagline', 'phone', 'email', 'address', 'tin', 'om', 'momo', 'bank', 'terms_quote', 'terms_proforma']) b[k] = $('#bc-' + k).value.trim();
-  if (!b.name) b.name = 'Bailey Caters';
-  try { await Y.saveBusinessSettings({ ...M.settings(), bailey: b }); M.log('Changed Bailey Caters details'); toast('Saved'); render(); }
+  if (!b.name) b.name = M.BAILEY.name;
+  try { await Y.saveBusinessSettings({ ...M.settings(), bailey: b }); M.log('Changed events brand details'); toast('Saved'); render(); }
   catch (e) { toast(navigator.onLine ? e.message : 'Connect to the internet to save these details'); }
 };
 
@@ -64,23 +77,23 @@ acts.st_bailey = async () => {
 function staff() {
   const list = S.all('staff').sort((a, b) => a.name.localeCompare(b.name));
   return `<div class="page-h"><h2>Staff</h2><div class="row" style="flex:none"><button class="btn" data-act="sf_cards">Print all ID cards</button><button class="btn pri" data-act="sf_edit" data-id="">+ Add staff</button></div></div>
-    <div class="list">${list.map(s => `<button class="li" data-act="sf_edit" data-id="${s.id}">${s.photo ? `<img src="${s.photo}" alt="" style="width:40px;height:50px;object-fit:cover;border-radius:8px;flex:none">` : ''}<div class="grow"><b>${esc(s.name)}</b> <span class="mut small">${esc(s.staff_no || '')}</span> <span class="tag">${M.ROLES[s.role]}</span>${s.unit === 'Bailey Caters' ? ' <span class="tag gold">Bailey Caters</span>' : ''}${!s.pin_hash ? ' <span class="tag">no login</span>' : ''}${s.active === false ? ' <span class="tag red">off</span>' : ''}${M.openShift(s.id) ? ' <span class="tag green">at work</span>' : ''}<br><span class="mut small">${s.shift_start ? 'Shift ' + esc(s.shift_start) : 'No shift time'}${s.phone ? ' · ' + esc(s.phone) : ''}</span></div><span class="mut">Edit ›</span></button>`).join('')}</div>
+    <div class="list">${list.map(s => `<button class="li" data-act="sf_edit" data-id="${s.id}">${s.photo ? `<img src="${s.photo}" alt="" style="width:40px;height:50px;object-fit:cover;border-radius:8px;flex:none">` : ''}<div class="grow"><b>${esc(s.name)}</b> <span class="mut small">${esc(s.staff_no || '')}</span> <span class="tag">${M.ROLES[s.role]}</span>${M.isEventsUnit(s.unit) ? ' <span class="tag gold">' + esc(M.brand('bailey').name) + '</span>' : ''}${!s.pin_hash ? ' <span class="tag">no login</span>' : ''}${s.active === false ? ' <span class="tag red">off</span>' : ''}${M.openShift(s.id) ? ' <span class="tag green">at work</span>' : ''}<br><span class="mut small">${s.shift_start ? 'Shift ' + esc(s.shift_start) : 'No shift time'}${s.phone ? ' · ' + esc(s.phone) : ''}</span></div><span class="mut">Edit ›</span></button>`).join('')}</div>
     <p class="mut small" style="margin-top:14px"><b>Owner / Manager:</b> everything. <b>Cashier:</b> sell, payments, bills. <b>Server:</b> take orders and send them; cannot take payment. <b>Kitchen / Bar:</b> only their order screen.</p>`;
 }
 let newPhoto;
 acts.sf_edit = el => {
   const s = el.dataset.id ? S.get('staff', el.dataset.id) : null, meOwner = A.user.role === 'owner';
   newPhoto = undefined;
-  const presetUnit = el.dataset.unit || (s ? s.unit || 'Capital Grill' : 'Capital Grill'), presetRole = el.dataset.role || (s ? s.role : 'server');
-  // cashiers (on the Bailey Caters page) can only add event staff
-  const roles = Object.entries(M.ROLES).filter(([k]) => (k !== 'owner' || meOwner || (s && s.role === 'owner')) && (M.isMgr(A.user) || M.isEventRole(k)));
+  const presetUnit = el.dataset.unit || (s && M.isEventsUnit(s.unit) ? 'events' : 'main'), presetRole = el.dataset.role || (s ? s.role : 'server');
+  // cashiers (on the events page) can only add event staff
+  const roles = M.roleList().filter(([k]) => (k !== 'owner' || meOwner || (s && s.role === 'owner')) && (M.isMgr(A.user) || M.isEventRole(k)));
   openModal(`${mhead(s ? 'Edit ' + esc(s.name) + (s.staff_no ? ' · ' + esc(s.staff_no) : '') : 'Add staff')}
     <div class="row" style="align-items:center;margin-bottom:12px"><div id="sf-ph" style="flex:none;width:72px;height:90px;border-radius:10px;background:var(--line) center/cover;${s && s.photo ? `background-image:url(${s.photo})` : ''}"></div>
       <div><label class="btn sm" style="display:inline-flex">${s && s.photo ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" capture="user" data-in="sf_photo" style="display:none"></label>
       <p class="mut small" style="margin:6px 0 0">${s && s.staff_no ? 'ID number ' + esc(s.staff_no) : 'An ID number is given when you save.'}</p></div></div>
     <div class="grid2"><label class="f">Full name (as on the ID card)<input id="sf-name" value="${esc(s ? s.name : '')}" autofocus></label>
     <label class="f">Role<select id="sf-role">${roles.map(([k, l]) => `<option value="${k}" ${presetRole === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <label class="f">Works for<select id="sf-unit">${M.UNITS.map(u => `<option ${presetUnit === u ? 'selected' : ''}>${u}</option>`).join('')}</select></label>
+    ${M.UNITS().length > 1 ? `<label class="f">Works for<select id="sf-unit">${M.UNITS().map(([k, n]) => `<option value="${k}" ${presetUnit === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : '<input type="hidden" id="sf-unit" value="main">'}
     <label class="f">${s ? (s.pin_hash ? 'New PIN (leave empty to keep)' : 'PIN (only if they will use the tills)') : 'PIN (4 to 6 numbers · not needed for event staff)'}<input id="sf-pin" type="password" inputmode="numeric" maxlength="6"></label>
     <label class="f">Skills / jobs they can do<input id="sf-skills" value="${esc(s ? s.skills || '' : '')}" placeholder="Waiter, cook, usher, decorator…"></label>
     <div class="row"><label class="f" style="margin:0">Pay rate (US$)<input id="sf-rate" type="number" inputmode="decimal" value="${s && s.pay_rate != null ? s.pay_rate : ''}"></label>
@@ -259,7 +272,7 @@ function device() {
     <div class="row"><button class="btn" data-act="dv_sync">Sync now</button><button class="btn danger" data-act="dv_signout">Sign this device out</button></div></div>
     ${acc.role === 'owner' ? `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>Staff devices login</h2>
       <p class="mut small">Staff phones and tablets sign in with a separate login, so the owner's password stays private. Create it first in Supabase → Authentication → Add user, then allow it here.</p>
-      <div class="row"><label class="f" style="margin:0">Login email<input id="dv-email" type="email" value="info.capitalgrilloffice+devices@gmail.com"></label></div>
+      <div class="row"><label class="f" style="margin:0">Login email<input id="dv-email" type="email" value="" placeholder="e.g. shop.devices@gmail.com"></label></div>
       <div class="row" style="margin-top:10px"><button class="btn go" data-act="dv_allow">Allow this login</button><button class="btn danger" data-act="dv_block">Block this login</button></div></div>` : ''}
     <div class="card" style="max-width:720px"><h2>Devices</h2><div class="list" style="margin-top:10px">${S.all('devices').map(x => `<div class="li"><div class="grow"><b>${esc(x.name)}</b> <span class="tag">${esc(x.code)}</span></div></div>`).join('')}</div>
     ${errs.length ? `<h3 style="margin-top:14px">Upload problems</h3><p class="mut small">${errs.slice(-5).map(e => esc(dtm(e.at) + ' · ' + e.table + ' · ' + e.msg)).join('<br>')}</p>` : ''}</div>`;
@@ -270,7 +283,7 @@ acts.dv_block = async () => { if (!(await ask('Block this login?', 'Every device
 acts.dv_signout = async () => {
   if (S.pendingCount()) return toast('Some changes have not uploaded yet. Connect to the internet and sync first.');
   if (!(await ask('Sign this device out?', 'The data is removed from this device (it stays safe online). You will need the login email and password to use it again.', 'Sign out', true))) return;
-  await Y.signOut(); await S.wipe(); try { localStorage.removeItem('cgpos-user'); } catch (e) {}
+  await Y.signOut(); await S.wipe(); try { localStorage.removeItem('bd-user'); } catch (e) {}
   location.reload();
 };
 

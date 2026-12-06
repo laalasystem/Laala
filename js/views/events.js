@@ -1,4 +1,4 @@
-// Bailey Caters: events (catering jobs) and the event staff who work them.
+// Events and catering (optional part): events (catering jobs) and the event staff who work them.
 // Each event has its client, date, venue, menu, tasks, the staff on the job and their pay,
 // other costs, and its quotations / proformas / invoices — so the owner sees the profit of every event.
 import * as S from '../store.js';
@@ -18,7 +18,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const toUsd = (a, cur) => cur === 'LRD' ? Number(a || 0) / M.rate() : Number(a || 0);
 const r2 = v => Math.round(v * 100) / 100;
 
-export const isEventStaff = s => s.unit === 'Bailey Caters' || M.isEventRole(s.role);
+export const isEventStaff = s => M.isEventsUnit(s.unit) || M.isEventRole(s.role);
 export const eventDocs = ev => S.all('documents', d => d.event && d.event.ref === ev.id).sort((a, b) => a.created_at.localeCompare(b.created_at));
 
 // Income, money received, costs and profit of one event (in US$).
@@ -100,7 +100,7 @@ export function evWin(id) {
   const m = eventMoney(e), docs = eventDocs(e), c = e.client || {};
   const dlabel = e.date ? new Date(e.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : 'No date yet';
   openModal(`${mhead(esc(e.name))}
-    <p style="margin-top:0"><span class="tag ${STAG[e.status] || ''}">${esc(e.status)}</span> <span class="tag gold">Bailey Caters</span></p>
+    <p style="margin-top:0"><span class="tag ${STAG[e.status] || ''}">${esc(e.status)}</span> <span class="tag gold">${esc(M.brand('bailey').name)}</span></p>
     <div class="info"><b>${esc(dlabel)}</b>${e.start_time ? ' · ' + esc(e.start_time) + (e.end_time ? '–' + esc(e.end_time) : '') : ''}${e.venue ? '<br>📍 ' + esc(e.venue) : ''}${e.guests ? '<br>👥 ' + e.guests + ' guests' : ''}
       <br>Client: <b>${esc(c.name || '')}</b>${c.org ? ' · ' + esc(c.org) : ''}${c.phone ? ' · ' + esc(c.phone) : ''}</div>
     <div class="row" style="flex-wrap:wrap;margin-bottom:6px"><select data-in="ev_status" data-id="${e.id}" style="flex:1;min-width:140px">${STATUSES.map(s => `<option ${e.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
@@ -146,7 +146,7 @@ acts.ev_staff = el => {
   const e = S.get('events', el.dataset.id), on = new Set((e.staff || []).map(x => x.staff_id));
   const people = M.activeStaff().filter(s => !on.has(s.id)).sort((a, b) => (isEventStaff(b) - isEventStaff(a)) || a.name.localeCompare(b.name));
   openModal(`${mhead('Add staff to ' + esc(e.name))}
-    <label class="f">Person<select id="es-p" data-in="es_pick">${people.map(s => `<option value="${s.id}">${esc(s.name)}${isEventStaff(s) ? '' : ' (' + esc(s.unit || 'Capital Grill') + ')'}${s.pay_rate ? ' · ' + money(s.pay_rate, 'USD') + (s.pay_unit ? '/' + esc(s.pay_unit) : '') : ''}</option>`).join('')}</select></label>
+    <label class="f">Person<select id="es-p" data-in="es_pick">${people.map(s => `<option value="${s.id}">${esc(s.name)}${isEventStaff(s) ? '' : ' (' + esc(M.unitName(s.unit)) + ')'}${s.pay_rate ? ' · ' + money(s.pay_rate, 'USD') + (s.pay_unit ? '/' + esc(s.pay_unit) : '') : ''}</option>`).join('')}</select></label>
     <p class="mut small" style="margin-top:-6px">Not in the list? Add them in the “Event staff” tab first.</p>
     <div class="grid2"><label class="f">Job at this event<input id="es-job" list="es-jobs" placeholder="Waiter, cook, usher…"><datalist id="es-jobs">${EVENT_JOBS.map(j => `<option value="${j}">`).join('')}</datalist></label>
     <div class="row"><label class="f" style="margin:0">Pay<input id="es-pay" type="number" inputmode="decimal" value="${people[0] && people[0].pay_rate ? people[0].pay_rate : ''}"></label>
@@ -179,7 +179,7 @@ acts.ev_paygo = el => {
   const e = S.get('events', el.dataset.id), x = (e.staff || []).find(y => y.id === el.dataset.v), m = $('#ep-m').value, drawer = $('#ep-d').checked;
   Object.assign(x, { paid_at: nowIso(), paid_by: A.user.name, method: m, drawer });
   S.save('events', e);
-  if (drawer && m === 'Cash') S.save('expenses', { day: M.today(), description: `Bailey Caters event staff · ${x.name} · ${e.name}`, amount: Number(x.pay), currency: x.cur, taken_by: x.name, given_by: A.user.name });
+  if (drawer && m === 'Cash') S.save('expenses', { day: M.today(), description: `${M.brand('bailey').name} event staff · ${x.name} · ${e.name}`, amount: Number(x.pay), currency: x.cur, taken_by: x.name, given_by: A.user.name });
   M.log('Paid event staff', `${x.name} · ${money(x.pay, x.cur)} · ${e.name} · ${m}${drawer ? ' (from drawer)' : ''}`);
   toast(x.name + ' paid'); render(); evWin(e.id);
 };
@@ -200,7 +200,7 @@ acts.ev_costgo = el => {
   if (drawer && !who) return toast('Write who took the money');
   e.costs = [...(e.costs || []), { id: uuid(), desc: d, amount: a, cur: c, drawer, at: nowIso(), by: A.user.name }];
   S.save('events', e);
-  if (drawer) S.save('expenses', { day: M.today(), description: `Bailey Caters · ${d} · ${e.name}`, amount: a, currency: c, taken_by: who, given_by: A.user.name });
+  if (drawer) S.save('expenses', { day: M.today(), description: `${M.brand('bailey').name} · ${d} · ${e.name}`, amount: a, currency: c, taken_by: who, given_by: A.user.name });
   M.log('Event cost', `${e.name} · ${d} · ${money(a, c)}${drawer ? ' (from drawer)' : ''}`);
   evWin(e.id);
 };
@@ -228,17 +228,17 @@ async function sheetPdf(e) {
   K.heading(P, 'Checklist'); K.table(P, [{ h: 'Done', w: 14, a: 'center' }, { h: 'Task', w: 166 }], (e.tasks || []).map(t => [t.done ? 'YES' : '[   ]', t.text]));
   if (e.notes) { K.heading(P, 'Notes'); P.setFont('helvetica', 'normal'); P.setFontSize(9.5); P.setTextColor(30); const n = P.splitTextToSize(e.notes, K.R - K.L - 6); P.text(n, K.L + 4, P.y); P.y += n.length * 4.6 + 4; }
   K.signatures(P, ['Event supervisor', 'Client (event received)']);
-  K.finish(P, 'Bailey Caters · Great Food · Good People · a ' + M.bizName() + ' business');
+  K.finish(P, M.brand('bailey').name + ' · a ' + M.bizName() + ' business');
   await saveBlob(P.output('blob'), `Event sheet ${e.date || ''} ${e.name}.pdf`.replace(/[\/\\:*?"<>|]/g, '-'), 'application/pdf');
 }
 
-// ======================= event staff (the Bailey Caters team) =======================
+// ======================= event staff (the events team) =======================
 export function vTeam(head) {
   const people = S.all('staff', s => isEventStaff(s)).sort((a, b) => (b.active !== false) - (a.active !== false) || a.name.localeCompare(b.name));
   const evs = S.all('events');
   const stats = s => { let n = 0, paid = 0, owed = 0; for (const e of evs) for (const x of e.staff || []) if (x.staff_id === s.id) { n++; if (x.paid_at) paid += toUsd(x.pay, x.cur); else owed += toUsd(x.pay, x.cur); } return { n, paid, owed }; };
-  return `${head}<div class="page-h"><div><h2 style="margin:0">Event staff</h2><span class="mut small">People Bailey Caters calls for events. They don't sign in to the tills unless you give them a PIN.</span></div>
-      <button class="btn pri" data-act="sf_edit" data-id="" data-unit="Bailey Caters" data-role="event">+ Add event staff</button></div>
+  return `${head}<div class="page-h"><div><h2 style="margin:0">Event staff</h2><span class="mut small">People you call for events. They don't sign in to the tills unless you give them a PIN.</span></div>
+      <button class="btn pri" data-act="sf_edit" data-id="" data-unit="events" data-role="event">+ Add event staff</button></div>
     <div class="list">${people.map(s => { const st = stats(s); return `<button class="li" data-act="tm_open" data-id="${s.id}">${s.photo ? `<img src="${s.photo}" alt="" style="width:40px;height:50px;object-fit:cover;border-radius:8px;flex:none">` : ''}
       <div class="grow"><b>${esc(s.name)}</b> <span class="mut small">${esc(s.staff_no || '')}</span> <span class="tag">${esc(M.ROLES[s.role] || s.role)}</span>${s.active === false ? ' <span class="tag red">off</span>' : ''}<br>
       <span class="mut small">${esc(s.skills || 'no skills listed')}${s.phone ? ' · ' + esc(s.phone) : ''}${s.pay_rate ? ' · ' + money(s.pay_rate, 'USD') + (s.pay_unit ? ' per ' + esc(s.pay_unit) : '') : ''} · ${st.n} event(s)</span></div>
@@ -249,7 +249,7 @@ acts.tm_open = el => {
   const jobs = []; for (const e of S.all('events')) for (const x of e.staff || []) if (x.staff_id === s.id) jobs.push([e, x]);
   jobs.sort((a, b) => (b[0].date || '').localeCompare(a[0].date || ''));
   openModal(`${mhead(esc(s.name))}
-    <div class="info">${esc(M.ROLES[s.role] || s.role)} · ${esc(s.unit || 'Capital Grill')}${s.staff_no ? ' · ID ' + esc(s.staff_no) : ''}${s.phone ? '<br>' + esc(s.phone) : ''}${s.skills ? '<br>Can do: ' + esc(s.skills) : ''}</div>
+    <div class="info">${esc(M.ROLES[s.role] || s.role)} · ${esc(M.unitName(s.unit))}${s.staff_no ? ' · ID ' + esc(s.staff_no) : ''}${s.phone ? '<br>' + esc(s.phone) : ''}${s.skills ? '<br>Can do: ' + esc(s.skills) : ''}</div>
     <h3>Events worked</h3><table><tbody>${jobs.map(([e, x]) => `<tr><td>${esc(e.date || '')} · <b>${esc(e.name)}</b><br><span class="mut small">${esc(x.job || '')}</span></td><td class="n">${money(x.pay, x.cur)}<br>${x.paid_at ? '<span class="tag green">paid</span>' : '<span class="tag red">owed</span>'}</td></tr>`).join('') || '<tr><td class="mut">No events yet</td></tr>'}</tbody></table>
     <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" data-act="sf_edit" data-id="${s.id}">Edit details</button><button class="btn" data-act="sf_card" data-id="${s.id}">ID card</button></div>`, { wide: true });
 };

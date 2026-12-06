@@ -92,7 +92,7 @@ function sendSlip(s, sl) {
   sendMenu({ title: 'Payslip · ' + s.name, phone: s.phone, phoneLabel: "Staff member's WhatsApp number", message: msg, makePdf: () => slipPdf(s, sl) });
 }
 async function slipPdf(s, sl) {
-  const unit = s.unit === 'Bailey Caters' ? 'bailey' : 'cg';
+  const unit = M.isEventsUnit(s.unit) ? 'bailey' : 'cg';
   const P = await K.newDoc(unit, 'Payslip', [['Month', monthName(sl.period)], ['Staff no.', s.staff_no || ''], ['Paid', sl.paid_at ? new Date(sl.paid_at).toLocaleDateString('en-GB') : '']], { subtitle: s.name + ' · ' + (M.ROLES[s.role] || '') });
   K.tiles(P, [{ label: 'Days worked', value: String(sl.days) }, { label: 'Hours', value: String(sl.hours) }, { label: 'Net pay', value: usd(sl.net), tone: 'good', sub: lrd(sl.net * M.rate()) }], 3);
   const items = S.all('staff_money', x => x.staff_id === s.id && x.period === sl.period);
@@ -160,7 +160,7 @@ const addD = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDat
 const weekDays = w => [...Array(7)].map((_, i) => addD(w, i));
 const fmtDay = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' });
 const cellOf = (sid, d) => S.all('rota', r => r.staff_id === sid && r.day === d)[0] || null;
-const rotaStaff = () => M.activeStaff().filter(s => !M.isEventRole(s.role) || s.unit !== 'Bailey Caters');
+const rotaStaff = () => M.activeStaff().filter(s => !M.isEventRole(s.role) || !M.isEventsUnit(s.unit));
 function vRota() {
   week = week || monday(new Date().toISOString().slice(0, 10));
   const D = weekDays(week), staff = rotaStaff();
@@ -175,7 +175,7 @@ acts.ro_cell = el => {
   const s = S.get('staff', el.dataset.s), d = el.dataset.d, c = cellOf(s.id, d), last = S.all('rota', r => r.staff_id === s.id).sort((a, b) => b.day.localeCompare(a.day))[0];
   openModal(`${mhead(esc(s.name) + ' · ' + fmtDay(d))}<div class="chips" style="flex-wrap:wrap;margin-bottom:12px">${[['08:00', '16:00', 'Morning'], ['10:00', '18:00', 'Day'], ['16:00', '00:00', 'Evening'], ['18:00', '02:00', 'Night']].map(([a, b, l]) => `<button class="chip" data-act="ro_pre" data-a="${a}" data-b="${b}">${l} ${a}–${b}</button>`).join('')}</div>
     <div class="grid2"><label class="f">Starts<input id="ro-a" type="time" value="${esc(c ? c.start_time : last ? last.start_time : s.shift_start || '10:00')}"></label><label class="f">Ends<input id="ro-b" type="time" value="${esc(c ? c.end_time : last ? last.end_time : '18:00')}"></label></div>
-    <label class="f">Job / place (optional)<input id="ro-j" value="${esc(c ? c.job || '' : '')}" placeholder="Bar, kitchen, front till, Bailey event…"></label>
+    <label class="f">Job / place (optional)<input id="ro-j" value="${esc(c ? c.job || '' : '')}" placeholder="Bar, kitchen, front till, event…"></label>
     <div class="row"><button class="btn pri" data-act="ro_save" data-s="${s.id}" data-d="${d}">Save</button>${c ? `<button class="btn" data-act="ro_off" data-s="${s.id}" data-d="${d}">Day off</button>` : ''}</div>`);
 };
 acts.ro_pre = el => { $('#ro-a').value = el.dataset.a; $('#ro-b').value = el.dataset.b; };

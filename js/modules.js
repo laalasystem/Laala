@@ -1,0 +1,54 @@
+// Business types and the parts (modules) each one switches on.
+// The product owner picks the type when adding a client, and can switch any
+// module on or off for that one client (businesses.modules, e.g. {"rooms": true}).
+import * as S from './store.js';
+
+// Parts every business always gets: selling, products, stock, customers, staff, money, reports.
+export const MODULES = {
+  tables:   { label: 'Tables and open bills', note: 'Seat customers at tables and keep their bill open.' },
+  kitchen:  { label: 'Kitchen screen', note: 'Orders go to a kitchen screen or printer.' },
+  bar:      { label: 'Bar screen', note: 'Drink orders go to a bar screen or printer.' },
+  rooms:    { label: 'Rooms and guest stays', note: 'Check guests in and out, charge per night or per day.' },
+  online:   { label: 'Online orders and bookings', note: 'Customers order or book from a QR code or link.' },
+  invoices: { label: 'Quotes and invoices', note: 'Make quotations, pro-formas and invoices.' },
+  events:   { label: 'Events and catering', note: 'Plan events, event staff and their pay.' },
+  rewards:  { label: 'Rewards club', note: 'Points and rewards for loyal customers.' },
+  credit:   { label: 'Customer credit (pay later)', note: 'Customers buy now and pay later.' },
+  barcode:  { label: 'Barcode scanning', note: 'Scan products at the till.' },
+  expiry:   { label: 'Batches and expiry dates', note: 'Track expiry dates and warn before stock expires.' },
+};
+
+// What each business type starts with. "areas" are the groups on the selling screen.
+export const TYPES = {
+  restaurant:  { label: 'Restaurant', word: 'Menu', areas: ['Food', 'Drinks'], modules: ['tables', 'kitchen', 'bar', 'online', 'invoices', 'rewards', 'credit'] },
+  bar:         { label: 'Bar', word: 'Menu', areas: ['Drinks', 'Food'], modules: ['tables', 'bar', 'rewards', 'credit'] },
+  lodge:       { label: 'Lodge or guest house', word: 'Price list', areas: ['Rooms', 'Food', 'Drinks'], modules: ['rooms', 'credit', 'invoices'] },
+  hotel:       { label: 'Hotel', word: 'Price list', areas: ['Rooms', 'Food', 'Drinks'], modules: ['rooms', 'tables', 'kitchen', 'bar', 'online', 'invoices', 'rewards', 'credit'] },
+  shop:        { label: 'Shop or store', word: 'Products', areas: ['Products'], modules: ['barcode', 'credit', 'invoices'] },
+  supermarket: { label: 'Supermarket', word: 'Products', areas: ['Products'], modules: ['barcode', 'expiry', 'credit', 'rewards'] },
+  pharmacy:    { label: 'Pharmacy', word: 'Products', areas: ['Products'], modules: ['barcode', 'expiry', 'credit'] },
+};
+export const DEFAULT_TYPE = 'shop';
+
+export const business = () => S.meta.business || {};
+export const typeKey = () => (TYPES[business().type] ? business().type : DEFAULT_TYPE);
+export const type = () => TYPES[typeKey()];
+
+// Is this part switched on for this business?
+export function has(mod, b = business()) {
+  const t = TYPES[b.type] || TYPES[DEFAULT_TYPE];
+  const o = b.modules || {};
+  if (Object.prototype.hasOwnProperty.call(o, mod)) return !!o[mod];
+  return t.modules.includes(mod);
+}
+export const modulesOn = (b = business()) => Object.keys(MODULES).filter(m => has(m, b));
+
+// Groups on the selling screen: the type's list, plus Rooms when the rooms part is on.
+export function areas() {
+  const a = [...type().areas];
+  if (has('rooms') && !a.includes('Rooms')) a.push('Rooms');
+  if (!has('rooms')) return a.filter(x => x !== 'Rooms');
+  return a;
+}
+// Restaurants say "Menu"; shops say "Products".
+export const itemsWord = () => type().word;

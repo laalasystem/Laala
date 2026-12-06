@@ -1,25 +1,35 @@
 // Business rules: settings, exchange rate, order totals, staff PINs, logging, attendance.
 import * as S from './store.js';
 import { sha256, randomSalt, dayKey, nowIso, pad, stableId } from './util.js';
+import * as MOD from './modules.js';
+import { APP } from './config.js';
 
 export const ROLES = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', server: 'Server', kitchen: 'Kitchen', bar: 'Bar', event_lead: 'Event supervisor', event: 'Event staff' };
-export const UNITS = ['Capital Grill', 'Bailey Caters'];
+// Staff can work for the main business or for its events brand (when the events part is on).
+export const UNITS = () => MOD.has('events') ? [['main', bizName()], ['events', brand('bailey').name]] : [['main', bizName()]];
+export const isEventsUnit = u => u === 'events' || u === 'Bailey Caters';
+export const unitName = u => isEventsUnit(u) ? brand('bailey').name : bizName();
 export const isEventRole = r => r === 'event' || r === 'event_lead';
-// The two businesses that issue documents. Bailey Caters is Capital Grill's catering and events business.
+// Roles offered when adding staff (event roles only when the events part is on).
+export const roleList = () => Object.entries(ROLES).filter(([k]) => MOD.has('events') || !isEventRole(k));
+// Who issues documents: the business itself, or its events/catering brand (key 'bailey' kept for old records).
 export function brand(key) {
   const s = settings();
   if (key === 'bailey') {
     const b = { ...BAILEY, ...(s.bailey || {}) };
     for (const k of ['address', 'om', 'momo', 'bank', 'tin']) if (!b[k]) b[k] = s[k];
-    return { key: 'bailey', logo: 'img/bailey.jpg', color: [184, 146, 42], dark: [17, 20, 32], ...b };
+    return { key: 'bailey', logo: b.logo || s.logo || 'img/logo.jpg', color: [184, 146, 42], dark: [17, 20, 32], ...b };
   }
-  return { key: 'cg', name: bizName(), tagline: 'Restaurant · Bar · Lodge', logo: 'img/logo.jpg', color: [207, 58, 34], dark: [18, 14, 13],
+  return { key: 'cg', name: bizName(), tagline: s.tagline || MOD.type().label, logo: s.logo || 'img/logo.jpg', color: [21, 94, 117], dark: [15, 23, 42],
     address: s.address, phone: s.phone, email: s.email, om: s.om, momo: s.momo, bank: s.bank, tin: s.tin };
 }
-export const BAILEY = { name: 'Bailey Caters', tagline: 'Great Food · Good People', phone: '', email: '', address: '', om: '', momo: '', bank: '', tin: '',
+export const BAILEY = { name: 'Events & Catering', tagline: 'Events · Catering', phone: '', email: '', address: '', om: '', momo: '', bank: '', tin: '',
   terms_quote: 'Prices valid until the date above. A deposit confirms your event date.', terms_proforma: 'Please pay the deposit to confirm the booking. The balance is due before the event.' };
-export const AREAS = ['Food', 'Drinks', 'Rooms'];
-export const PLACES = ['Restaurant', 'Bar', 'Lodge'];
+// Groups on the selling screen and places for tables depend on the business type.
+export const areas = () => MOD.areas();
+export const places = () => [MOD.has('tables') ? (MOD.typeKey() === 'bar' ? 'Bar' : 'Restaurant') : 'Shop', ...(MOD.has('bar') && MOD.typeKey() !== 'bar' ? ['Bar'] : []), ...(MOD.has('rooms') ? ['Lodge'] : [])];
+// The first screen after signing in: tables for restaurants and bars, the till for everyone else.
+export const home = () => MOD.has('tables') ? 'tables' : 'sell';
 export const isMgr = s => !!s && (s.role === 'owner' || s.role === 'manager');
 
 // Points and "on account" sales are not money received. Account sales are paid later (Money → Accounts).
@@ -37,14 +47,14 @@ export const priceNow = m => { const p = specialNow(m); return p == null ? Numbe
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const DEFAULTS = {
   pts: 5,
-  address: 'RIA Highway, Old Highway Gas Station, Gbengbar Town (Skye Petroleum)',
-  phone: '', email: 'info.capitalgrilloffice@gmail.com', tin: '',
-  om: '2339446', momo: '0881517889', bank: '',
+  address: '',
+  phone: '', email: '', tin: '',
+  om: '', momo: '', bank: '',
   rate: 160, service: 0, tax: 0, dayEnd: 5,
   footer: 'Thank you! Come again.',
 };
 export const settings = () => ({ ...DEFAULTS, ...((S.meta.business || {}).settings || {}) });
-export const bizName = () => (S.meta.business || {}).name || 'Capital Grill';
+export const bizName = () => (S.meta.business || {}).name || APP.name;
 
 // Today's exchange rate: the newest rate entered, or the business default.
 export function rate() {
@@ -127,7 +137,7 @@ export function receiptText(order, lines, pays, opts = {}) {
   const r = (l, v) => { l = String(l); v = String(v); return l.length + v.length + 1 > W ? l + '\n' + v.padStart(W) : l + ' '.repeat(W - l.length - v.length) + v; };
   const m = (v, cur) => (v < 0 ? '-' : '') + (cur === 'LRD' ? 'L$' + Math.abs(Math.round(v)).toLocaleString('en-US') : '$' + Math.abs(Number(v)).toFixed(2));
   const t = totals(order, lines, order.rate || rate());
-  const o = [c(bizName().toUpperCase()), c('Restaurant & Lodge')];
+  const o = [c(bizName().toUpperCase()), c(st.tagline || MOD.type().label)];
   (st.address || '').match(/.{1,32}(\s|$)/g)?.forEach(x => o.push(c(x.trim())));
   if (st.phone) o.push(c('Tel ' + st.phone));
   o.push(line, c(opts.bill ? 'BILL - NOT PAID' : order.status === 'void' ? '*** VOIDED ***' : 'RECEIPT ' + order.number));
@@ -152,7 +162,9 @@ export function receiptText(order, lines, pays, opts = {}) {
     }
   }
   if (opts.bill) {
-    o.push(line, 'Pay by Orange Money', '  Merchant code ' + st.om, '  L$ *144*253#  US$ *144*164#', 'Pay by MTN MoMo', '  Merchant no. ' + st.momo, '  Dial *156*3#');
+    if (st.om || st.momo) o.push(line);
+    if (st.om) o.push('Pay by Orange Money', '  Merchant code ' + st.om, '  L$ *144*253#  US$ *144*164#');
+    if (st.momo) o.push('Pay by MTN MoMo', '  Merchant no. ' + st.momo, '  Dial *156*3#');
   }
   o.push(line, c(st.footer || ''));
   return o.join('\n');

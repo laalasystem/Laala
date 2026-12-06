@@ -4,6 +4,7 @@ import * as M from '../model.js';
 import * as Y from '../sync.js';
 import { $, esc, toast, tm, icon } from '../util.js';
 import { A, acts, render, openModal, closeModal, mhead } from '../ui.js';
+import * as MOD from '../modules.js';
 
 let pick = null, pin = '', msg = '', tries = 0, lockUntil = 0;
 
@@ -22,10 +23,10 @@ function brandPanel() {
   return `<aside class="lg-brand">
     <img class="lg-logo" src="img/logo-hd.jpg" alt="${esc(M.bizName())}">
     <div class="lg-name">${esc(M.bizName().toUpperCase())}</div>
-    <div class="lg-tag">Restaurant · Bar · Lodge</div>
+    <div class="lg-tag">${esc(M.settings().tagline || MOD.type().label)}</div>
     <div class="lg-clock" id="lg-clock"><b>${c.t}</b><small>${c.d}</small></div>
     <div class="lg-foot"><span class="lg-dev">${icon('settings')} ${esc(dev)}</span>
-      <span class="lg-bc"><img src="img/bailey-hd.jpg" alt=""> Bailey Caters · catering & events</span></div>
+      </div>
   </aside>`;
 }
 
@@ -33,7 +34,7 @@ export function vLogin() {
   const staff = M.loginStaff().sort((a, b) => (!!M.openShift(b.id) - !!M.openShift(a.id)) || shownName(a).localeCompare(shownName(b)));
   if (!pick) return `<div class="lg">${brandPanel()}<main class="lg-main"><div class="lg-card">
     <p class="lg-hi">${greet()} 👋</p><h1>Who is working?</h1><p class="lg-sub">Tap your name, or scan your staff ID card.</p>
-    <div class="lg-scan">${icon('id')}<input id="lg-id" placeholder="Scan or type ID number, e.g. CG-0002" autocomplete="off" data-enter="lg_idgo">
+    <div class="lg-scan">${icon('id')}<input id="lg-id" placeholder="Scan or type ID number, e.g. ST-0002" autocomplete="off" data-enter="lg_idgo">
       ${'BarcodeDetector' in window ? '<button class="lg-camb" data-act="lg_cam" title="Scan with camera" aria-label="Scan ID card with camera">📷</button>' : ''}<button class="lg-go" data-act="lg_idgo">Go</button></div>
     <div class="lg-grid">${staff.map(s => `<button class="lg-person" data-act="lg_pick" data-id="${s.id}">${avatar(s)}
       <span class="lg-pn">${esc(shownName(s))}</span><span class="lg-role">${esc(M.ROLES[s.role] || s.role)}</span>${M.openShift(s.id) ? '<span class="lg-on">● at work</span>' : ''}</button>`).join('') || '<p class="lg-sub">No staff yet.</p>'}</div>
@@ -97,8 +98,8 @@ acts.lg_go = async () => {
   if (/@/.test(s.name || '')) setTimeout(() => askName(s), 300);
   const isNew = !M.openShift(s.id);
   M.clockIn(s); M.log('Logged in');
-  try { localStorage.setItem('cgpos-user', JSON.stringify({ id: s.id, at: Date.now() })); } catch (e) {}
-  A.view = s.role === 'kitchen' ? 'kitchen' : s.role === 'bar' ? 'bar' : s.role === 'owner' ? 'dash' : s.role === 'event_lead' ? 'docs' : 'tables';
+  try { localStorage.setItem('bd-user', JSON.stringify({ id: s.id, at: Date.now() })); } catch (e) {}
+  A.view = s.role === 'kitchen' ? 'kitchen' : s.role === 'bar' ? 'bar' : s.role === 'owner' ? 'dash' : s.role === 'event_lead' ? 'docs' : M.home();
   toast('Welcome, ' + shownName(s) + (isNew ? ' · clocked in at ' + tm(Date.now()) : ''));
   render();
 };
@@ -108,8 +109,8 @@ acts.lg_out = async () => {
 };
 // ---------- ID card: barcode scanner, phone camera, or typing the number ----------
 function byCard(code) {
-  const m = /CG-?\d{1,6}/i.exec(String(code || '').replace(/\s/g, '')); if (!m) return null;
-  const no = m[0].toUpperCase().replace(/^CG-?/, 'CG-');
+  const m = /(?:ST|CG)-?\d{1,6}/i.exec(String(code || '').replace(/\s/g, '')); if (!m) return null;
+  const no = m[0].toUpperCase().replace(/^(ST|CG)-?/, '$1-');
   return S.all('staff', x => x.active !== false && (x.staff_no || '').toUpperCase() === no)[0] || null;
 }
 function cardLogin(code) {
@@ -139,7 +140,7 @@ addEventListener('keydown', e => {
   if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName) && e.target.id !== 'lg-id') return;
   const now = Date.now();
   if (e.key.length === 1) { if (now - lastKey > 120) buf = ''; buf += e.key; lastKey = now; }
-  if (e.key === 'Enter' && /CG-?\d+$/i.test(buf)) { e.preventDefault(); const code = buf; buf = ''; if (e.target && e.target.id === 'lg-id') e.target.value = ''; cardLogin(code); return; }
+  if (e.key === 'Enter' && /(?:ST|CG)-?\d+$/i.test(buf)) { e.preventDefault(); const code = buf; buf = ''; if (e.target && e.target.id === 'lg-id') e.target.value = ''; cardLogin(code); return; }
   if (e.target && e.target.id === 'lg-id') return;
   if (!pick) return;
   if (/^[a-z-]$/i.test(e.key) || (/^[a-z]/i.test(buf) && now - lastKey < 120 && e.key !== 'Enter')) return;   // a card being scanned

@@ -1,11 +1,11 @@
--- Capital Grill POS · update 2 (30 Nov 2026): Bailey Caters
+-- BizDesk · part 2: events and catering
 -- Run once in Supabase → SQL Editor → New query → paste all → Run. Safe to run again.
 
--- Which business issued a quotation / invoice: 'cg' = Capital Grill, 'bailey' = Bailey Caters
+-- Who issued a quotation / invoice: 'cg' = the business itself, 'bailey' = its events brand
 alter table documents add column if not exists brand text not null default 'cg';
 
 -- Staff: which business they work for, event staff roles, and their pay rate
-alter table staff add column if not exists unit text not null default 'Capital Grill',
+alter table staff add column if not exists unit text not null default 'main',
                   add column if not exists pay_rate numeric,
                   add column if not exists pay_unit text,
                   add column if not exists skills text;
@@ -13,7 +13,7 @@ alter table staff drop constraint if exists staff_role_check;
 alter table staff add constraint staff_role_check
   check (role in ('owner','manager','cashier','server','kitchen','bar','event_lead','event'));
 
--- Events (Bailey Caters): date, venue, guests, menu, tasks, staff on the event and their pay, costs
+-- Events (optional events and catering part): date, venue, guests, menu, tasks, staff on the event and their pay, costs
 create table if not exists events (
   id          uuid primary key default gen_random_uuid(),
   business_id uuid not null references businesses(id) default my_business(),

@@ -16,7 +16,7 @@ let sb = null, live = null, timer = null;
 export function client() {
   if (window.__MOCK_SB__) return window.__MOCK_SB__;            // used by automated tests only
   if (!sb && window.supabase) sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, storageKey: 'cgpos-auth' },
+    auth: { persistSession: true, autoRefreshToken: true, storageKey: 'bd-auth' },
   });
   return sb;
 }
@@ -31,7 +31,7 @@ export async function signIn(email, password) {
 export async function verifyOwner(email, password) {
   if (window.__MOCK_SB__) { const m = window.__MOCK_SB__; const r = await m.auth.signInWithPassword({ email, password }); if (r.error) throw new Error('Wrong email or password'); return 'owner'; }
   if (!window.supabase) throw new Error('Not ready. Check the internet and try again.');
-  const tmp = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'cgpos-verify' } });
+  const tmp = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'bd-verify' } });
   const { error } = await tmp.auth.signInWithPassword({ email, password });
   if (error) throw new Error(error.message === 'Invalid login credentials' ? 'Wrong email or password' : error.message);
   const { data: role } = await tmp.rpc('my_role');
@@ -107,7 +107,7 @@ async function pull() {
 
 function startLive() {
   if (live || !client().channel) return;
-  live = client().channel('cgpos-live')
+  live = client().channel('bd-live')
     .on('postgres_changes', { event: '*', schema: 'public' }, p => { if (p.new && p.new.id && TABLES.includes(p.table)) S.applyRemote(p.table, [p.new]); })
     .subscribe();
 }

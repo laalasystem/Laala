@@ -1,5 +1,5 @@
 // Letterhead and page design shared by every A4 document (reports, receipts, quotations,
-// invoices, event sheets) for both businesses: Capital Grill and Bailey Caters.
+// invoices, event sheets) for the business and, when switched on, its events brand.
 import * as M from './model.js';
 import { loadPdf, logoData, plainPdf } from './print.js';
 
@@ -9,7 +9,7 @@ export const W = 210, H = 297, L = 15, R = 195;
 export function look(key) {
   const b = M.brand(key);
   return b.key === 'bailey'
-    ? { ...b, band: [15, 18, 26], accent: [196, 158, 58], accent2: [233, 205, 120], ink: [17, 20, 32], soft: [250, 246, 234], line: [228, 214, 170], logoHd: 'img/bailey-hd.jpg', ratio: 900 / 708 }
+    ? { ...b, band: [15, 18, 26], accent: [196, 158, 58], accent2: [233, 205, 120], ink: [17, 20, 32], soft: [250, 246, 234], line: [228, 214, 170], logoHd: 'img/logo-hd.jpg', ratio: 900 / 708 }
     : { ...b, band: [8, 7, 7], accent: [207, 58, 34], accent2: [242, 176, 64], ink: [24, 18, 16], soft: [252, 244, 240], line: [236, 214, 205], logoHd: 'img/logo-hd.jpg', ratio: 900 / 740 };
 }
 

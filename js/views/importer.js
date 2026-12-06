@@ -1,4 +1,5 @@
-// Bring over data from the old Capital Grill POS (the "Download backup" .json file).
+// Restore a backup file made by this app (Settings → Business → Download backup).
+// Also reads backups from the older single-business app this system grew from.
 // Every old record gets a fixed id, so importing the same file twice does not double anything.
 import * as S from '../store.js';
 import * as M from '../model.js';
@@ -25,7 +26,7 @@ export function importPanel() {
     <p class="mut small" style="margin-top:12px">Imported sales show in the dashboard and reports on their real dates. Old unpaid bills appear in Bills. Old staff get their old PIN.</p></div>`;
 }
 function counts(d) {
-  if (d.app === 'cgpos2') return Object.entries(d.tables).map(([t, L]) => [t.replace('_', ' '), L.length]).filter(x => x[1]);
+  if (d.app === 'bizdesk') return Object.entries(d.tables).map(([t, L]) => [t.replace('_', ' '), L.length]).filter(x => x[1]);
   return [['sales', (d.sales || []).filter(s => !s.doc).length], ['unpaid bills', (d.tabs || []).length], ['quotations & invoices', (d.docs || []).length], ['expenses', (d.exp || []).length],
     ['cash counts', Object.keys(d.cash || {}).length], ['rooms', (d.rooms || []).length], ['room stays', (d.stays || []).length], ['staff', (d.staff || []).length],
     ['clock-ins', (d.att || []).length], ['activity records', (d.log || []).length]].filter(x => x[1]);
@@ -34,7 +35,7 @@ inputs.im_file = el => {
   const f = el.files && el.files[0]; if (!f) return;
   const r = new FileReader();
   r.onload = () => {
-    try { const d = JSON.parse(r.result); if (!d || !(Array.isArray(d.sales) || (d.app === 'cgpos2' && d.tables))) throw new Error(); data = d; result = ''; render(); }
+    try { const d = JSON.parse(r.result); if (!d || !(Array.isArray(d.sales) || (d.app === 'bizdesk' && d.tables))) throw new Error(); data = d; result = ''; render(); }
     catch (e) { toast('That is not a backup file from the old app'); }
   };
   r.readAsText(f);
@@ -42,7 +43,7 @@ inputs.im_file = el => {
 
 acts.im_go = async () => {
   const d = data; if (!d) return;
-  if (d.app === 'cgpos2') {   // a backup from this app: put back anything that is missing
+  if (d.app === 'bizdesk') {   // a backup from this app: put back anything that is missing
     let added = 0, had = 0;
     const byName = ['staff', 'devices', 'categories', 'menu_items', 'floor_tables', 'rooms', 'stock_items'];   // don't double these if they were set up again
     const map = {};   // old id -> id already here (same name), so links still work

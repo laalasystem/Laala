@@ -1,4 +1,8 @@
-// Capital Grill POS – connection to the online database.
-// These two values are public by design (safe to be in the app). The secret key is NOT here.
-export const SUPABASE_URL = 'https://gymsuyxtofebbpmofzrj.supabase.co';
-export const SUPABASE_KEY = 'sb_publishable_oV-y7QI07cnufbY2BAdpyA_KtzOpvXQ';
+// Product name and the connection to the online database.
+// APP: change these when the real name is chosen (also index.html, manifest.json and the images in img/).
+export const APP = { name: 'BizDesk', short: 'BizDesk', support: '' };
+
+// The two values below are public by design (safe to be in the app). The secret key is NEVER put here.
+// Fill them in from Supabase → Project Settings → API ("Project URL" and the "publishable" key).
+export const SUPABASE_URL = '';
+export const SUPABASE_KEY = '';

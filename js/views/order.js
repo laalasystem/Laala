@@ -9,6 +9,7 @@ import { sendMenu } from '../send.js';
 import { receiptA4 } from '../pdfkit.js';
 import { billToInvoice } from './docs.js';
 import { custLabel, custDatalist, fromLabel } from './customers.js';
+import * as MOD from '../modules.js';
 
 let draft = null;   // a new bill that has no items yet
 
@@ -18,6 +19,14 @@ export function openOrder(id, d) {
   render();
 }
 const order = () => A.orderId ? S.get('orders', A.orderId) : null;
+
+// The till for shops, supermarkets and pharmacies (and quick counter sales anywhere):
+// the same screen as a bill, started fresh every time with no table.
+export function vSell() {
+  const o = order();
+  if (!o || o.status !== 'open') { A.orderId = null; if (!draft) draft = { place: 'Counter', table_label: 'Counter sale' }; }
+  return vOrder();
+}
 
 function ensureOrder() {
   let o = order(); if (o) return o;
@@ -36,7 +45,8 @@ function ensureOrder() {
 function itemsGrid() {
   const q = A.q.trim().toLowerCase(), o = order(), lines = o ? M.orderLines(o.id) : [];
   const counts = {}; for (const l of lines) if (!l.void) counts[l.item_id] = (counts[l.item_id] || 0) + Number(l.qty);
-  const list = S.all('menu_items', m => m.active !== false && (q ? m.name.toLowerCase().includes(q) : m.area === A.area && (!A.cat || m.category_id === A.cat)))
+  const one = M.areas().length < 2;
+  const list = S.all('menu_items', m => m.active !== false && (q ? (m.name.toLowerCase().includes(q) || (m.barcode && String(m.barcode) === q)) : (one || m.area === A.area) && (!A.cat || m.category_id === A.cat)))
     .sort((a, b) => (a.sort || 0) - (b.sort || 0));
   if (!list.length) return '<p class="empty">No items here.</p>';
   return list.map(m => `<button class="it" data-act="it_add" data-id="${m.id}"><span>${esc(m.name)}</span>${M.specialNow(m) != null ? `<b><s class="mut small" style="font-weight:600">${money(m.price, m.currency)}</s> ${money(M.priceNow(m), m.currency)}</b><i class="hh">Special</i>` : `<b>${money(m.price, m.currency)}</b>`}${counts[m.id] ? `<i class="q">${counts[m.id]}</i>` : ''}</button>`).join('');
@@ -64,19 +74,21 @@ function ticketHtml() {
       ${t.tax ? `<div class="tot"><span>Tax ${o.tax_pct}%</span><span class="num">${usd(t.tax)}</span></div>` : ''}
       <div class="tot big"><span>Total</span><span class="num">${t.onlyLrd ? lrd(t.lrd) : usd(t.usd)}</span></div>
       <div class="tot"><span></span><span class="num small">${t.onlyLrd ? usd(t.usd) : lrd(t.lrd)} at L$${t.rate}</span></div>` : ''}
-      <div class="acts"><button class="btn" data-act="od_send" ${unsent ? '' : 'disabled'}>Send${unsent ? ' (' + unsent + ')' : ''}</button>
+      <div class="acts">${MOD.has('kitchen') || MOD.has('bar') ? `<button class="btn" data-act="od_send" ${unsent ? '' : 'disabled'}>Send${unsent ? ' (' + unsent + ')' : ''}</button>` : ''}
       <button class="btn" data-act="od_bill" ${live ? '' : 'disabled'}>Bill</button>
       ${A.user.role === 'server' ? '<p class="mut small" style="grid-column:1/-1;margin:4px 0 0">The cashier takes payment.</p>' : `<button class="btn go lg" data-act="od_pay" ${live ? '' : 'disabled'}>Pay${t ? ' ' + (t.onlyLrd ? lrd(t.lrd) : usd(t.usd)) : ''}</button>`}</div></div>`;
 }
 
 export function vOrder() {
-  const cats = S.all('categories', c => c.area === A.area).sort((a, b) => (a.sort || 0) - (b.sort || 0));
+  if (!M.areas().includes(A.area)) A.area = M.areas()[0];
+  const one = M.areas().length < 2;
+  const cats = S.all('categories', c => one || c.area === A.area).sort((a, b) => (a.sort || 0) - (b.sort || 0));
   const o = order(), lines = o ? M.orderLines(o.id).filter(l => !l.void) : [];
   const n = lines.reduce((a, l) => a + Number(l.qty), 0), t = o ? M.totals(o, M.orderLines(o.id)) : null;
   return `<div class="ord"><section class="menu">
-    <div class="row" style="flex-wrap:wrap"><button class="btn sm" data-act="od_back" style="flex:none">← Tables</button>
-      <div class="chips" style="flex:1">${M.AREAS.map(a => `<button class="chip${A.area === a && !A.q ? ' on' : ''}" data-act="od_area" data-v="${a}">${a}</button>`).join('')}</div></div>
-    <input class="search" type="search" placeholder="Search the menu" value="${esc(A.q)}" data-in="od_q" autocomplete="off">
+    <div class="row" style="flex-wrap:wrap">${A.view === 'sell' ? '' : `<button class="btn sm" data-act="od_back" style="flex:none">← ${M.home() === 'tables' ? 'Tables' : 'Till'}</button>`}
+      <div class="chips" style="flex:1">${(M.areas().length > 1 ? M.areas() : []).map(a => `<button class="chip${A.area === a && !A.q ? ' on' : ''}" data-act="od_area" data-v="${a}">${a}</button>`).join('')}</div></div>
+    <input class="search" type="search" placeholder="${MOD.has('barcode') ? 'Scan a barcode or search' : 'Search'}" value="${esc(A.q)}" data-in="od_q" data-enter="od_scan" autocomplete="off">
     ${A.q ? '' : `<div class="chips" style="margin-bottom:10px"><button class="chip${!A.cat ? ' on' : ''}" data-act="od_cat" data-v="">All</button>${cats.map(c => `<button class="chip${A.cat === c.id ? ' on' : ''}" data-act="od_cat" data-v="${c.id}">${esc(c.name)}</button>`).join('')}</div>`}
     <div class="items" id="od-items">${itemsGrid()}</div></section>
     <aside class="ticket${A.sheet ? ' open' : ''}" id="od-ticket">${ticketHtml()}</aside></div>
@@ -90,7 +102,16 @@ function refresh() {
 }
 export const refreshOrder = refresh;
 
-acts.od_back = () => { A.view = 'tables'; A.orderId = null; draft = null; render(); };
+acts.od_back = () => { A.view = M.home(); A.orderId = null; draft = null; render(); };
+// A barcode scanner types the code and presses Enter: add that product at once.
+acts.od_scan = el => {
+  const q = String(el.value || '').trim(); if (!q) return;
+  const all = S.all('menu_items', m => m.active !== false);
+  const hit = all.find(m => m.barcode && String(m.barcode) === q) || (() => { const f = all.filter(m => m.name.toLowerCase().includes(q.toLowerCase())); return f.length === 1 ? f[0] : null; })();
+  if (!hit) return toast('No product with that code');
+  acts.it_add({ dataset: { id: hit.id } });
+  A.q = ''; el.value = ''; const g = $('#od-items'); if (g) g.innerHTML = itemsGrid();
+};
 acts.od_area = el => { A.area = el.dataset.v; A.cat = ''; A.q = ''; render(); };
 acts.od_cat = el => { A.cat = el.dataset.v; render(); };
 acts.od_sheet = () => { A.sheet = !A.sheet; refresh(); };
@@ -217,6 +238,6 @@ acts.om_void = async () => {
     o.void_reason = ok.reason; o.void_by = ok.by; M.log('Cancelled a bill', `${o.number} · ${usd(o.total_usd)} · ${ok.reason} · by ${ok.by}`);
   } else closeModal();
   o.status = 'void'; o.closed_at = nowIso(); S.save('orders', o);
-  A.view = 'tables'; A.orderId = null; render(); toast('Bill cancelled');
+  A.view = M.home(); A.orderId = null; draft = null; render(); toast('Bill cancelled');
 };
 export { showReceipt };

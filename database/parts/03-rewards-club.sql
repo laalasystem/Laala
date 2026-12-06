@@ -1,4 +1,4 @@
--- Capital Grill POS · update 3 (Dec 2026): Rewards Club (customer retention)
+-- BizDesk · update 3 (Dec 2026): Rewards Club (customer retention)
 -- Run once in Supabase → SQL Editor → New query → paste all → Run. Safe to run again.
 
 -- Club details on customers

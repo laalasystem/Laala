@@ -1,4 +1,4 @@
--- Capital Grill POS · update 4 (Dec 2026): online ordering & bookings, cashier shifts, recipes, purchases,
+-- BizDesk · update 4 (Dec 2026): online ordering & bookings, cashier shifts, recipes, purchases,
 -- customer credit accounts, payroll and rota.
 -- Run once in Supabase → SQL Editor → New query → paste all → Run. Safe to run again.
 

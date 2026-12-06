@@ -8,12 +8,13 @@ import { loadPdf, logoData, saveBlob, plainPdf } from '../print.js';
 import { findOrCreate } from './customers.js';
 import { sendMenu } from '../send.js';
 import * as K from '../pdfkit.js';
+import * as MOD from '../modules.js';
 
 const TYPES = { quote: 'Quotation', proforma: 'Proforma invoice', invoice: 'Invoice' };
 const PREFIX = { quote: 'Q', proforma: 'PF', invoice: 'INV' };
 const prefixFor = (brandKey, type) => (brandKey === 'bailey' ? 'BC' : '') + PREFIX[type];
 const brandOf = d => M.brand(d.brand === 'bailey' ? 'bailey' : 'cg');
-const brandTag = d => d.brand === 'bailey' ? '<span class="tag gold">Bailey Caters</span>' : '<span class="tag">Capital Grill</span>';
+const brandTag = d => !MOD.has('events') ? '' : d.brand === 'bailey' ? `<span class="tag gold">${esc(M.brand('bailey').name)}</span>` : `<span class="tag">${esc(M.bizName())}</span>`;
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const addDays = (d, n) => new Date(new Date(d).getTime() + n * 86400000).toISOString().slice(0, 10);
 const r2 = v => Math.round(v * 100) / 100;
@@ -41,18 +42,20 @@ const tagFor = s => ({ Paid: 'green', 'Part paid': 'gold', Unpaid: 'red', Accept
 let q = '';
 function tabsHtml() {
   const all = S.all('documents'), ev = S.all('events', e => e.status !== 'Cancelled' && e.status !== 'Done').length;
-  return `<div class="bc-head"><img src="img/bailey.jpg" alt="Bailey Caters"><div><h1 style="margin:0">Bailey Caters</h1><span class="mut small">Catering & events · part of ${esc(M.bizName())}</span></div></div>
-    <div class="chips" style="margin-bottom:12px">${[['events', 'Events (' + ev + ')'], ['quote', 'Quotations'], ['proforma', 'Proformas'], ['invoice', 'Invoices'], ['team', 'Event staff']].map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="dc_tab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const ebn = M.brand('bailey').name, evOn = MOD.has('events');
+  return `${evOn ? `<div class="bc-head"><img src="${esc(M.brand('bailey').logo)}" alt=""><div><h1 style="margin:0">${esc(ebn)}</h1><span class="mut small">Events, quotes and invoices · part of ${esc(M.bizName())}</span></div></div>` : '<h1 style="margin:0 0 10px">Quotes and invoices</h1>'}
+    <div class="chips" style="margin-bottom:12px">${[...(evOn ? [['events', 'Events (' + ev + ')']] : []), ['quote', 'Quotations'], ['proforma', 'Proformas'], ['invoice', 'Invoices'], ...(evOn ? [['team', 'Event staff']] : [])].map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="dc_tab" data-v="${k}">${l}</button>`).join('')}</div>`;
 }
 export let tab = 'events';
 export const setTab = v => { tab = v; };
 export function vDocs(extra) {
+  if (!MOD.has('events') && (tab === 'events' || tab === 'team')) tab = 'invoice';
   if (extra && (tab === 'events' || tab === 'team')) return extra(tab, tabsHtml());
   const all = S.all('documents').sort((a, b) => (b.doc_date + b.created_at).localeCompare(a.doc_date + a.created_at));
   const list = all.filter(d => d.type === tab && (!q || (d.number + ' ' + (d.customer.name || '') + ' ' + (d.customer.org || '') + ' ' + (d.event.name || '')).toLowerCase().includes(q.toLowerCase())));
   const owed = all.filter(d => d.type === 'invoice' && d.status !== 'Cancelled').map(d => [d.currency, docTotals(d).balance]);
   const owedU = owed.filter(x => x[0] === 'USD').reduce((a, x) => a + x[1], 0), owedL = owed.filter(x => x[0] === 'LRD').reduce((a, x) => a + x[1], 0);
-  return `${tabsHtml()}<div class="page-h"><div><h2 style="margin:0">${TYPES[tab]}s</h2><span class="mut small">Customers owe ${usd(owedU)}${owedL ? ' + ' + lrd(owedL) : ''} on invoices (both businesses)</span></div>
+  return `${tabsHtml()}<div class="page-h"><div><h2 style="margin:0">${TYPES[tab]}s</h2><span class="mut small">Customers owe ${usd(owedU)}${owedL ? ' + ' + lrd(owedL) : ''} on invoices</span></div>
     <div class="row" style="flex:none"><button class="btn" data-act="dc_old">+ Old invoice</button><button class="btn pri" data-act="dc_new" data-v="${tab}">+ New ${TYPES[tab].toLowerCase()}</button></div></div>
     <input id="dc-q" placeholder="Search by number, customer or event" value="${esc(q)}" data-in="dc_q" style="margin-bottom:12px">
     <div class="list">${list.length ? list.map(d => { const t = docTotals(d), s = statusOf(d); return `<button class="li" data-act="dc_open" data-id="${d.id}">
@@ -75,14 +78,14 @@ function termsFor(type, brandKey) {
   const b = M.brand(brandKey);
   return type === 'quote' ? (b.terms_quote || 'Prices valid until the date above. A deposit confirms the booking.') : type === 'proforma' ? (b.terms_proforma || 'Please pay the deposit to confirm the booking. The balance is due on the day of the event.') : 'Please pay by the due date.';
 }
-export function newDoc(type, preset = {}) { D = { ...blank(type, preset.brand || 'bailey'), ...preset }; edit(); }
+export function newDoc(type, preset = {}) { D = { ...blank(type, preset.brand || 'cg'), ...preset }; edit(); }
 acts.dc_new = el => newDoc(el.dataset.v);
 acts.dc_open = el => view(el.dataset.id);
 
 function edit() {
   const c = D.customer, e = D.event, t = docTotals(D);
   openModal(`${mhead((D.id ? 'Edit ' : 'New ') + TYPES[D.type].toLowerCase() + (D.number ? ' ' + esc(D.number) : ''))}
-    ${D.id ? `<p style="margin-top:0">${brandTag(D)}</p>` : `<div class="chips" style="margin-bottom:6px"><span class="mut small" style="align-self:center">Issued by:</span>${[['bailey', 'Bailey Caters'], ['cg', 'Capital Grill']].map(([k, l]) => `<button class="chip${(D.brand || 'cg') === k ? ' on' : ''}" data-act="dc_brand" data-v="${k}">${l}</button>`).join('')}</div>`}
+    ${D.id ? `<p style="margin-top:0">${brandTag(D)}</p>` : !MOD.has('events') ? '' : `<div class="chips" style="margin-bottom:6px"><span class="mut small" style="align-self:center">Issued by:</span>${[['cg', M.bizName()], ['bailey', M.brand('bailey').name]].map(([k, l]) => `<button class="chip${(D.brand || 'cg') === k ? ' on' : ''}" data-act="dc_brand" data-v="${k}">${l}</button>`).join('')}</div>`}
     <h3>Customer</h3><div class="grid2">
     <label class="f">Name<input data-in="dc_f" data-k="customer.name" value="${esc(c.name || '')}" autofocus></label>
     <label class="f">Company / organisation<input data-in="dc_f" data-k="customer.org" value="${esc(c.org || '')}"></label>
@@ -229,7 +232,7 @@ acts.dc_old = () => {
     <label class="f">Currency<select id="oi-c"><option value="USD">US$</option><option value="LRD">L$</option></select></label>
     <label class="f">Total amount<input id="oi-a" type="number" inputmode="decimal"></label>
     <label class="f">Already paid before (if any)<input id="oi-paid" type="number" inputmode="decimal" value="0"></label>
-    <label class="f">Business<select id="oi-b"><option value="bailey">Bailey Caters</option><option value="cg">Capital Grill</option></select></label></div>
+    ${MOD.has('events') ? `<label class="f">Business<select id="oi-b"><option value="cg">${esc(M.bizName())}</option><option value="bailey">${esc(M.brand('bailey').name)}</option></select></label>` : '<input type="hidden" id="oi-b" value="cg">'}</div>
     <button class="btn pri block lg" data-act="dc_oldgo">Save old invoice</button>`);
 };
 acts.dc_oldgo = () => {
@@ -275,7 +278,7 @@ acts.dc_pdf = el => {
   const msg = [`Hello ${name},`, '', `Here is your ${TYPES[d.type].toLowerCase()} *${d.number}* from *${b.name}*${d.event.name ? ' for ' + d.event.name + (d.event.date ? ' on ' + d.event.date : '') : ''}.`,
     `Total: *${fmt(t.total, d.currency)}*`, d.type !== 'invoice' && t.deposit ? `Deposit to confirm: ${fmt(t.deposit, d.currency)}` : '', t.paid > 0 ? `Paid: ${fmt(t.paid, d.currency)} · Balance: *${fmt(t.balance, d.currency)}*` : '',
     d.due_date && d.type !== 'quote' ? `Please pay by ${d.due_date}.` : '', d.valid_until && d.type === 'quote' ? `Valid until ${d.valid_until}.` : '', '',
-    `Orange Money merchant ${b.om} · MTN MoMo ${b.momo}`, '', b.key === 'bailey' ? 'Bailey Caters — Great Food, Good People.' : 'Thank you!'].filter((x, i, a) => x || (a[i - 1] && i < a.length - 1)).join('\n');
+    `Orange Money merchant ${b.om} · MTN MoMo ${b.momo}`, '', 'Thank you!'].filter((x, i, a) => x || (a[i - 1] && i < a.length - 1)).join('\n');
   sendMenu({ title: TYPES[d.type] + ' ' + d.number, phone: d.customer.phone, message: msg, makePdf: () => docPdf(d) });
 };
 export async function docPdf(d) {

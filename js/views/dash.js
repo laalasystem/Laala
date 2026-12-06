@@ -13,13 +13,16 @@ import { eventMoney } from './events.js';
 import { vInsights } from './insights.js';
 import { backupReminder } from './backup.js';
 import { checklistCard } from './checklist.js';
+import * as MOD from '../modules.js';
+import { APP } from '../config.js';
 
-// Bailey Caters at a glance: events in the period, their income and profit, and what is coming up.
+// Events at a glance: events in the period, their income and profit, and what is coming up.
 function bcCard(D) {
+  if (!MOD.has('events')) return '';
   const set = new Set(D), t = M.today(), wk = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
   const ev = S.all('events', e => e.status !== 'Cancelled' && set.has(e.date)), mm = ev.map(eventMoney);
   const next = S.all('events', e => e.date >= t && e.date <= wk && !['Cancelled', 'Done'].includes(e.status)).sort((a, b) => a.date.localeCompare(b.date));
-  return `<div class="card" style="border-color:#e2cf94"><small class="mut">Bailey Caters</small><div class="big num">${usd(mm.reduce((a, m) => a + m.income, 0))}</div>
+  return `<div class="card" style="border-color:#e2cf94"><small class="mut">${esc(M.brand('bailey').name)}</small><div class="big num">${usd(mm.reduce((a, m) => a + m.income, 0))}</div>
     <span class="mut small">${ev.length} event(s) · profit ${usd(mm.reduce((a, m) => a + m.profit, 0))}${next.length ? '<br>Next: ' + esc(next[0].name) + ' on ' + esc(next[0].date) + (next.length > 1 ? ' (+' + (next.length - 1) + ' this week)' : '') : ''}</span></div>`;
 }
 
@@ -165,8 +168,8 @@ export async function reportPdf(D) {
       sub: diffU == null ? `should hold ${usd(exp.u)} + ${lrd(exp.l)}` : ok ? 'counted = expected' : `${usd(diffU)} / ${lrd(diffL)}` },
     { label: 'Open bills now', value: usd(openB.reduce((a, o) => a + Number(o.total_usd || 0), 0)), sub: openB.length + ' not paid yet' },
     { label: 'Voids', value: String(s.voided.length + s.voidItems), sub: `${s.voided.length} sale(s) · ${s.voidItems} item(s)`, tone: s.voided.length + s.voidItems ? 'bad' : undefined },
-    { label: 'Loyalty points used', value: usd(ptsU), sub: 'paid with points, not cash' },
-    { label: 'Bailey Caters', value: usd(ev.reduce((a, m) => a + m.income, 0)), sub: `${ev.length} event(s) · profit ${usd(ev.reduce((a, m) => a + m.profit, 0))}` }]);
+    ...(MOD.has('rewards') ? [{ label: 'Loyalty points used', value: usd(ptsU), sub: 'paid with points, not cash' }] : []),
+    ...(MOD.has('events') ? [{ label: M.brand('bailey').name, value: usd(ev.reduce((a, m) => a + m.income, 0)), sub: `${ev.length} event(s) · profit ${usd(ev.reduce((a, m) => a + m.profit, 0))}` }] : [])]);
   // ----- how customers paid -----
   K.heading(P, 'How customers paid', 'after change given back');
   const meth = Object.entries(s.methods);
@@ -214,5 +217,5 @@ export async function reportPdf(D) {
   else K.muted(P, 'None. ✓'.replace('✓', ''));
   K.signatures(P, ['Prepared by (cashier)', 'Checked by (manager)', 'Owner']);
   K.finish(P, M.bizName() + ' · business report · ' + period);
-  await saveBlob(P.output('blob'), `Capital Grill report ${D[0]}${D.length > 1 ? ' to ' + D[D.length - 1] : ''}.pdf`, 'application/pdf');
+  await saveBlob(P.output('blob'), `${M.bizName()} report ${D[0]}${D.length > 1 ? ' to ' + D[D.length - 1] : ''}.pdf`, 'application/pdf');
 }

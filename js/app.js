@@ -1,4 +1,4 @@
-// Capital Grill POS: app start, the main frame (top bar + navigation) and screen routing.
+// BizDesk: app start, the main frame (top bar + navigation) and screen routing.
 import * as S from './store.js';
 import * as Y from './sync.js';
 import * as M from './model.js';
@@ -7,7 +7,8 @@ import { A, acts, wire, setRender, render, modalOpen, closeModal } from './ui.js
 import { needsSetup, vSetup } from './views/setup.js';
 import { vLogin, shownName } from './views/login.js';
 import { vTables } from './views/tables.js';
-import { vOrder } from './views/order.js';
+import { vOrder, vSell } from './views/order.js';
+import * as MOD from './modules.js';
 import { vOrders } from './views/orders.js';
 import { vKitchen, autoPrintTick } from './views/kitchen.js';
 import { autoBackupTick } from './views/backup.js';
@@ -28,23 +29,27 @@ const LOCK_MIN = 10;              // lock the screen after 10 minutes without us
 let started = false, lastUse = Date.now();
 
 const floor = u => !['kitchen', 'bar', 'event_lead', 'event'].includes(u.role), till = u => ['owner', 'manager', 'cashier'].includes(u.role);
+// [view, label, icon, who may see it, part that must be switched on (none = every business)]
 const NAV = [
   ['dash', 'Dashboard', 'dash', u => M.isMgr(u)],
-  ['tables', 'Tables', 'tables', floor],
-  ['online', 'Online orders', 'online', till],
+  ['sell', 'Sell', 'orders', till],
+  ['tables', 'Tables', 'tables', floor, 'tables'],
+  ['online', 'Online orders', 'online', till, 'online'],
   ['orders', 'Bills', 'orders', floor],
-  ['rooms', 'Rooms', 'rooms', floor],
-  ['kitchen', 'Kitchen', 'kitchen', u => u.role !== 'bar'],
-  ['bar', 'Bar', 'bar', u => u.role !== 'kitchen'],
-  ['docs', 'Bailey Caters', 'docs', u => till(u) || u.role === 'event_lead'],
-  ['club', 'Rewards Club', 'gift', till],
+  ['rooms', 'Rooms', 'rooms', floor, 'rooms'],
+  ['kitchen', 'Kitchen', 'kitchen', u => u.role !== 'bar', 'kitchen'],
+  ['bar', 'Bar', 'bar', u => u.role !== 'kitchen', 'bar'],
+  ['docs', 'Invoices', 'docs', u => till(u) || u.role === 'event_lead', 'invoices'],
+  ['club', 'Rewards Club', 'gift', till, 'rewards'],
   ['customers', 'Customers', 'customers', till],
   ['stock', 'Stock', 'stock', u => u.role !== 'server'],
   ['money', 'Money', 'money', till],
   ['team', 'Staff', 'team', u => M.isMgr(u)],
   ['settings', 'Settings', 'settings', u => M.isMgr(u)],
 ];
-const allowed = (u, v) => v === 'order' ? floor(u) : (NAV.find(n => n[0] === v) || [, , , () => false])[3](u);
+const navOn = n => !n[4] || MOD.has(n[4]) || (n[0] === 'docs' && MOD.has('events'));
+const allowed = (u, v) => v === 'order' ? floor(u) : (n => !!n && navOn(n) && n[3](u))(NAV.find(n => n[0] === v));
+const label = (v, l) => v === 'docs' && MOD.has('events') ? M.brand('bailey').name : v === 'orders' && !MOD.has('tables') ? 'Held sales' : l;
 
 function syncPill() {
   const st = Y.status, n = S.pendingCount();
@@ -64,7 +69,7 @@ function shell(body) {
     <div class="who"><span class="av">${esc(shownName(u).slice(0, 1).toUpperCase())}</span><span class="nm">${esc(shownName(u))}</span></div>
     <button class="btn" data-act="sh_lock" title="Lock the screen for the next person">Lock</button>
     <button class="btn" data-act="sh_out" title="End your shift">Clock out</button></header>
-    <nav class="nav">${NAV.filter(n => n[3](u)).map(([v, l, ic]) => `<a href="#" class="${A.view === v || (v === 'tables' && A.view === 'order') ? 'on' : ''}" data-act="sh_nav" data-v="${v}">${icon(ic)}${l}${badge[v] ? `<span class="bd">${badge[v]}</span>` : ''}</a>`).join('')}</nav>
+    <nav class="nav">${NAV.filter(n => navOn(n) && n[3](u)).map(([v, l, ic]) => `<a href="#" class="${A.view === v || (v === 'tables' && A.view === 'order') ? 'on' : ''}" data-act="sh_nav" data-v="${v}">${icon(ic)}${label(v, l)}${badge[v] ? `<span class="bd">${badge[v]}</span>` : ''}</a>`).join('')}</nav>
     <main class="main" id="main">${body}</main></div>`;
 }
 
@@ -72,9 +77,9 @@ function screen() {
   if (needsSetup()) return vSetup();
   if (!A.user) return vLogin();
   const u = A.user;
-  if (!allowed(u, A.view)) A.view = floor(u) ? 'tables' : u.role === 'event_lead' ? 'docs' : u.role === 'bar' ? 'bar' : 'kitchen';
+  if (!allowed(u, A.view)) A.view = floor(u) ? M.home() : u.role === 'event_lead' ? 'docs' : u.role === 'bar' ? 'bar' : 'kitchen';
   if (A.view === 'order' && !A.orderId && !document.querySelector('.ord')) { /* draft bill */ }
-  const v = { tables: vTables, order: vOrder, orders: vOrders, kitchen: () => vKitchen('kitchen'), bar: () => vKitchen('bar'), settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
+  const v = { tables: vTables, sell: vSell, order: vOrder, orders: vOrders, kitchen: () => vKitchen('kitchen'), bar: () => vKitchen('bar'), settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
   return shell(v());
 }
 
@@ -122,14 +127,14 @@ acts.sh_out = async () => {
 };
 function lock() {
   if (A.user) M.log('Locked the screen');
-  A.user = null; S.ctx.actor = ''; A.view = 'tables'; A.orderId = null;
-  try { localStorage.removeItem('cgpos-user'); } catch (e) {}
+  A.user = null; S.ctx.actor = ''; A.view = M.home(); A.orderId = null;
+  try { localStorage.removeItem('bd-user'); } catch (e) {}
   if (modalOpen()) closeModal();
   render();
 }
 
 // auto-lock
-for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { lastUse = Date.now(); try { if (A.user) localStorage.setItem('cgpos-user', JSON.stringify({ id: A.user.id, at: lastUse })); } catch (x) {} }, true);
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { lastUse = Date.now(); try { if (A.user) localStorage.setItem('bd-user', JSON.stringify({ id: A.user.id, at: lastUse })); } catch (x) {} }, true);
 setInterval(() => { if (A.user && !['kitchen', 'bar'].includes(A.user.role) && Date.now() - lastUse > LOCK_MIN * 60000) lock(); }, 30000);
 // keep "15 min ago" and late tables fresh
 setInterval(() => { if (A.user && !modalOpen() && !busyTyping()) draw(); }, 60000);
@@ -140,9 +145,9 @@ async function boot() {
     wire();
     setRender(draw);
     try {
-      const s = JSON.parse(localStorage.getItem('cgpos-user') || 'null');
+      const s = JSON.parse(localStorage.getItem('bd-user') || 'null');
       const st = s && S.get('staff', s.id);
-      if (st && st.active !== false && Date.now() - s.at < LOCK_MIN * 60000) { A.user = st; S.ctx.actor = st.name; A.view = st.role === 'kitchen' ? 'kitchen' : st.role === 'bar' ? 'bar' : 'tables'; }
+      if (st && st.active !== false && Date.now() - s.at < LOCK_MIN * 60000) { A.user = st; S.ctx.actor = st.name; A.view = st.role === 'kitchen' ? 'kitchen' : st.role === 'bar' ? 'bar' : M.home(); }
     } catch (e) {}
     draw();
   } catch (e) {

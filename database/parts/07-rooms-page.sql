@@ -1,4 +1,4 @@
--- Capital Grill POS · update 7 (Dec 2026): "Our rooms" page for guests, with room booking requests. Safe to run again.
+-- BizDesk · update 7 (Dec 2026): "Our rooms" page for guests, with room booking requests. Safe to run again.
 
 alter table reservations add column if not exists kind text not null default 'table',
                          add column if not exists room_type text,

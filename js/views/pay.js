@@ -166,7 +166,7 @@ function finish() {
   S.save('orders', o);
   stockForOrder(o, -1); addPoints(o, 1);
   M.log('Took payment', `${o.number} · ${o.table_label || ''} · ${P.list.map(p => (p.amount < 0 ? 'change ' + money(-p.amount, p.currency) : p.method + ' ' + money(p.amount, p.currency))).join(' + ')}`);
-  P = null; A.view = 'tables'; A.orderId = null; render();
+  P = null; A.view = M.home(); A.orderId = null; render();
   showReceipt(o.id, true);
 }
 

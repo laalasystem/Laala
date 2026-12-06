@@ -6,10 +6,10 @@ import { acts, openModal, mhead } from '../ui.js';
 import { loadPdf, logoData, saveBlob, plainPdf } from '../print.js';
 import { sendMenu } from '../send.js';
 
-// ---------- ID numbers: CG-0001, CG-0002 … ----------
+// ---------- ID numbers: ST-0001, ST-0002 … ----------
 export function nextStaffNo() {
-  const max = S.all('staff').reduce((a, s) => { const m = /^CG-(\d+)$/.exec(s.staff_no || ''); return m ? Math.max(a, +m[1]) : a; }, 0);
-  return 'CG-' + String(max + 1).padStart(4, '0');
+  const max = S.all('staff').reduce((a, s) => { const m = /^(?:ST|CG)-(\d+)$/.exec(s.staff_no || ''); return m ? Math.max(a, +m[1]) : a; }, 0);
+  return 'ST-' + String(max + 1).padStart(4, '0');
 }
 export function ensureStaffNo(st) { if (!st.staff_no) st.staff_no = nextStaffNo(); return st; }
 
@@ -42,7 +42,7 @@ const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).
 const issued = st => new Date(st.created_at || Date.now()).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 
 // ---------- on-screen card (preview) ----------
-const brandFor = st => M.brand(st.unit === 'Bailey Caters' ? 'bailey' : 'cg');
+const brandFor = st => M.brand(M.isEventsUnit(st.unit) ? 'bailey' : 'cg');
 export function cardHtml(st) {
   const s = brandFor(st), bz = s.key === 'bailey';
   return `<div class="idc-wrap${bz ? ' bz' : ''}"><div class="idc front">
@@ -120,7 +120,7 @@ export async function cardPdf(list, mode = 'card') {
   list = list.filter(Boolean); if (!list.length) return;
   for (const st of list) if (!st.staff_no) { ensureStaffNo(st); S.save('staff', st); }
   await loadPdf();
-  const logos = { cg: await logoData('img/logo.jpg'), bailey: await logoData('img/bailey.jpg') }, J = window.jspdf.jsPDF;
+  const logos = { cg: await logoData('img/logo.jpg'), bailey: await logoData('img/logo.jpg') }, J = window.jspdf.jsPDF;
   let P;
   if (mode === 'card') {
     P = plainPdf(new J({ unit: 'mm', format: [CW, CH], orientation: 'landscape' }));

@@ -1,0 +1,997 @@
+-- BizDesk database setup. Paste ALL of this into Supabase → SQL Editor → New query → Run.
+-- Safe to run again: it only adds what is missing. Built from database/parts/ by build.sh.
+
+-- ===================== parts/01-schema.sql =====================
+-- =====================================================================
+-- BizDesk  ·  Database setup (Supabase / PostgreSQL)
+-- Run this ONCE in Supabase: SQL Editor → New query → paste → Run.
+-- Safe to run again: it only creates what is missing.
+-- =====================================================================
+
+create extension if not exists pgcrypto;
+
+-- ---------------------------------------------------------------------
+-- Business and who may use it
+-- ---------------------------------------------------------------------
+create table if not exists businesses (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null,
+  settings    jsonb not null default '{}'::jsonb,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+-- Each Supabase login (owner account, device account) belongs to a business.
+create table if not exists members (
+  user_id     uuid primary key,
+  business_id uuid not null references businesses(id),
+  role        text not null check (role in ('owner','device')),
+  email       text,
+  created_at  timestamptz not null default now()
+);
+
+create or replace function my_business() returns uuid
+language sql stable security definer set search_path = public as $$
+  select business_id from members where user_id = auth.uid()
+$$;
+
+create or replace function my_role() returns text
+language sql stable security definer set search_path = public as $$
+  select role from members where user_id = auth.uid()
+$$;
+
+-- ---------------------------------------------------------------------
+-- Every business table has the same base columns so the app can sync
+-- them the same way: id made on the device (works offline), business,
+-- server-set updated_at (the sync cursor), soft delete, who and where.
+-- ---------------------------------------------------------------------
+create or replace function make_table(t text, cols text) returns void
+language plpgsql as $$
+begin
+  execute format($f$
+    create table if not exists %I (
+      id          uuid primary key,
+      business_id uuid not null references businesses(id) default my_business(),
+      created_at  timestamptz not null default now(),
+      updated_at  timestamptz not null default now(),
+      deleted     boolean not null default false,
+      created_by  text,
+      device      text,
+      %s
+    )$f$, t, cols);
+  execute format('create index if not exists %I on %I (business_id, updated_at)', t||'_sync', t);
+end $$;
+
+-- People
+select make_table('staff',          $$name text not null, role text not null check (role in ('owner','manager','cashier','server','kitchen','bar')), pin_hash text, pin_salt text, shift_start text, phone text, active boolean not null default true$$);
+select make_table('devices',        $$name text not null, code text not null, last_seen timestamptz$$);
+select make_table('customers',      $$name text not null, phone text, email text, org text, address text, notes text, credit_limit numeric, points numeric not null default 0$$);
+select make_table('suppliers',      $$name text not null, phone text, email text, notes text$$);
+
+-- Menu and floor
+select make_table('categories',     $$name text not null, area text not null default 'Food', sort int not null default 0$$);
+select make_table('menu_items',     $$name text not null, category_id uuid, area text not null default 'Food', station text not null default 'kitchen' check (station in ('kitchen','bar','none')), price numeric not null default 0, currency text not null default 'USD' check (currency in ('USD','LRD')), options jsonb not null default '[]'::jsonb, active boolean not null default true, sort int not null default 0, stock_item_id uuid, stock_per_sale numeric not null default 1, image text$$);
+select make_table('floor_tables',   $$name text not null, area text not null default 'Restaurant', seats int not null default 4, x numeric not null default 0, y numeric not null default 0, w numeric not null default 10, h numeric not null default 10, shape text not null default 'square'$$);
+
+-- Sales
+select make_table('orders',         $$number text not null, status text not null default 'open' check (status in ('open','paid','void','invoiced')), table_id uuid, table_label text, customer_id uuid, server_id uuid, server_name text, place text, guests int, discount_pct numeric not null default 0, service_pct numeric not null default 0, tax_pct numeric not null default 0, rate numeric not null, total_usd numeric not null default 0, total_lrd numeric not null default 0, opened_at timestamptz not null default now(), closed_at timestamptz, note text, void_reason text, void_by text, old boolean not null default false$$);
+select make_table('order_items',    $$order_id uuid not null, item_id uuid, name text not null, qty numeric not null default 1, price numeric not null, currency text not null, area text, station text, options jsonb not null default '[]'::jsonb, note text, sent_qty numeric not null default 0, void boolean not null default false$$);
+select make_table('payments',       $$order_id uuid, document_id uuid, method text not null, currency text not null check (currency in ('USD','LRD')), amount numeric not null, tendered numeric, change numeric, ref text, rate numeric not null, received_by text, received_at timestamptz not null default now(), receipt_no text, void boolean not null default false, void_reason text, old boolean not null default false$$);
+select make_table('kitchen_tickets',$$order_id uuid, number text not null, station text not null, table_label text, server_name text, items jsonb not null, note text, status text not null default 'new' check (status in ('new','cooking','ready','served')), times jsonb not null default '{}'::jsonb$$);
+select make_table('reservations',   $$customer_id uuid, name text not null, phone text, at timestamptz not null, guests int, table_id uuid, notes text, status text not null default 'booked' check (status in ('booked','arrived','no_show','cancelled'))$$);
+
+-- Guesthouse
+select make_table('rooms',          $$name text not null, type text not null default 'Fan', notes text, active boolean not null default true$$);
+select make_table('stays',          $$room_id uuid not null, guest_name text not null, phone text, customer_id uuid, mode text not null default 'day', qty numeric not null default 1, check_in timestamptz not null, check_out_due timestamptz not null, checked_out_at timestamptz, order_id uuid$$);
+
+-- Catering, quotations, proforma invoices, invoices
+select make_table('documents',      $$type text not null check (type in ('quote','proforma','invoice')), number text not null, doc_date date not null, due_date date, valid_until date, currency text not null default 'USD', customer_id uuid, customer jsonb not null default '{}'::jsonb, event jsonb not null default '{}'::jsonb, lines jsonb not null default '[]'::jsonb, discount_pct numeric not null default 0, service_pct numeric not null default 0, tax_pct numeric not null default 0, deposit_pct numeric not null default 0, notes text, terms text, status text not null default 'Draft', from_number text, from_order_id uuid, old boolean not null default false$$);
+
+-- Money control
+select make_table('expenses',       $$day date not null, description text not null, amount numeric not null, currency text not null, taken_by text, given_by text$$);
+select make_table('cash_counts',    $$day date not null, float_usd numeric, float_lrd numeric, counted_usd numeric, counted_lrd numeric, counted_by text$$);
+select make_table('rates',          $$day date not null, rate numeric not null$$);
+
+-- Stock
+select make_table('stock_items',    $$name text not null, unit text not null default 'piece', reorder_level numeric not null default 0, cost numeric, cost_currency text default 'USD', supplier_id uuid, active boolean not null default true$$);
+select make_table('stock_moves',    $$stock_item_id uuid not null, kind text not null check (kind in ('purchase','sale','waste','adjust','count','return')), qty numeric not null, cost numeric, ref text, by_name text, at timestamptz not null default now()$$);
+
+-- People records that must never be changed later
+select make_table('attendance',     $$staff_id uuid not null, staff_name text not null, clock_in timestamptz not null, clock_out timestamptz, in_by text, out_by text$$);
+select make_table('activity_log',   $$at timestamptz not null default now(), staff_name text, action text not null, detail text$$);
+
+create unique index if not exists cash_counts_day on cash_counts (business_id, day) where not deleted;
+create unique index if not exists rates_day on rates (business_id, day) where not deleted;
+create index if not exists order_items_order on order_items (order_id);
+create index if not exists payments_order on payments (order_id);
+create index if not exists stock_moves_item on stock_moves (stock_item_id);
+
+-- ---------------------------------------------------------------------
+-- updated_at is always the SERVER time of the last change.
+-- Devices ask "what changed since my last sync?" using it.
+-- ---------------------------------------------------------------------
+create or replace function touch() returns trigger language plpgsql as $$
+begin
+  new.updated_at := clock_timestamp();
+  return new;
+end $$;
+
+-- Records that are history: once written, only "void"/"deleted" style
+-- flags and clock-out may change; amounts and times stay as they were.
+create or replace function protect_history() returns trigger language plpgsql as $$
+begin
+  if tg_table_name = 'activity_log' then
+    raise exception 'The activity log cannot be changed';
+  elsif tg_table_name = 'payments' then
+    if new.amount <> old.amount or new.currency <> old.currency or new.method <> old.method or new.received_at <> old.received_at then
+      raise exception 'A payment cannot be changed. Void it and record it again.';
+    end if;
+  elsif tg_table_name = 'stock_moves' then
+    if new.qty <> old.qty or new.kind <> old.kind or new.stock_item_id <> old.stock_item_id then
+      raise exception 'A stock movement cannot be changed. Add a correction instead.';
+    end if;
+  elsif tg_table_name = 'attendance' then
+    if new.clock_in <> old.clock_in or (old.clock_out is not null and new.clock_out is distinct from old.clock_out) then
+      raise exception 'A clock-in record cannot be changed once closed';
+    end if;
+  end if;
+  return new;
+end $$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['businesses','staff','devices','customers','suppliers','categories','menu_items','floor_tables',
+    'orders','order_items','payments','kitchen_tickets','reservations','rooms','stays','documents','expenses','cash_counts',
+    'rates','stock_items','stock_moves','attendance','activity_log'] loop
+    execute format('drop trigger if exists %I on %I', t||'_touch', t);
+    execute format('create trigger %I before insert or update on %I for each row execute function touch()', t||'_touch', t);
+  end loop;
+  foreach t in array array['activity_log','payments','stock_moves','attendance'] loop
+    execute format('drop trigger if exists %I on %I', t||'_history', t);
+    execute format('create trigger %I before update on %I for each row execute function protect_history()', t||'_history', t);
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Security: a login only sees and changes its own business.
+-- Nobody can hard-delete anything (records are marked deleted instead).
+-- Only the owner account can change the business settings.
+-- ---------------------------------------------------------------------
+alter table businesses enable row level security;
+alter table members enable row level security;
+
+drop policy if exists biz_read on businesses;
+create policy biz_read on businesses for select using (id = my_business());
+drop policy if exists biz_owner_update on businesses;
+create policy biz_owner_update on businesses for update using (id = my_business() and my_role() = 'owner');
+drop policy if exists members_read on members;
+create policy members_read on members for select using (business_id = my_business());
+
+do $$
+declare t text;
+begin
+  foreach t in array array['staff','devices','customers','suppliers','categories','menu_items','floor_tables',
+    'orders','order_items','payments','kitchen_tickets','reservations','rooms','stays','documents','expenses','cash_counts',
+    'rates','stock_items','stock_moves','attendance','activity_log'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('drop policy if exists %I on %I', t||'_read', t);
+    execute format('create policy %I on %I for select using (business_id = my_business())', t||'_read', t);
+    execute format('drop policy if exists %I on %I', t||'_add', t);
+    execute format('create policy %I on %I for insert with check (business_id = my_business())', t||'_add', t);
+    execute format('drop policy if exists %I on %I', t||'_change', t);
+    execute format('create policy %I on %I for update using (business_id = my_business()) with check (business_id = my_business())', t||'_change', t);
+  end loop;
+end $$;
+
+grant usage on schema public to authenticated;
+grant select, insert, update on all tables in schema public to authenticated;
+revoke delete on all tables in schema public from authenticated, anon;
+revoke all on all tables in schema public from anon;
+
+-- ---------------------------------------------------------------------
+-- Setup helpers the app calls
+-- ---------------------------------------------------------------------
+
+-- First time only: the owner account creates the business.
+create or replace function setup_business(business_name text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare b uuid;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if exists (select 1 from members where user_id = auth.uid()) then
+    return (select business_id from members where user_id = auth.uid());
+  end if;
+  if exists (select 1 from businesses) then
+    raise exception 'This database already has a business. Ask the owner to add this account as a device.';
+  end if;
+  insert into businesses (name) values (business_name) returning id into b;
+  insert into members (user_id, business_id, role, email)
+    values (auth.uid(), b, 'owner', (select email from auth.users where id = auth.uid()));
+  return b;
+end $$;
+
+-- The owner adds the shared device account (created in Supabase → Authentication → Add user).
+drop function if exists add_device_account(text);
+create or replace function add_device_account(device_email text) returns void
+language plpgsql security definer set search_path = public as $$
+declare u uuid;
+begin
+  if my_role() is distinct from 'owner' then raise exception 'Only the owner can add a device account'; end if;
+  select id into u from auth.users where lower(email) = lower(device_email);
+  if u is null then raise exception 'No login with that email. Create it first in Supabase → Authentication → Add user.'; end if;
+  insert into members (user_id, business_id, role, email) values (u, my_business(), 'device', device_email)
+    on conflict (user_id) do update set business_id = excluded.business_id, role = 'device';
+end $$;
+
+-- The owner can switch off a lost or stolen device account at once.
+create or replace function remove_device_account(device_email text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if my_role() is distinct from 'owner' then raise exception 'Only the owner can remove a device account'; end if;
+  delete from members where lower(email) = lower(device_email) and role = 'device' and business_id = my_business();
+end $$;
+
+grant execute on function setup_business(text), add_device_account(text), remove_device_account(text), my_business(), my_role() to authenticated;
+
+-- Live updates to other devices (kitchen screen, owner's phone)
+do $$
+declare t text;
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    foreach t in array array['orders','order_items','payments','kitchen_tickets','stays','attendance','activity_log','expenses','cash_counts'] loop
+      if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and tablename=t) then
+        execute format('alter publication supabase_realtime add table %I', t);
+      end if;
+    end loop;
+  end if;
+end $$;
+
+drop function if exists make_table(text, text);
+
+-- Added 30 Nov 2026: staff ID numbers and photos for ID cards; automatic ids for rows added by SQL.
+alter table staff add column if not exists staff_no text, add column if not exists photo text;
+alter table categories alter column id set default gen_random_uuid();
+alter table menu_items alter column id set default gen_random_uuid();
+alter table floor_tables alter column id set default gen_random_uuid();
+alter table cash_counts add column if not exists closed_at timestamptz, add column if not exists closed_by text, add column if not exists note text;
+
+-- ===================== parts/02-events.sql =====================
+-- BizDesk · part 2: events and catering
+-- Run once in Supabase → SQL Editor → New query → paste all → Run. Safe to run again.
+
+-- Who issued a quotation / invoice: 'cg' = the business itself, 'bailey' = its events brand
+alter table documents add column if not exists brand text not null default 'cg';
+
+-- Staff: which business they work for, event staff roles, and their pay rate
+alter table staff add column if not exists unit text not null default 'main',
+                  add column if not exists pay_rate numeric,
+                  add column if not exists pay_unit text,
+                  add column if not exists skills text;
+alter table staff drop constraint if exists staff_role_check;
+alter table staff add constraint staff_role_check
+  check (role in ('owner','manager','cashier','server','kitchen','bar','event_lead','event'));
+
+-- Events (optional events and catering part): date, venue, guests, menu, tasks, staff on the event and their pay, costs
+create table if not exists events (
+  id          uuid primary key default gen_random_uuid(),
+  business_id uuid not null references businesses(id) default my_business(),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  deleted     boolean not null default false,
+  created_by  text,
+  device      text,
+  name text not null, brand text not null default 'bailey', customer_id uuid,
+  client jsonb not null default '{}'::jsonb, document_id uuid, date date, start_time text, end_time text, venue text,
+  guests int, status text not null default 'Enquiry', menu text, notes text,
+  tasks jsonb not null default '[]'::jsonb, staff jsonb not null default '[]'::jsonb, costs jsonb not null default '[]'::jsonb
+);
+create index if not exists events_sync on events (business_id, updated_at);
+alter table events alter column id set default gen_random_uuid();
+drop trigger if exists events_touch on events;
+create trigger events_touch before insert or update on events for each row execute function touch();
+alter table events enable row level security;
+drop policy if exists events_read on events;
+create policy events_read on events for select using (business_id = my_business());
+drop policy if exists events_add on events;
+create policy events_add on events for insert with check (business_id = my_business());
+drop policy if exists events_change on events;
+create policy events_change on events for update using (business_id = my_business()) with check (business_id = my_business());
+grant select, insert, update on events to authenticated;
+revoke delete on events from authenticated, anon;
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'events') then
+    alter publication supabase_realtime add table events;
+  end if;
+end $$;
+
+select 'Update 2 done' as result,
+  (select count(*) from information_schema.columns where table_name = 'documents' and column_name = 'brand') as documents_brand,
+  (select count(*) from information_schema.columns where table_name = 'staff' and column_name in ('unit','pay_rate','pay_unit','skills')) as staff_fields,
+  (select count(*) from information_schema.tables where table_name = 'events') as events_table;
+
+-- ===================== parts/03-rewards-club.sql =====================
+-- BizDesk · update 3 (Dec 2026): Rewards Club (customer retention)
+-- Run once in Supabase → SQL Editor → New query → paste all → Run. Safe to run again.
+
+-- Club details on customers
+alter table customers add column if not exists birthday date,
+                      add column if not exists club boolean not null default false,
+                      add column if not exists joined_at timestamptz,
+                      add column if not exists code text,
+                      add column if not exists referred_by uuid,
+                      add column if not exists consent boolean not null default false,
+                      add column if not exists source text;
+
+-- Tables: rewards (vouchers), messages sent (so nobody gets the same message twice), feedback, promotions
+do $$
+declare t text;
+begin
+  foreach t in array array['rewards','club_messages','feedback','promos'] loop
+    execute format($f$create table if not exists %I (
+      id uuid primary key default gen_random_uuid(),
+      business_id uuid not null references businesses(id) default my_business(),
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now(),
+      deleted boolean not null default false,
+      created_by text, device text)$f$, t);
+    execute format('create index if not exists %I on %I (business_id, updated_at)', t || '_sync', t);
+    execute format('drop trigger if exists %I on %I', t || '_touch', t);
+    execute format('create trigger %I before insert or update on %I for each row execute function touch()', t || '_touch', t);
+    execute format('alter table %I enable row level security', t);
+    execute format('drop policy if exists %I on %I', t || '_read', t);
+    execute format('create policy %I on %I for select using (business_id = my_business())', t || '_read', t);
+    execute format('drop policy if exists %I on %I', t || '_add', t);
+    execute format('create policy %I on %I for insert with check (business_id = my_business())', t || '_add', t);
+    execute format('drop policy if exists %I on %I', t || '_change', t);
+    execute format('create policy %I on %I for update using (business_id = my_business()) with check (business_id = my_business())', t || '_change', t);
+    execute format('grant select, insert, update on %I to authenticated', t);
+    execute format('revoke delete on %I from authenticated, anon', t);
+    if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+       and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = t) then
+      execute format('alter publication supabase_realtime add table %I', t);
+    end if;
+  end loop;
+end $$;
+
+alter table rewards add column if not exists customer_id uuid,
+                    add column if not exists code text,
+                    add column if not exists kind text,            -- welcome · birthday · friend · promo · custom
+                    add column if not exists title text,
+                    add column if not exists offer text,           -- free_item (up to value US$) · percent · amount
+                    add column if not exists value numeric,
+                    add column if not exists valid_from date,
+                    add column if not exists valid_until date,
+                    add column if not exists status text not null default 'active',
+                    add column if not exists used_at timestamptz,
+                    add column if not exists used_by text,
+                    add column if not exists order_id uuid,
+                    add column if not exists source_id uuid;
+create unique index if not exists rewards_code on rewards (business_id, code);
+alter table club_messages add column if not exists customer_id uuid, add column if not exists kind text,
+                          add column if not exists key text, add column if not exists channel text, add column if not exists sent_by text;
+alter table feedback add column if not exists customer_id uuid, add column if not exists stars int,
+                     add column if not exists comment text, add column if not exists source text, add column if not exists handled boolean not null default false;
+alter table promos add column if not exists title text, add column if not exists message text, add column if not exists audience text,
+                   add column if not exists reward jsonb, add column if not exists starts date, add column if not exists ends date,
+                   add column if not exists time_from text, add column if not exists time_to text, add column if not exists sent int not null default 0;
+
+-- Short codes without look-alike letters (no 0/O, 1/I/L)
+create or replace function club_code(len int default 6) returns text language sql volatile as $$
+  select string_agg(substr('ABCDEFGHJKMNPQRSTUVWXYZ23456789', 1 + floor(random() * 31)::int, 1), '') from generate_series(1, len)
+$$;
+
+-- ---------- public functions for the sign-up and feedback pages (no login) ----------
+create or replace function club_info(b uuid) returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('name', name, 'enabled', coalesce((settings->'club'->>'enabled')::boolean, false),
+    'welcome', coalesce(settings->'club'->>'welcome_title', 'Free appetizer'), 'days', coalesce((settings->'club'->>'valid_days')::int, 14),
+    'birthday', coalesce(settings->'club'->>'birthday_title', 'Free dessert on your birthday'), 'friend', coalesce((settings->'club'->>'friend_pct')::numeric, 15),
+    'wa', coalesce(settings->'club'->>'wa', ''), 'review', coalesce(settings->'club'->>'review_url', ''),
+    'address', coalesce(settings->>'address', ''), 'phone', coalesce(settings->>'phone', ''))
+  from businesses where id = b
+$$;
+
+create or replace function club_join(b uuid, p_name text, p_phone text, p_email text default null, p_birthday date default null,
+                                     p_ref text default null, p_consent boolean default true)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare st jsonb; c customers; r rewards; digits text; refc uuid; days int; v_code text; is_new boolean := false;
+begin
+  select settings into st from businesses where id = b;
+  if st is null or coalesce((st->'club'->>'enabled')::boolean, false) = false then raise exception 'The rewards club is not open right now'; end if;
+  p_name := left(trim(coalesce(p_name, '')), 60); p_email := nullif(left(lower(trim(coalesce(p_email, ''))), 80), '');
+  digits := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  if length(p_name) < 2 then raise exception 'Please type your name'; end if;
+  if length(digits) < 7 or length(digits) > 15 then raise exception 'Please type a valid phone number'; end if;
+  if p_birthday is not null and (p_birthday > current_date or p_birthday < current_date - interval '110 years') then p_birthday := null; end if;
+  select * into c from customers x where x.business_id = b and not x.deleted and right(regexp_replace(coalesce(phone, ''), '\D', '', 'g'), 8) = right(digits, 8) limit 1;
+  if p_ref is not null then select x.id into refc from customers x where x.business_id = b and x.code = upper(p_ref) limit 1; end if;
+  if c.id is null then
+    is_new := true;
+    loop v_code := club_code(6); exit when not exists (select 1 from customers x where x.business_id = b and x.code = v_code); end loop;
+    insert into customers (id, business_id, name, phone, email, birthday, club, joined_at, code, referred_by, consent, source, created_by)
+      values (gen_random_uuid(), b, p_name, left(trim(p_phone), 20), p_email, p_birthday, true, now(), v_code, case when refc is not null then refc end, coalesce(p_consent, true),
+              case when refc is not null then 'friend' else 'qr' end, 'Rewards Club sign-up')
+      returning * into c;
+  else
+    if not c.club then is_new := true; end if;
+    update customers set club = true, joined_at = coalesce(joined_at, now()), email = coalesce(email, p_email), birthday = coalesce(birthday, p_birthday),
+      code = coalesce(c.code, club_code(6)), consent = coalesce(p_consent, true), referred_by = coalesce(referred_by, case when refc <> c.id then refc end)
+      where id = c.id returning * into c;
+  end if;
+  -- one welcome reward per person
+  select * into r from rewards x where x.business_id = b and x.customer_id = c.id and x.kind = 'welcome' and not x.deleted limit 1;
+  if r.id is null then
+    days := greatest(1, least(90, coalesce((st->'club'->>'valid_days')::int, 14)));
+    loop v_code := club_code(6); exit when not exists (select 1 from rewards x where x.business_id = b and x.code = v_code); end loop;
+    insert into rewards (id, business_id, customer_id, code, kind, title, offer, value, valid_from, valid_until, status, created_by)
+      values (gen_random_uuid(), b, c.id, v_code, 'welcome', coalesce(st->'club'->>'welcome_title', 'Free appetizer'), 'free_item',
+              coalesce((st->'club'->>'welcome_value')::numeric, 5), current_date, current_date + days, 'active', 'Rewards Club sign-up')
+      returning * into r;
+  end if;
+  return jsonb_build_object('new', is_new, 'name', c.name, 'member', c.code, 'code', r.code, 'title', r.title, 'status', r.status,
+    'valid_until', r.valid_until, 'business', (select name from businesses where id = b));
+end $$;
+
+create or replace function club_feedback(b uuid, p_member text, p_stars int, p_comment text default null)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare cid uuid; st jsonb;
+begin
+  if p_stars is null or p_stars < 1 or p_stars > 5 then raise exception 'Please choose 1 to 5 stars'; end if;
+  select settings into st from businesses where id = b; if st is null then raise exception 'Unknown business'; end if;
+  select id into cid from customers where business_id = b and code = upper(coalesce(p_member, '')) limit 1;
+  insert into feedback (id, business_id, customer_id, stars, comment, source, created_by) values (gen_random_uuid(), b, cid, p_stars, left(p_comment, 1000), 'link', 'Feedback page');
+  return jsonb_build_object('review', case when p_stars >= 4 then coalesce(st->'club'->>'review_url', '') else '' end);
+end $$;
+
+revoke all on function club_info(uuid), club_join(uuid, text, text, text, date, text, boolean), club_feedback(uuid, text, int, text) from public;
+grant execute on function club_info(uuid), club_join(uuid, text, text, text, date, text, boolean), club_feedback(uuid, text, int, text) to anon, authenticated;
+
+select 'Update 3 done' as result,
+  (select count(*) from information_schema.tables where table_name in ('rewards','club_messages','feedback','promos')) as new_tables,
+  (select count(*) from information_schema.columns where table_name = 'customers' and column_name in ('birthday','club','joined_at','code','referred_by','consent','source')) as customer_fields;
+
+-- ===================== parts/04-sales-money-staff.sql =====================
+-- BizDesk · update 4 (Dec 2026): online ordering & bookings, cashier shifts, recipes, purchases,
+-- customer credit accounts, payroll and rota.
+-- Run once in Supabase → SQL Editor → New query → paste all → Run. Safe to run again.
+
+-- ---------- menu: photos, descriptions, time specials, recipes ----------
+alter table menu_items add column if not exists description text,
+                       add column if not exists online boolean not null default true,
+                       add column if not exists special jsonb,          -- {price, from:'16:00', to:'19:00', days:[0..6]}
+                       add column if not exists recipe jsonb not null default '[]'::jsonb,   -- [{stock_item_id, qty}]
+                       add column if not exists cost numeric;
+alter table stock_items add column if not exists purchase_unit text, add column if not exists per_purchase numeric;
+
+-- ---------- orders from the QR menu, takeaway and delivery ----------
+alter table orders drop constraint if exists orders_status_check;
+alter table orders add constraint orders_status_check check (status in ('open','paid','void','invoiced','pending','rejected'));
+alter table orders add column if not exists channel text not null default 'pos',
+                   add column if not exists contact jsonb,
+                   add column if not exists delivery jsonb,
+                   add column if not exists online_status text;
+alter table reservations drop constraint if exists reservations_status_check;
+alter table reservations add constraint reservations_status_check check (status in ('requested','booked','arrived','no_show','cancelled'));
+
+-- ---------- money control ----------
+alter table payments add column if not exists shift_id uuid, add column if not exists customer_id uuid;
+alter table expenses add column if not exists shift_id uuid;
+alter table staff add column if not exists salary numeric, add column if not exists salary_period text;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['shifts','purchases','payroll','staff_money','rota'] loop
+    execute format($f$create table if not exists %I (
+      id uuid primary key default gen_random_uuid(),
+      business_id uuid not null references businesses(id) default my_business(),
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now(),
+      deleted boolean not null default false,
+      created_by text, device text)$f$, t);
+    execute format('create index if not exists %I on %I (business_id, updated_at)', t || '_sync', t);
+    execute format('drop trigger if exists %I on %I', t || '_touch', t);
+    execute format('create trigger %I before insert or update on %I for each row execute function touch()', t || '_touch', t);
+    execute format('alter table %I enable row level security', t);
+    execute format('drop policy if exists %I on %I', t || '_read', t);
+    execute format('create policy %I on %I for select using (business_id = my_business())', t || '_read', t);
+    execute format('drop policy if exists %I on %I', t || '_add', t);
+    execute format('create policy %I on %I for insert with check (business_id = my_business())', t || '_add', t);
+    execute format('drop policy if exists %I on %I', t || '_change', t);
+    execute format('create policy %I on %I for update using (business_id = my_business()) with check (business_id = my_business())', t || '_change', t);
+    execute format('grant select, insert, update on %I to authenticated', t);
+    execute format('revoke delete on %I from authenticated, anon', t);
+    if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+       and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = t) then
+      execute format('alter publication supabase_realtime add table %I', t);
+    end if;
+  end loop;
+end $$;
+-- cashier shift: opened with a float, closed with a count
+alter table shifts add column if not exists staff_id uuid, add column if not exists staff_name text, add column if not exists opened_at timestamptz,
+  add column if not exists closed_at timestamptz, add column if not exists float_usd numeric, add column if not exists float_lrd numeric,
+  add column if not exists counted_usd numeric, add column if not exists counted_lrd numeric, add column if not exists expected_usd numeric,
+  add column if not exists expected_lrd numeric, add column if not exists note text, add column if not exists handed_to text;
+-- purchases from suppliers (lines and payments kept inside)
+alter table purchases add column if not exists supplier_id uuid, add column if not exists supplier_name text, add column if not exists number text,
+  add column if not exists date date, add column if not exists status text not null default 'ordered', add column if not exists currency text not null default 'USD',
+  add column if not exists lines jsonb not null default '[]'::jsonb, add column if not exists payments jsonb not null default '[]'::jsonb,
+  add column if not exists total numeric not null default 0, add column if not exists due_date date, add column if not exists notes text, add column if not exists received_at timestamptz;
+-- payroll: one row per person per pay period
+alter table payroll add column if not exists period text, add column if not exists staff_id uuid, add column if not exists staff_name text,
+  add column if not exists days numeric, add column if not exists hours numeric, add column if not exists late_mins numeric,
+  add column if not exists base numeric, add column if not exists bonus numeric, add column if not exists advances numeric, add column if not exists deductions numeric,
+  add column if not exists net numeric, add column if not exists currency text not null default 'USD', add column if not exists status text not null default 'draft',
+  add column if not exists paid_at timestamptz, add column if not exists method text, add column if not exists note text;
+-- advances, bonuses and deductions during the month
+alter table staff_money add column if not exists staff_id uuid, add column if not exists staff_name text, add column if not exists kind text,
+  add column if not exists amount numeric, add column if not exists currency text not null default 'USD', add column if not exists day date,
+  add column if not exists reason text, add column if not exists period text, add column if not exists from_drawer boolean not null default false;
+-- weekly rota
+alter table rota add column if not exists staff_id uuid, add column if not exists staff_name text, add column if not exists day date,
+  add column if not exists start_time text, add column if not exists end_time text, add column if not exists job text, add column if not exists note text;
+
+-- ---------- public functions for the QR menu / order page and the booking page (no login) ----------
+create or replace function public_menu(b uuid) returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'name', bz.name, 'online', coalesce(bz.settings->'online', '{}'::jsonb), 'rate', coalesce((select rate from rates where business_id = b and not deleted order by day desc limit 1), (bz.settings->>'rate')::numeric, 160),
+    'address', coalesce(bz.settings->>'address', ''), 'phone', coalesce(bz.settings->>'phone', ''), 'om', coalesce(bz.settings->>'om', ''), 'momo', coalesce(bz.settings->>'momo', ''),
+    'categories', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'area', area) order by sort) from categories where business_id = b and not deleted and area <> 'Rooms'), '[]'::jsonb),
+    'items', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'category_id', category_id, 'area', area, 'price', price, 'currency', currency,
+        'image', image, 'description', description, 'special', special) order by sort)
+      from menu_items where business_id = b and not deleted and active and online and area <> 'Rooms'), '[]'::jsonb),
+    'tables', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'area', area)) from floor_tables where business_id = b and not deleted), '[]'::jsonb))
+  from businesses bz where bz.id = b
+$$;
+
+create or replace function place_order(b uuid, p_type text, p_table uuid, p_name text, p_phone text, p_address text, p_area text, p_items jsonb, p_note text default null)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare st jsonb; o uuid := gen_random_uuid(); it jsonb; mi menu_items; v_qty numeric; v_price numeric; v_rate numeric; u numeric := 0; l numeric := 0;
+        n int := 0; num text; tlabel text; fee numeric := 0; hm text; dow int; sp jsonb;
+begin
+  select settings into st from businesses where id = b;
+  if st is null or coalesce((st->'online'->>'enabled')::boolean, false) = false then raise exception 'Online ordering is closed right now'; end if;
+  if p_type not in ('table','takeaway','delivery') then raise exception 'Choose how you want your order'; end if;
+  if p_type = 'delivery' and coalesce((st->'online'->>'delivery')::boolean, false) = false then raise exception 'Delivery is not available right now'; end if;
+  if p_type <> 'table' and (length(trim(coalesce(p_name, ''))) < 2 or length(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g')) < 7) then raise exception 'Please type your name and phone number'; end if;
+  if p_type = 'delivery' and length(trim(coalesce(p_address, ''))) < 4 then raise exception 'Please type the delivery address'; end if;
+  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 or jsonb_array_length(p_items) > 40 then raise exception 'Your order is empty'; end if;
+  select coalesce((select rate from rates where business_id = b and not deleted order by day desc limit 1), (st->>'rate')::numeric, 160) into v_rate;
+  if p_type = 'table' then select name into tlabel from floor_tables where id = p_table and business_id = b and not deleted; if tlabel is null then raise exception 'Unknown table. Please scan the code on your table again.'; end if;
+  else tlabel := initcap(p_type) || ' · ' || left(trim(p_name), 40); end if;
+  hm := to_char(now() at time zone 'Africa/Monrovia', 'HH24:MI'); dow := extract(dow from now() at time zone 'Africa/Monrovia');
+  select count(*) + 1 into n from orders where business_id = b and channel <> 'pos' and opened_at > now() - interval '1 day';
+  num := 'W-' || to_char(now() at time zone 'Africa/Monrovia', 'DDMM') || '-' || lpad(n::text, 2, '0');
+  insert into orders (id, business_id, number, status, table_id, table_label, place, rate, opened_at, channel, contact, delivery, online_status, note, created_by)
+    values (o, b, num, 'pending', case when p_type = 'table' then p_table end, tlabel, case when p_type = 'table' then (select area from floor_tables where id = p_table) else 'Restaurant' end,
+            v_rate, now(), case when p_type = 'table' then 'qr' else 'online' end,
+            jsonb_build_object('name', left(trim(coalesce(p_name, '')), 60), 'phone', left(trim(coalesce(p_phone, '')), 20), 'type', p_type),
+            case when p_type = 'delivery' then jsonb_build_object('address', left(trim(p_address), 200), 'area', left(trim(coalesce(p_area, '')), 60)) end,
+            'new', left(p_note, 300), 'Online order');
+  for it in select * from jsonb_array_elements(p_items) loop
+    select * into mi from menu_items where id = (it->>'id')::uuid and business_id = b and not deleted and active and online;
+    if mi.id is null then continue; end if;
+    v_qty := greatest(1, least(50, coalesce((it->>'qty')::numeric, 1)));
+    v_price := mi.price; sp := mi.special;
+    if sp is not null and sp->>'price' is not null and hm >= coalesce(sp->>'from', '00:00') and hm <= coalesce(sp->>'to', '23:59')
+       and (sp->'days' is null or jsonb_array_length(sp->'days') = 0 or sp->'days' @> to_jsonb(dow)) then v_price := (sp->>'price')::numeric; end if;
+    insert into order_items (id, business_id, order_id, item_id, name, qty, price, currency, area, station, options, note, sent_qty, created_by)
+      values (gen_random_uuid(), b, o, mi.id, mi.name, v_qty, v_price, mi.currency, mi.area, mi.station, '[]'::jsonb, left(it->>'note', 120), 0, 'Online order');
+    if mi.currency = 'LRD' then l := l + v_qty * v_price; else u := u + v_qty * v_price; end if;
+  end loop;
+  if u + l = 0 then raise exception 'Your order is empty'; end if;
+  if p_type = 'delivery' then
+    select coalesce((a->>'fee')::numeric, 0) into fee from jsonb_array_elements(coalesce(st->'online'->'areas', '[]'::jsonb)) a where a->>'name' = p_area limit 1;
+    if coalesce(fee, 0) > 0 then
+      insert into order_items (id, business_id, order_id, name, qty, price, currency, area, station, options, sent_qty, created_by)
+        values (gen_random_uuid(), b, o, 'Delivery · ' || coalesce(p_area, ''), 1, fee, 'USD', 'Food', 'none', '[]'::jsonb, 1, 'Online order');
+      u := u + fee;
+    end if;
+  end if;
+  update orders set total_usd = round(u + l / v_rate, 2), total_lrd = round((u + l / v_rate) * v_rate) where id = o;
+  return jsonb_build_object('id', o, 'number', num, 'total_usd', round(u + l / v_rate, 2), 'total_lrd', round((u + l / v_rate) * v_rate), 'table', tlabel);
+end $$;
+
+create or replace function order_status(b uuid, o uuid) returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('number', number, 'status', status, 'online_status', online_status, 'total_usd', total_usd, 'total_lrd', total_lrd,
+    'kitchen', coalesce((select jsonb_agg(status) from kitchen_tickets where order_id = o and not deleted), '[]'::jsonb))
+  from orders where id = o and business_id = b
+$$;
+
+create or replace function book_table(b uuid, p_name text, p_phone text, p_at timestamptz, p_guests int, p_note text default null)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare st jsonb; r uuid := gen_random_uuid();
+begin
+  select settings into st from businesses where id = b;
+  if st is null or coalesce((st->'online'->>'bookings')::boolean, false) = false then raise exception 'Online booking is closed right now. Please call us.'; end if;
+  if length(trim(coalesce(p_name, ''))) < 2 or length(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g')) < 7 then raise exception 'Please type your name and phone number'; end if;
+  if p_at is null or p_at < now() or p_at > now() + interval '90 days' then raise exception 'Please choose a date and time in the next 3 months'; end if;
+  insert into reservations (id, business_id, name, phone, at, guests, notes, status, created_by)
+    values (r, b, left(trim(p_name), 60), left(trim(p_phone), 20), p_at, greatest(1, least(200, coalesce(p_guests, 2))), left(p_note, 300), 'requested', 'Online booking');
+  return jsonb_build_object('id', r, 'name', (select name from businesses where id = b));
+end $$;
+
+revoke all on function public_menu(uuid), place_order(uuid, text, uuid, text, text, text, text, jsonb, text), order_status(uuid, uuid),
+  book_table(uuid, text, text, timestamptz, int, text) from public;
+grant execute on function public_menu(uuid), place_order(uuid, text, uuid, text, text, text, text, jsonb, text), order_status(uuid, uuid),
+  book_table(uuid, text, text, timestamptz, int, text) to anon, authenticated;
+
+select 'Update 4 done' as result,
+  (select count(*) from information_schema.tables where table_name in ('shifts','purchases','payroll','staff_money','rota')) as new_tables,
+  (select count(*) from pg_proc where proname in ('public_menu','place_order','order_status','book_table')) as public_functions;
+
+-- ===================== parts/05-room-photos.sql =====================
+-- BizDesk · update 5 (Dec 2026): room photos and descriptions. Safe to run again.
+alter table rooms add column if not exists photos jsonb not null default '[]'::jsonb,
+                  add column if not exists description text;
+select 'Update 5 done' as result;
+
+-- ===================== parts/06-protect-orders.sql =====================
+-- BizDesk · update 6 (Dec 2026): protection against fake online orders, order numbers that
+-- never repeat, and menu photos that load only when a guest scrolls to them. Safe to run again.
+
+alter table customers add column if not exists blocked boolean not null default false;
+
+create or replace function public_menu(b uuid) returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'name', bz.name, 'online', coalesce(bz.settings->'online', '{}'::jsonb), 'rate', coalesce((select rate from rates where business_id = b and not deleted order by day desc limit 1), (bz.settings->>'rate')::numeric, 160),
+    'address', coalesce(bz.settings->>'address', ''), 'phone', coalesce(bz.settings->>'phone', ''), 'om', coalesce(bz.settings->>'om', ''), 'momo', coalesce(bz.settings->>'momo', ''),
+    'categories', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'area', area) order by sort) from categories where business_id = b and not deleted and area <> 'Rooms'), '[]'::jsonb),
+    'items', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'category_id', category_id, 'area', area, 'price', price, 'currency', currency,
+        'has_image', image is not null and image <> '', 'description', description, 'special', special) order by sort)
+      from menu_items where business_id = b and not deleted and active and online and area <> 'Rooms'), '[]'::jsonb),
+    'tables', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'area', area)) from floor_tables where business_id = b and not deleted), '[]'::jsonb))
+  from businesses bz where bz.id = b
+$$;
+
+create or replace function place_order(b uuid, p_type text, p_table uuid, p_name text, p_phone text, p_address text, p_area text, p_items jsonb, p_note text default null)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare st jsonb; o uuid := gen_random_uuid(); it jsonb; mi menu_items; v_qty numeric; v_price numeric; v_rate numeric; u numeric := 0; l numeric := 0;
+        n int := 0; num text; tlabel text; fee numeric := 0; hm text; dow int; sp jsonb; ph text; today date;
+begin
+  select settings into st from businesses where id = b;
+  if st is null or coalesce((st->'online'->>'enabled')::boolean, false) = false then raise exception 'Online ordering is closed right now'; end if;
+  if p_type not in ('table','takeaway','delivery') then raise exception 'Choose how you want your order'; end if;
+  if p_type = 'delivery' and coalesce((st->'online'->>'delivery')::boolean, false) = false then raise exception 'Delivery is not available right now'; end if;
+  if p_type <> 'table' and (length(trim(coalesce(p_name, ''))) < 2 or length(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g')) < 7) then raise exception 'Please type your name and phone number'; end if;
+  if p_type = 'delivery' and length(trim(coalesce(p_address, ''))) < 4 then raise exception 'Please type the delivery address'; end if;
+  -- protection against fake orders: blocked numbers, too many waiting orders from one phone, one table, or overall
+  ph := right(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g'), 8);
+  if length(ph) >= 7 and exists (select 1 from customers where business_id = b and not deleted and coalesce(blocked, false)
+      and right(regexp_replace(coalesce(phone, ''), '\D', '', 'g'), 8) = ph) then
+    raise exception 'Sorry, we cannot take orders from this number. Please call us.'; end if;
+  if length(ph) >= 7 and (select count(*) from orders where business_id = b and status = 'pending' and created_at > now() - interval '30 minutes'
+      and right(regexp_replace(coalesce(contact->>'phone', ''), '\D', '', 'g'), 8) = ph) >= 2 then
+    raise exception 'You already have orders waiting. Please wait for us to confirm them.'; end if;
+  if p_type = 'table' and (select count(*) from orders where business_id = b and status = 'pending' and table_id = p_table and created_at > now() - interval '15 minutes') >= 3 then
+    raise exception 'This table already has orders waiting. Please ask a server.'; end if;
+  if (select count(*) from orders where business_id = b and status = 'pending' and channel <> 'pos' and created_at > now() - interval '10 minutes') >= 25 then
+    raise exception 'We are very busy right now. Please try again in a few minutes or call us.'; end if;
+  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 or jsonb_array_length(p_items) > 40 then raise exception 'Your order is empty'; end if;
+  select coalesce((select rate from rates where business_id = b and not deleted order by day desc limit 1), (st->>'rate')::numeric, 160) into v_rate;
+  if p_type = 'table' then select name into tlabel from floor_tables where id = p_table and business_id = b and not deleted; if tlabel is null then raise exception 'Unknown table. Please scan the code on your table again.'; end if;
+  else tlabel := initcap(p_type) || ' · ' || left(trim(p_name), 40); end if;
+  hm := to_char(now() at time zone 'Africa/Monrovia', 'HH24:MI'); dow := extract(dow from now() at time zone 'Africa/Monrovia');
+  -- order numbers count from 1 each day (Monrovia time) and never repeat
+  today := (now() at time zone 'Africa/Monrovia')::date;
+  select count(*) + 1 into n from orders where business_id = b and channel <> 'pos' and (opened_at at time zone 'Africa/Monrovia')::date = today;
+  loop
+    num := 'W-' || to_char(today, 'DDMM') || '-' || lpad(n::text, 2, '0');
+    exit when not exists (select 1 from orders where business_id = b and number = num);
+    n := n + 1;
+  end loop;
+  insert into orders (id, business_id, number, status, table_id, table_label, place, rate, opened_at, channel, contact, delivery, online_status, note, created_by)
+    values (o, b, num, 'pending', case when p_type = 'table' then p_table end, tlabel, case when p_type = 'table' then (select area from floor_tables where id = p_table) else 'Restaurant' end,
+            v_rate, now(), case when p_type = 'table' then 'qr' else 'online' end,
+            jsonb_build_object('name', left(trim(coalesce(p_name, '')), 60), 'phone', left(trim(coalesce(p_phone, '')), 20), 'type', p_type),
+            case when p_type = 'delivery' then jsonb_build_object('address', left(trim(p_address), 200), 'area', left(trim(coalesce(p_area, '')), 60)) end,
+            'new', left(p_note, 300), 'Online order');
+  for it in select * from jsonb_array_elements(p_items) loop
+    select * into mi from menu_items where id = (it->>'id')::uuid and business_id = b and not deleted and active and online;
+    if mi.id is null then continue; end if;
+    v_qty := greatest(1, least(50, coalesce((it->>'qty')::numeric, 1)));
+    v_price := mi.price; sp := mi.special;
+    if sp is not null and sp->>'price' is not null and hm >= coalesce(sp->>'from', '00:00') and hm <= coalesce(sp->>'to', '23:59')
+       and (sp->'days' is null or jsonb_array_length(sp->'days') = 0 or sp->'days' @> to_jsonb(dow)) then v_price := (sp->>'price')::numeric; end if;
+    insert into order_items (id, business_id, order_id, item_id, name, qty, price, currency, area, station, options, note, sent_qty, created_by)
+      values (gen_random_uuid(), b, o, mi.id, mi.name, v_qty, v_price, mi.currency, mi.area, mi.station, '[]'::jsonb, left(it->>'note', 120), 0, 'Online order');
+    if mi.currency = 'LRD' then l := l + v_qty * v_price; else u := u + v_qty * v_price; end if;
+  end loop;
+  if u + l = 0 then raise exception 'Your order is empty'; end if;
+  if p_type = 'delivery' then
+    select coalesce((a->>'fee')::numeric, 0) into fee from jsonb_array_elements(coalesce(st->'online'->'areas', '[]'::jsonb)) a where a->>'name' = p_area limit 1;
+    if coalesce(fee, 0) > 0 then
+      insert into order_items (id, business_id, order_id, name, qty, price, currency, area, station, options, sent_qty, created_by)
+        values (gen_random_uuid(), b, o, 'Delivery · ' || coalesce(p_area, ''), 1, fee, 'USD', 'Food', 'none', '[]'::jsonb, 1, 'Online order');
+      u := u + fee;
+    end if;
+  end if;
+  update orders set total_usd = round(u + l / v_rate, 2), total_lrd = round((u + l / v_rate) * v_rate) where id = o;
+  return jsonb_build_object('id', o, 'number', num, 'total_usd', round(u + l / v_rate, 2), 'total_lrd', round((u + l / v_rate) * v_rate), 'table', tlabel);
+end $$;
+
+
+-- photos for the online menu, fetched a few at a time as the guest scrolls
+create or replace function menu_images(b uuid, ids uuid[]) returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_object_agg(id, image), '{}'::jsonb) from (
+    select id, image from menu_items where business_id = b and id = any(ids[1:40]) and not deleted and active and online and image is not null) x
+$$;
+revoke all on function menu_images(uuid, uuid[]) from public;
+grant execute on function menu_images(uuid, uuid[]) to anon, authenticated;
+
+select 'Update 6 done' as result;
+
+-- ===================== parts/07-rooms-page.sql =====================
+-- BizDesk · update 7 (Dec 2026): "Our rooms" page for guests, with room booking requests. Safe to run again.
+
+alter table reservations add column if not exists kind text not null default 'table',
+                         add column if not exists room_type text,
+                         add column if not exists nights int;
+
+-- Room types with photos, description, prices (from the Rooms menu) and how many are free now. No room names or guests.
+create or replace function public_rooms(b uuid) returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'name', bz.name, 'address', coalesce(bz.settings->>'address', ''), 'phone', coalesce(bz.settings->>'phone', ''),
+    'open', coalesce((bz.settings->'online'->>'rooms')::boolean, false), 'note', coalesce(bz.settings->'online'->>'rooms_note', ''),
+    'types', coalesce((select jsonb_agg(t order by t->>'type') from (
+      select jsonb_build_object(
+        'type', r.type,
+        'rooms', count(*),
+        'free', count(*) filter (where not exists (select 1 from stays s where s.room_id = r.id and not s.deleted and s.checked_out_at is null)),
+        'description', (array_agg(r.description order by r.name) filter (where coalesce(r.description, '') <> ''))[1],
+        'cover', (select p from rooms r2, jsonb_array_elements(coalesce(r2.photos, '[]'::jsonb)) p
+                    where r2.business_id = b and r2.type = r.type and not r2.deleted and r2.active order by r2.name limit 1),
+        'photo_count', (select count(*) from rooms r2, jsonb_array_elements(coalesce(r2.photos, '[]'::jsonb)) p
+                    where r2.business_id = b and r2.type = r.type and not r2.deleted and r2.active),
+        'prices', coalesce((select jsonb_agg(jsonb_build_object('name', m.name, 'price', m.price, 'currency', m.currency) order by m.price)
+                    from menu_items m where m.business_id = b and not m.deleted and m.active and m.area = 'Rooms'
+                    and lower(m.name) like lower(case r.type when 'Fan' then 'Fan room' when 'AC' then 'AC room' when 'Suite' then 'AC suite' else r.type end) || '%'), '[]'::jsonb)
+      ) t from rooms r where r.business_id = b and not r.deleted and r.active group by r.type) q), '[]'::jsonb))
+  from businesses bz where bz.id = b
+$$;
+
+-- All photos of one room type (up to 10), loaded when the guest opens it.
+create or replace function room_photos(b uuid, p_type text) returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(p), '[]'::jsonb) from (select p from rooms r, jsonb_array_elements(coalesce(r.photos, '[]'::jsonb)) p
+    where r.business_id = b and r.type = p_type and not r.deleted and r.active order by r.name limit 10) x
+$$;
+
+create or replace function book_room(b uuid, p_name text, p_phone text, p_type text, p_at timestamptz, p_nights int, p_guests int, p_note text default null)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare st jsonb; r uuid := gen_random_uuid(); ph text;
+begin
+  select settings into st from businesses where id = b;
+  if st is null or coalesce((st->'online'->>'rooms')::boolean, false) = false then raise exception 'Online room booking is closed right now. Please call us.'; end if;
+  if length(trim(coalesce(p_name, ''))) < 2 or length(regexp_replace(coalesce(p_phone, ''), '\D', '', 'g')) < 7 then raise exception 'Please type your name and phone number'; end if;
+  if not exists (select 1 from rooms where business_id = b and type = p_type and not deleted and active) then raise exception 'Choose a room type'; end if;
+  if p_at is null or p_at < now() - interval '1 day' or p_at > now() + interval '180 days' then raise exception 'Please choose a date in the next 6 months'; end if;
+  ph := right(regexp_replace(p_phone, '\D', '', 'g'), 8);
+  if exists (select 1 from customers where business_id = b and not deleted and coalesce(blocked, false) and right(regexp_replace(coalesce(phone, ''), '\D', '', 'g'), 8) = ph) then
+    raise exception 'Sorry, we cannot take bookings from this number. Please call us.'; end if;
+  if (select count(*) from reservations where business_id = b and status = 'requested' and created_at > now() - interval '1 hour'
+      and right(regexp_replace(coalesce(phone, ''), '\D', '', 'g'), 8) = ph) >= 3 then
+    raise exception 'You already sent requests. Please wait for us to confirm.'; end if;
+  insert into reservations (id, business_id, name, phone, at, guests, notes, status, kind, room_type, nights, created_by)
+    values (r, b, left(trim(p_name), 60), left(trim(p_phone), 20), p_at, greatest(1, least(20, coalesce(p_guests, 1))), left(p_note, 300), 'requested', 'room', p_type,
+            greatest(1, least(60, coalesce(p_nights, 1))), 'Online booking');
+  return jsonb_build_object('id', r);
+end $$;
+
+revoke all on function public_rooms(uuid), room_photos(uuid, text), book_room(uuid, text, text, text, timestamptz, int, int, text) from public;
+grant execute on function public_rooms(uuid), room_photos(uuid, text), book_room(uuid, text, text, text, timestamptz, int, int, text) to anon, authenticated;
+
+select 'Update 7 done' as result;
+
+-- ===================== parts/08-multi-client.sql =====================
+-- BizDesk · part 8: many client businesses in one system.
+-- Business types and the parts switched on for each client, the product owner's console,
+-- and invitations (a client's owner signs up with the email the product owner entered).
+-- Safe to run again.
+
+-- ---------- each client business: its type, parts, plan and licence ----------
+alter table businesses
+  add column if not exists type          text not null default 'shop',
+  add column if not exists modules       jsonb not null default '{}'::jsonb,   -- parts switched on/off for this client only, e.g. {"rooms": true}
+  add column if not exists plan          text,                                   -- e.g. Starter, Business, Pro
+  add column if not exists billing       text,                                   -- monthly | annual
+  add column if not exists licence_until date,                                   -- paid until this day
+  add column if not exists status        text not null default 'active',         -- active | suspended
+  add column if not exists owner_email   text,
+  add column if not exists contact_phone text,
+  add column if not exists notes         text;
+alter table businesses drop constraint if exists businesses_type_check;
+alter table businesses add constraint businesses_type_check check (type in ('restaurant','bar','lodge','hotel','shop','supermarket','pharmacy'));
+alter table businesses drop constraint if exists businesses_status_check;
+alter table businesses add constraint businesses_status_check check (status in ('active','suspended'));
+alter table businesses drop constraint if exists businesses_billing_check;
+alter table businesses add constraint businesses_billing_check check (billing is null or billing in ('monthly','annual'));
+
+-- products: barcode for shops, supermarkets and pharmacies
+alter table menu_items add column if not exists barcode text;
+create index if not exists menu_items_barcode on menu_items (business_id, barcode) where barcode is not null;
+
+-- ---------- the product owner (you) ----------
+-- People in this table can add and manage client businesses. They do NOT see the clients' sales or records.
+create table if not exists platform_admins (
+  user_id    uuid primary key,
+  email      text,
+  created_at timestamptz not null default now()
+);
+alter table platform_admins enable row level security;        -- no policies: nobody reads it directly
+revoke all on platform_admins from anon, authenticated;
+
+create or replace function is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from platform_admins where user_id = auth.uid())
+$$;
+
+-- The very first person to call this becomes the product owner. After that it only answers "are you one?".
+create or replace function claim_product_owner() returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if exists (select 1 from platform_admins) then return is_admin(); end if;
+  insert into platform_admins (user_id, email) values (auth.uid(), (select email from auth.users where id = auth.uid()));
+  return true;
+end $$;
+
+-- ---------- invitations: which email may join which business ----------
+create table if not exists invites (
+  id          uuid primary key default gen_random_uuid(),
+  business_id uuid not null references businesses(id),
+  email       text not null,
+  role        text not null check (role in ('owner','device')),
+  created_at  timestamptz not null default now(),
+  used_at     timestamptz
+);
+create unique index if not exists invites_open on invites (business_id, lower(email)) where used_at is null;
+alter table invites enable row level security;
+drop policy if exists invites_owner_read on invites;
+create policy invites_owner_read on invites for select using (business_id = my_business() and my_role() = 'owner');
+revoke all on invites from anon;
+revoke insert, update, delete on invites from authenticated;
+grant select on invites to authenticated;
+
+-- A client's owner can change the business name and settings, but never its type, parts, plan or licence.
+create or replace function guard_business() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if not is_admin() and (
+       new.type is distinct from old.type or new.modules is distinct from old.modules or new.plan is distinct from old.plan
+    or new.billing is distinct from old.billing or new.licence_until is distinct from old.licence_until
+    or new.status is distinct from old.status or new.owner_email is distinct from old.owner_email or new.notes is distinct from old.notes) then
+    raise exception 'Only % can change the business type, parts, plan or licence', 'the product owner';
+  end if;
+  return new;
+end $$;
+drop trigger if exists businesses_guard on businesses;
+create trigger businesses_guard before update on businesses for each row execute function guard_business();
+
+-- After signing in: link this login to the business that invited its email. Returns 'owner', 'device' or null.
+create or replace function join_business() returns text
+language plpgsql security definer set search_path = public as $$
+declare me text; inv invites;
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if exists (select 1 from members where user_id = auth.uid()) then return my_role(); end if;
+  select email into me from auth.users where id = auth.uid();
+  select * into inv from invites i where lower(i.email) = lower(me) and i.used_at is null order by i.created_at desc limit 1;
+  if inv.id is null then return null; end if;
+  insert into members (user_id, business_id, role, email) values (auth.uid(), inv.business_id, inv.role, me);
+  update invites set used_at = now() where id = inv.id;
+  return inv.role;
+end $$;
+
+-- Businesses are now added by the product owner, not by signing up.
+create or replace function setup_business(business_name text) returns uuid
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if exists (select 1 from members where user_id = auth.uid()) then return my_business(); end if;
+  raise exception 'This email is not linked to a business yet. Ask your supplier to add it.';
+end $$;
+
+-- The owner adds a staff devices login. If it does not exist yet, it is invited and joins on its first sign-in.
+drop function if exists add_device_account(text);
+create or replace function add_device_account(device_email text) returns text
+language plpgsql security definer set search_path = public as $$
+declare u uuid; other uuid;
+begin
+  if my_role() is distinct from 'owner' then raise exception 'Only the owner can add a device account'; end if;
+  if coalesce(trim(device_email), '') = '' then raise exception 'Enter an email'; end if;
+  select id into u from auth.users where lower(email) = lower(trim(device_email));
+  if u is not null then
+    select business_id into other from members where user_id = u;
+    if other is not null and other <> my_business() then raise exception 'That login already belongs to another business'; end if;
+    if other is not null then return 'already'; end if;
+    insert into members (user_id, business_id, role, email) values (u, my_business(), 'device', trim(device_email));
+    return 'added';
+  end if;
+  insert into invites (business_id, email, role) values (my_business(), trim(device_email), 'device')
+    on conflict (business_id, lower(email)) where used_at is null do nothing;
+  return 'invited';
+end $$;
+
+create or replace function remove_device_account(device_email text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if my_role() is distinct from 'owner' then raise exception 'Only the owner can remove a device account'; end if;
+  delete from members where lower(email) = lower(device_email) and role = 'device' and business_id = my_business();
+  update invites set used_at = now() where lower(email) = lower(device_email) and business_id = my_business() and used_at is null;
+end $$;
+
+-- ---------- the product owner's console ----------
+create or replace function admin_check() returns void language plpgsql stable security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'Only the product owner can do this'; end if;
+end $$;
+
+-- All clients with their plan and licence. No sales or private records are shown.
+create or replace function admin_list_clients() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform admin_check();
+  return coalesce((select jsonb_agg(x order by x->>'name') from (
+    select jsonb_build_object(
+      'id', b.id, 'name', b.name, 'type', b.type, 'modules', b.modules, 'plan', b.plan, 'billing', b.billing,
+      'licence_until', b.licence_until, 'status', b.status, 'owner_email', b.owner_email, 'contact_phone', b.contact_phone,
+      'notes', b.notes, 'created_at', b.created_at,
+      'logins', (select count(*) from members m where m.business_id = b.id),
+      'owner_joined', exists (select 1 from members m where m.business_id = b.id and m.role = 'owner'),
+      'last_used', (select max(a.at) from activity_log a where a.business_id = b.id)) as x
+    from businesses b) s), '[]'::jsonb);
+end $$;
+
+create or replace function admin_create_client(p jsonb) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare b uuid; em text := lower(trim(coalesce(p->>'owner_email', '')));
+begin
+  perform admin_check();
+  if coalesce(trim(p->>'name'), '') = '' then raise exception 'Enter the business name'; end if;
+  if em !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'Enter the owner''s email'; end if;
+  if exists (select 1 from members m join auth.users u on u.id = m.user_id where lower(u.email) = em) then
+    raise exception 'That email already belongs to a business. Use another email for this owner.';
+  end if;
+  insert into businesses (name, type, modules, plan, billing, licence_until, status, owner_email, contact_phone, notes)
+  values (trim(p->>'name'), coalesce(nullif(p->>'type', ''), 'shop'), coalesce(p->'modules', '{}'::jsonb), nullif(p->>'plan', ''),
+          nullif(p->>'billing', ''), nullif(p->>'licence_until', '')::date, 'active', em, nullif(p->>'contact_phone', ''), nullif(p->>'notes', ''))
+  returning id into b;
+  insert into invites (business_id, email, role) values (b, em, 'owner');
+  return b;
+end $$;
+
+-- Change a client. Only the keys given are changed.
+create or replace function admin_update_client(p_id uuid, p jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare em text;
+begin
+  perform admin_check();
+  if not exists (select 1 from businesses where id = p_id) then raise exception 'No such client'; end if;
+  update businesses set
+    name          = case when p ? 'name' and trim(p->>'name') <> '' then trim(p->>'name') else name end,
+    type          = case when p ? 'type' then p->>'type' else type end,
+    modules       = case when p ? 'modules' then coalesce(p->'modules', '{}'::jsonb) else modules end,
+    plan          = case when p ? 'plan' then nullif(p->>'plan', '') else plan end,
+    billing       = case when p ? 'billing' then nullif(p->>'billing', '') else billing end,
+    licence_until = case when p ? 'licence_until' then nullif(p->>'licence_until', '')::date else licence_until end,
+    status        = case when p ? 'status' then p->>'status' else status end,
+    contact_phone = case when p ? 'contact_phone' then nullif(p->>'contact_phone', '') else contact_phone end,
+    notes         = case when p ? 'notes' then nullif(p->>'notes', '') else notes end
+  where id = p_id;
+  -- a new owner email: invite it (the old owner login keeps working until removed)
+  em := lower(trim(coalesce(p->>'owner_email', '')));
+  if em <> '' and em is distinct from (select lower(owner_email) from businesses where id = p_id) then
+    update businesses set owner_email = em where id = p_id;
+    insert into invites (business_id, email, role) values (p_id, em, 'owner')
+      on conflict (business_id, lower(email)) where used_at is null do nothing;
+  end if;
+end $$;
+
+revoke all on function is_admin(), claim_product_owner(), join_business(), admin_check(), admin_list_clients(),
+  admin_create_client(jsonb), admin_update_client(uuid, jsonb), add_device_account(text), remove_device_account(text), setup_business(text) from public, anon;
+grant execute on function is_admin(), claim_product_owner(), join_business(), admin_list_clients(),
+  admin_create_client(jsonb), admin_update_client(uuid, jsonb), add_device_account(text), remove_device_account(text), setup_business(text) to authenticated;
+
+select 'Part 8 done' as result,
+  (select count(*) from information_schema.columns where table_name = 'businesses' and column_name in ('type','modules','licence_until')) as business_fields,
+  (select count(*) from pg_proc where proname in ('join_business','admin_create_client','admin_list_clients','admin_update_client','claim_product_owner')) as functions;

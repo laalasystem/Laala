@@ -1,5 +1,5 @@
 -- =====================================================================
--- Capital Grill POS  ·  Database setup (Supabase / PostgreSQL)
+-- BizDesk  ·  Database setup (Supabase / PostgreSQL)
 -- Run this ONCE in Supabase: SQL Editor → New query → paste → Run.
 -- Safe to run again: it only creates what is missing.
 -- =====================================================================
@@ -208,6 +208,7 @@ begin
 end $$;
 
 -- The owner adds the shared device account (created in Supabase → Authentication → Add user).
+drop function if exists add_device_account(text);
 create or replace function add_device_account(device_email text) returns void
 language plpgsql security definer set search_path = public as $$
 declare u uuid;

@@ -51,8 +51,8 @@ acts.tb_walkgo = () => {
 
 
 // ---------- floor map ----------
-let mapMode = (() => { try { return localStorage.getItem('cgpos-map') === '1'; } catch (e) { return false; } })(), arranging = false;
-acts.tb_mode = () => { mapMode = !mapMode; arranging = false; try { localStorage.setItem('cgpos-map', mapMode ? '1' : '0'); } catch (e) {} render(); };
+let mapMode = (() => { try { return localStorage.getItem('bd-map') === '1'; } catch (e) { return false; } })(), arranging = false;
+acts.tb_mode = () => { mapMode = !mapMode; arranging = false; try { localStorage.setItem('bd-map', mapMode ? '1' : '0'); } catch (e) {} render(); };
 acts.tb_arrange = () => { arranging = !arranging; if (!arranging) toast('Table positions saved'); render(); };
 function floorMap(list, cardFn) {
   const placed = list.some(t => Number(t.y) > 0);
