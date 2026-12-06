@@ -12,6 +12,7 @@ import { accountOf } from './shifts.js';
 import { insuranceOwed } from './insurance.js';
 import { bookingsLeft } from './salon.js';
 import { repairsReady } from './phoneshop.js';
+import { lowFloat, balances as momoBal } from './momo.js';
 import { oldTabs, lastNightCount, emptiesNow } from './bar.js';
 
 const MOMO = ['Orange Money', 'MTN MoMo'];
@@ -45,6 +46,7 @@ export function alerts() {
   }
   if (MOD.has('tabs')) { const ot = oldTabs(); if (ot.length) out.push({ kind: 'warn', title: `${ot.length} tab${ot.length === 1 ? ' is' : 's are'} still open from last night`, body: ot.slice(0, 3).map(o => `${o.table_label} ${usd(o.total_usd)}`).join(', '), go: 'tables' }); }
   if (MOD.has('nightcount')) { const nc = lastNightCount(); if (nc && Number(nc.missing_usd) > 0.004 && Date.now() - new Date(nc.at) < 36 * 3600000) out.push({ kind: 'bad', title: `Night count: ${usd(nc.missing_usd)} of drinks missing`, body: nc.lines.filter(l => l.diff < 0).slice(0, 4).map(l => `${-l.diff} ${l.name}`).join(', '), go: 'nightcount' }); }
+  if (MOD.has('agent')) { const lf = lowFloat(); if (lf.length) out.push({ kind: 'warn', title: 'Mobile money running low', body: lf.map(x => `${x.n} ${x.c === 'LRD' ? lrd(x.v) : usd(x.v)}`).join(', '), go: 'agent' }); if (!momoBal().counted) out.push({ kind: 'info', title: 'Count your mobile money balances', body: 'Enter the float on each line and the cash, once, to start.', go: 'agent' }); }
   const errs = (S.meta.syncErrors || []).length;
   if (errs) out.push({ kind: 'bad', title: 'Some changes could not upload', body: errs + ' change(s). Open Settings → Device & sync.', go: 'settings' });
   return out;

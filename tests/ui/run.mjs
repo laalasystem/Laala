@@ -563,6 +563,51 @@ try {
     (select coalesce(sum(amount),0)::numeric from payments where repair_id is not null) rp`);
   ok(pdb[0].s === 4 && pdb[0].sold === 1 && pdb[0].r === 2 && Number(pdb[0].rp) === 40, 'IMEIs, sales, repairs and repair payments upload');
 
+  // ---- mobile money agent: float, cash in / out, commission ----
+  await addClient('Quick Cash Agent', 'momo', 'owner9@momo.test', {});
+  const mo = await setupOwner('Peter Flomo', 'owner9@momo.test', '9999');
+  const Mo = mo.page;
+  ok((await navOf(Mo)).includes('Mobile money'), 'a mobile money agent gets the Mobile money screen');
+  ok((await Mo.textContent('.today')).includes('Count your mobile money balances'), 'Today asks the agent to count their balances first');
+  await Mo.click('nav.nav a[data-v=settings]'); await Mo.click('[data-act=st_tab][data-v=agent]');
+  await Mo.fill('#ag-in', '0.5'); await Mo.fill('#ag-out', '1'); await Mo.fill('#ag-lowl', '20000');
+  await Mo.click('[data-act=ag_save]'); await Mo.waitForSelector('text=Saved');
+  await Mo.click('nav.nav a[data-v=agent]');
+  await Mo.click('[data-act=mm_count]');
+  await Mo.fill('#mc-Orange-LRD', '50000'); await Mo.fill('#mc-MTN-LRD', '20000'); await Mo.fill('#mc-Cash-LRD', '100000'); await Mo.fill('#mc-Cash-USD', '200');
+  await Mo.click('[data-act=mm_countgo]');
+  const mmTx = async (kind, n, amt, phone = '0777 000 111') => {
+    await Mo.click(`[data-act=mm_new][data-v=${kind}]`);
+    await Mo.click(`[data-act=mm_net][data-v=${n}]`);
+    await Mo.waitForFunction(() => document.activeElement && document.activeElement.id === 'mm-amt');
+    await Mo.fill('#mm-amt', String(amt)); await Mo.dispatchEvent('#mm-amt', 'input');
+    if (await Mo.locator('#mm-phone').count()) await Mo.fill('#mm-phone', phone);
+    await Mo.fill('#mm-ref', 'TX' + Date.now());
+    await Mo.click('[data-act=mm_save]');
+  };
+  await mmTx('cash_in', 'Orange', 10000);
+  await Mo.waitForSelector('#modal .ov', { state: 'detached' });
+  await mmTx('cash_in', 'MTN', 30000);
+  await Mo.waitForSelector('#mm-msg:has-text("Not enough MTN float")');
+  ok(true, 'a L$30,000 cash in on MTN is refused when the MTN float is only L$20,000');
+  await Mo.click('#modal [data-act=mclose]');
+  await mmTx('float_buy', 'MTN', 50000);
+  await Mo.waitForSelector('#modal .ov', { state: 'detached' });
+  await mmTx('cash_out', 'Orange', 15000);
+  await Mo.waitForSelector('#modal .ov', { state: 'detached' });
+  const bal = async k => (await Mo.textContent('#bal-' + k)).replace(/\s+/g, ' ');
+  ok((await bal('Orange-LRD')).includes('L$55,000') && (await bal('MTN-LRD')).includes('L$70,000') && (await bal('Cash-LRD')).includes('L$45,000'), 'balances move: Orange L$55,000, MTN L$70,000, cash L$45,000');
+  ok((await Mo.textContent('#mm-comm')).includes('L$200'), 'commission today: 0.5% of L$10,000 + 1% of L$15,000 = L$200');
+  await mmTx('cash_out', 'Orange', 30000);
+  await Mo.waitForSelector('#modal .ov', { state: 'detached' });
+  ok((await Mo.textContent('.warnbox')).includes('Cash L$'), 'cash down to L$15,000 shows a "running low" warning');
+  await shot(Mo, '29-momo-agent');
+  await Mo.click('nav.nav a[data-v=today]');
+  ok((await Mo.textContent('.today')).includes('Mobile money running low'), 'Today warns that cash is running low');
+  await synced(Mo);
+  const mdb = await db(`select count(*)::int n, coalesce(sum(commission),0)::numeric c from momo_tx`);
+  ok(mdb[0].n === 5 && Number(mdb[0].c) === 500, 'the agent transactions upload (5 rows, L$500 commission)');
+
   // ---- boutique: sizes and colours ----
   await addClient('Kiki Fashion', 'boutique', 'owner4@fashion.test', {});
   const bq = await setupOwner('Kiki Doe', 'owner4@fashion.test', '2222');
