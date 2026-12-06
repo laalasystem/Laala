@@ -13,12 +13,13 @@ import * as MOD from '../modules.js';
 import { pickVariant, askRx, leftOf } from './products.js';
 import { layawayStart, pickUnit, unitPrice, setWholesale } from './extras.js';
 import { onlyExpired } from './stock.js';
+import { tabOk } from './bar.js';
 
 let draft = null;   // a new bill that has no items yet
 
 export function openOrder(id, d) {
   A.orderId = id; draft = id ? null : d; A.view = 'order'; A.sheet = false; A.q = '';
-  if (!A.area) A.area = 'Food';
+  if (!A.area || !id) A.area = M.areas()[0];
   render();
 }
 const order = () => A.orderId ? S.get('orders', A.orderId) : null;
@@ -35,7 +36,7 @@ function ensureOrder() {
   let o = order(); if (o) return o;
   const me = A.user, st = M.settings();
   o = S.save('orders', {
-    number: M.nextNumber(), status: 'open', table_id: draft.table_id, table_label: draft.table_label, place: draft.place,
+    number: M.nextNumber(), status: 'open', table_id: draft.table_id, table_label: draft.table_label, place: draft.place, tab: draft.tab || null,
     server_id: me.role === 'server' ? me.id : null, server_name: me.role === 'server' ? me.name : '',
     guests: null, discount_pct: 0, service_pct: Number(st.service) || 0, tax_pct: Number(st.tax) || 0,
     rate: M.rate(), total_usd: 0, total_lrd: 0, opened_at: nowIso(),
@@ -53,7 +54,7 @@ function itemsGrid() {
     .sort((a, b) => (a.sort || 0) - (b.sort || 0));
   if (!list.length) return '<p class="empty">No items here.</p>';
   const retail = MOD.isRetail();
-  return list.map(m => `<button class="it" data-act="it_add" data-id="${m.id}"><span>${esc(m.name)}</span>${M.specialNow(m) != null ? `<b><s class="mut small" style="font-weight:600">${money(m.price, m.currency)}</s> ${money(M.priceNow(m), m.currency)}</b><i class="hh">Special</i>` : `<b>${m.was_price ? `<s class="mut small" style="font-weight:600">${money(m.was_price, m.currency)}</s> ` : ''}${money(m.price, m.currency)}</b>`}${counts[m.id] ? `<i class="q">${counts[m.id]}</i>` : ''}${retail && m.stock_item_id ? (n => `<small class="left${n <= 0 ? ' none' : ''}">${n <= 0 ? 'none left' : (Math.round(n * 100) / 100) + ' left'}</small>`)(leftOf(m)) : ''}</button>`).join('');
+  return list.map(m => `<button class="it" data-act="it_add" data-id="${m.id}"><span>${esc(m.name)}</span>${M.priceNow(m) !== Number(m.price) ? `<b><s class="mut small" style="font-weight:600">${money(m.price, m.currency)}</s> ${money(M.priceNow(m), m.currency)}</b><i class="hh">${M.specialNow(m) != null ? 'Special' : 'Happy hour'}</i>` : `<b>${m.was_price ? `<s class="mut small" style="font-weight:600">${money(m.was_price, m.currency)}</s> ` : ''}${money(m.price, m.currency)}</b>`}${counts[m.id] ? `<i class="q">${counts[m.id]}</i>` : ''}${retail && m.stock_item_id ? (n => `<small class="left${n <= 0 ? ' none' : ''}">${n <= 0 ? 'none left' : (Math.round(n * 100) / 100) + ' left'}</small>`)(leftOf(m)) : ''}</button>`).join('');
 }
 
 function ticketHtml() {
@@ -95,6 +96,7 @@ export function vOrder() {
     <div class="row" style="flex-wrap:wrap">${A.view === 'sell' ? '' : `<button class="btn sm" data-act="od_back" style="flex:none">← ${M.home() === 'tables' ? 'Tables' : 'Till'}</button>`}
       <div class="chips" style="flex:1">${(M.areas().length > 1 ? M.areas() : []).map(a => `<button class="chip${A.area === a && !A.q ? ' on' : ''}" data-act="od_area" data-v="${a}">${a}</button>`).join('')}</div></div>
     ${A.view === 'sell' && MOD.isRetail() && A.user.role !== 'server' ? '<div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn sm" style="flex:none" data-act="ex_start">Exchange or return</button></div>' : ''}
+    ${(h => h ? `<div class="info" id="hh-on" style="margin:8px 0">🍻 Happy hour: ${h.pct}% off ${esc((h.area || 'drinks').toLowerCase())} until ${esc(h.to)}</div>` : '')(M.happyNow(null))}
     <input class="search" type="search" placeholder="${MOD.has('barcode') ? 'Scan a barcode or search' : 'Search'}" value="${esc(A.q)}" data-in="od_q" data-enter="od_scan" autocomplete="off">
     ${A.q ? '' : `<div class="chips" style="margin-bottom:10px"><button class="chip${!A.cat ? ' on' : ''}" data-act="od_cat" data-v="">All</button>${cats.map(c => `<button class="chip${A.cat === c.id ? ' on' : ''}" data-act="od_cat" data-v="${c.id}">${esc(c.name)}</button>`).join('')}</div>`}
     <div class="items" id="od-items">${itemsGrid()}</div></section>
@@ -142,12 +144,13 @@ acts.it_add = async el => {
   if (rx) { o.rx = [...(o.rx || []), rx]; S.save('orders', o); M.log('Recorded a prescription', `${m.name} · ${rx.patient} · ${rx.doctor}`); }
   const per = unit === 'carton' ? Number(m.pack_size) : null;
   const price = MOD.isRetail() ? unitPrice(m, unit, o.wholesale) : M.priceNow(m);
+  if (!(await tabOk(o, price / (m.currency === 'LRD' ? M.rate() : 1)))) return;
   const ex = M.orderLines(o.id).find(l => l.item_id === m.id && (l.variant || null) === variant && (Number(l.per) || null) === per && !l.void && !Number(l.sent_qty) && !l.note && Number(l.price) === price);
   if (ex) { ex.qty = Number(ex.qty) + 1; S.save('order_items', ex); }
   else S.save('order_items', { order_id: o.id, item_id: m.id, name: variant ? `${m.name} (${variant})` : per ? `${m.name} (carton of ${per})` : m.name, variant, per, qty: 1, price, currency: m.currency, area: m.area, station: m.station, options: [], note: '', sent_qty: 0, void: false });
   M.refreshTotals(o); refresh();
 };
-acts.ln_inc = el => { const l = S.get('order_items', el.dataset.id); if (!l) return; l.qty = Number(l.qty) + 1; S.save('order_items', l); M.refreshTotals(order()); refresh(); };
+acts.ln_inc = async el => { const l = S.get('order_items', el.dataset.id); if (!l) return; if (!(await tabOk(order(), Number(l.price) / (l.currency === 'LRD' ? M.rate() : 1)))) return; l.qty = Number(l.qty) + 1; S.save('order_items', l); M.refreshTotals(order()); refresh(); };
 acts.ln_dec = async el => {
   const l = S.get('order_items', el.dataset.id); if (!l) return;
   const sent = Number(l.sent_qty || 0);

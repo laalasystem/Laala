@@ -10,6 +10,7 @@ import { dayMoney, closeDay } from './money.js';
 import { lowStock, expiringSoon, lowSizes } from './stock.js';
 import { accountOf } from './shifts.js';
 import { insuranceOwed } from './insurance.js';
+import { oldTabs, lastNightCount, emptiesNow } from './bar.js';
 
 const MOMO = ['Orange Money', 'MTN MoMo'];
 const lastDays = n => { const out = [], t = new Date(M.today() + 'T12:00:00'); for (let i = n - 1; i >= 0; i--) { const d = new Date(t); d.setDate(t.getDate() - i); out.push(d.toISOString().slice(0, 10)); } return out; };
@@ -40,6 +41,8 @@ export function alerts() {
     const days = Math.ceil((new Date(b.licence_until + 'T23:59:59') - Date.now()) / 86400000);
     if (days <= 7) out.push({ kind: days < 0 ? 'bad' : 'warn', title: days < 0 ? 'Your licence has ended' : `Your licence ends in ${days} day${days === 1 ? '' : 's'}`, body: 'Renew with Orange Money or MTN MoMo to keep selling without stopping.', go: 'settings' });
   }
+  if (MOD.has('tabs')) { const ot = oldTabs(); if (ot.length) out.push({ kind: 'warn', title: `${ot.length} tab${ot.length === 1 ? ' is' : 's are'} still open from last night`, body: ot.slice(0, 3).map(o => `${o.table_label} ${usd(o.total_usd)}`).join(', '), go: 'tables' }); }
+  if (MOD.has('nightcount')) { const nc = lastNightCount(); if (nc && Number(nc.missing_usd) > 0.004 && Date.now() - new Date(nc.at) < 36 * 3600000) out.push({ kind: 'bad', title: `Night count: ${usd(nc.missing_usd)} of drinks missing`, body: nc.lines.filter(l => l.diff < 0).slice(0, 4).map(l => `${-l.diff} ${l.name}`).join(', '), go: 'nightcount' }); }
   const errs = (S.meta.syncErrors || []).length;
   if (errs) out.push({ kind: 'bad', title: 'Some changes could not upload', body: errs + ' change(s). Open Settings → Device & sync.', go: 'settings' });
   return out;
@@ -73,6 +76,7 @@ export function vToday() {
       <div class="card tile"><span class="td-lab">Cash in drawer</span><b class="num">${usd(m.expectU)}</b><span class="mut small">+ ${lrd(m.expectL)}</span></div>
       <div class="card tile"><span class="td-lab">Mobile money</span><b class="num">${M.showMain(momoU, r)}</b><span class="mut small">Orange + MTN</span></div>
       ${MOD.has('credit') ? `<button class="card tile" data-act="sh_nav" data-v="money"><span class="td-lab">Customers owe you</span><b class="num">${M.showMain(owed, r)}</b><span class="mut small">${ow.length} customer${ow.length === 1 ? '' : 's'}</span></button>` : ''}
+      ${MOD.has('empties') ? (n => `<button class="card tile" data-act="sh_nav" data-v="empties"><span class="td-lab">Crates with customers</span><b class="num">${n.outCrates}</b><span class="mut small">Empties</span></button>`)(emptiesNow()) : ''}
       ${MOD.has('insurance') ? `<button class="card tile" data-act="sh_nav" data-v="claims"><span class="td-lab">Insurance owes you</span><b class="num">${M.showMain(insuranceOwed(), r)}</b><span class="mut small">Claims</span></button>` : ''}
       <button class="card tile${low ? ' hot' : ''}" data-act="sh_nav" data-v="stock"><span class="td-lab">Running low</span><b class="num">${low} item${low === 1 ? '' : 's'}</b><span class="mut small">Tap to see</span></button>
     </div>

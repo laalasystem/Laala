@@ -348,6 +348,83 @@ try {
   const ip = await db(`select count(*)::int n from payments where method = 'Insurance' and claim_id is not null and insurer = 'Liberty Health'`);
   ok(cl.length === 1 && cl[0].status === 'paid' && Number(cl[0].paid_usd) === 10 && ip[0].n === 1, 'the claim and its payment upload to the online database');
 
+  // ---- bar: tabs, happy hour, gate, crates and empties, night count ----
+  await addClient('Mama Liberia Bar', 'bar', 'owner6@bar.test', {});
+  const br = await setupOwner('Ma Musu', 'owner6@bar.test', '6666');
+  const Br = br.page;
+  const bnav = await navOf(Br);
+  ok(['Tables', 'Gate', 'Crates and empties', 'Night count'].every(x => bnav.includes(x)), 'a bar gets Tables, Gate, Crates and empties and Night count: ' + bnav.join(', '));
+  await local(Br, async () => {
+    const S = await import('/js/store.js');
+    const cat = S.all('categories', c => c.name === 'Beer')[0];
+    for (const [name, price, n] of [['Club Beer', 1.5, 48], ['Guinness', 2, 24]]) {
+      const si = S.save('stock_items', { name, unit: 'bottle', reorder_level: 6, cost: 0.8, cost_currency: 'USD', active: true });
+      S.save('menu_items', { name, category_id: cat.id, area: 'Drinks', station: 'bar', price, currency: 'USD', options: [], active: true, sort: 0, stock_item_id: si.id, stock_per_sale: 1 });
+      S.save('stock_moves', { stock_item_id: si.id, kind: 'purchase', qty: n, cost: 0.8, ref: 'Opening', by_name: 'test', at: new Date().toISOString() });
+    }
+  });
+  await Br.click('nav.nav a[data-v=settings]'); await Br.click('[data-act=st_tab][data-v=bar]');
+  await Br.check('#bb-hon'); await Br.fill('#bb-hfrom', '00:00'); await Br.fill('#bb-hto', '23:59'); await Br.fill('#bb-hpct', '20');
+  await Br.fill('#bb-tab', '5'); await Br.fill('#bb-crate', '500'); await Br.fill('#bb-bottle', '25');
+  await Br.fill('#bb-gate', 'Regular, 500, L$\nVIP, 5, US$\nLadies, 0');
+  await Br.click('[data-act=bb_save]'); await Br.waitForSelector('text=Saved');
+  await shot(Br, '19-bar-settings');
+  // a tab with a limit, at happy hour prices
+  await Br.click('nav.nav a[data-v=tables]');
+  await Br.click('[data-act=tab_new]');
+  await Br.fill('#tab-name', 'Big Joe'); await Br.fill('#tab-phone', '0777 123 456');
+  ok((await Br.inputValue('#tab-limit')) === '5', 'a new tab starts with the usual limit from Settings');
+  await Br.click('[data-act=tab_go]');
+  await Br.waitForSelector('#hh-on');
+  ok((await Br.textContent('#hh-on')).includes('20% off'), 'the till shows happy hour is on');
+  ok((await Br.textContent('.it:has-text("Club Beer")')).includes('$1.20'), 'Club Beer is $1.20 at happy hour instead of $1.50');
+  for (let i = 0; i < 5; i++) await Br.click('.it:has-text("Club Beer")');
+  await Br.waitForSelector('.ln .ctl span:text-is("5")');
+  const tabO = await local(Br, async () => (await import('/js/store.js')).all('orders', o => o.tab)[0]);
+  ok(tabO.table_label === 'Big Joe' && tabO.tab.limit === 5 && tabO.tab.ok === 'Ma Musu' && Math.abs(tabO.total_usd - 6) < 0.01, 'going over the $5 tab limit needs a manager, and who allowed it is saved ($' + tabO.total_usd + ')');
+  await shot(Br, '20-bar-tab');
+  await Br.click('[data-act=od_back]');
+  ok((await Br.textContent('#main')).includes('Big Joe') && (await Br.textContent('#main')).includes('over'), 'the tab shows on Tables, marked over its limit');
+  // gate
+  await Br.click('nav.nav a[data-v=gate]');
+  await Br.click('[data-act=gt_n][data-v="1"]'); await Br.click('[data-act=gt_n][data-v="1"]');
+  await Br.click('[data-act=gt_in][data-i="0"]');
+  await Br.waitForFunction(() => document.querySelector('#gt-people')?.textContent === '3');
+  await Br.click('[data-act=gt_in][data-i="2"]');
+  await Br.waitForFunction(() => document.querySelector('#gt-people')?.textContent === '4');
+  ok((await Br.textContent('#main')).includes('Regular 3') && (await Br.textContent('#main')).includes('Ladies 1') && (await Br.textContent('#gt-money')).includes('L$1,500'), 'the gate counts 3 Regular and 1 Ladies tonight, L$1,500');
+  await shot(Br, '21-bar-gate');
+  // crates and empties
+  await Br.click('nav.nav a[data-v=empties]');
+  await Br.click('[data-act=em_count]'); await Br.fill('#em-c', '10'); await Br.click('[data-act=em_countgo]');
+  await Br.click('[data-act=em_out]');
+  await Br.fill('#em-name', 'Kollie'); await Br.fill('#em-phone', '0886 222 333'); await Br.fill('#em-c', '2'); await Br.fill('#em-b', '4');
+  ok((await Br.inputValue('#em-amt')) === '1100', 'the deposit fills in by itself: 2 crates and 4 bottles = L$1,100');
+  await Br.click('[data-act=em_outgo]');
+  await Br.waitForSelector('[data-act=em_back]');
+  ok((await Br.textContent('#em-out')).includes('2 crates'), 'Kollie has 2 crates out');
+  await shot(Br, '22-bar-empties');
+  await Br.click('[data-act=em_back]');
+  await Br.fill('#em-b', '3'); await Br.fill('#em-amt', '1075');
+  await Br.click('[data-act=em_backgo]');
+  await Br.waitForSelector('text=No crates out with customers');
+  ok((await Br.textContent('#em-here')).includes('12 crates') && (await Br.textContent('#em-here')).includes('3 bottles'), 'after he brings them back there are 12 crates and 3 bottles here');
+  // night count
+  await Br.click('nav.nav a[data-v=nightcount]');
+  const should = await Br.textContent('tbody tr:first-child td:nth-child(2)');
+  await Br.fill('#nc-0', String(Number(should) - 2));
+  await Br.click('[data-act=nc_save]');
+  await Br.waitForSelector('#modal .warnbox');
+  ok((await Br.textContent('#modal .warnbox')).includes('$3.00'), '2 bottles of Club Beer missing = $3.00 missing');
+  await shot(Br, '23-bar-night-count');
+  await Br.click('#modal [data-act=mclose]');
+  await Br.click('nav.nav a[data-v=today]');
+  ok((await Br.textContent('.today')).includes('Night count: $3.00'), 'Today warns the owner about the missing drinks');
+  await synced(Br);
+  const bdb = await db(`select (select count(*)::int from empties) e, (select count(*)::int from night_counts) n, (select count(*)::int from orders where tab is not null) t,
+    (select coalesce(sum(amount),0)::numeric from payments where empties_id is not null) dep, (select coalesce(sum(amount),0)::numeric from payments p join orders o on o.id = p.order_id where o.place = 'Gate') gate`);
+  ok(bdb[0].e === 3 && bdb[0].n === 1 && bdb[0].t === 1 && Number(bdb[0].dep) === 25 && Number(bdb[0].gate) === 1500, 'tabs, empties, night count and gate money upload (deposit kept L$' + bdb[0].dep + ', gate L$' + bdb[0].gate + ')');
+
   // ---- boutique: sizes and colours ----
   await addClient('Kiki Fashion', 'boutique', 'owner4@fashion.test', {});
   const bq = await setupOwner('Kiki Doe', 'owner4@fashion.test', '2222');

@@ -14,13 +14,14 @@ import { APP } from '../config.js';
 
 export const goTab = t => { tab = t; };
 let tab = 'business';
-const TABS = () => [['business', 'Business'], ['staff', 'Staff'], ...(MOD.has('tables') ? [['tables', 'Tables']] : []), ['menu', MOD.itemsWord()], ...(MOD.has('events') ? [['bailey', 'Events brand']] : []), ['device', 'Device & sync'], ['import', 'Restore backup']];
+import { barSettings } from './bar.js';
+const TABS = () => [['business', 'Business'], ['staff', 'Staff'], ...(MOD.has('tables') ? [['tables', 'Tables']] : []), ['menu', MOD.itemsWord()], ...(MOD.has('events') ? [['bailey', 'Events brand']] : []), ...(['tabs', 'empties', 'gate', 'happyhour'].some(x => MOD.has(x)) ? [['bar', 'Bar']] : []), ['device', 'Device & sync'], ['import', 'Restore backup']];
 
 export function vSettings() {
   if (!TABS().some(t => t[0] === tab)) tab = 'business';
   return `<div class="page-h"><h1>Settings</h1></div>
     <div class="chips" style="margin-bottom:16px">${TABS().map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="st_tab" data-v="${k}">${l}</button>`).join('')}</div>
-    ${({ business, staff, tables, menu, device, import: importPanel, bailey })[tab]()}`;
+    ${({ business, staff, tables, menu, device, import: importPanel, bailey, bar: barSettings })[tab]()}`;
 }
 acts.st_tab = el => { tab = el.dataset.v; render(); };
 

@@ -43,7 +43,21 @@ export function specialNow(m, d = new Date()) {
   if (sp.days && sp.days.length && !sp.days.includes(d.getDay())) return null;
   return Number(sp.price);
 }
-export const priceNow = m => { const p = specialNow(m); return p == null ? Number(m.price) : p; };
+// Bar happy hour for the whole business: settings.happy = { on, from, to, days, pct, area: 'Drinks' }.
+export function happyNow(m, d = new Date()) {
+  const h = settings().happy; if (!h || !h.on || !(Number(h.pct) > 0) || !MOD.has('happyhour')) return null;
+  if (m && h.area && m.area !== h.area) return null;
+  const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  if (hm < (h.from || '00:00') || hm >= (h.to || '23:59')) return null;
+  if (h.days && h.days.length && !h.days.includes(d.getDay())) return null;
+  return h;
+}
+export const priceNow = m => {
+  const p = specialNow(m); if (p != null) return p;
+  const h = happyNow(m); if (!h) return Number(m.price);
+  const v = Number(m.price) * (1 - Number(h.pct) / 100);
+  return m.currency === 'LRD' ? Math.round(v / 5) * 5 : Math.round(v * 100) / 100;
+};
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const DEFAULTS = {
   pts: 5,

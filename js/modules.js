@@ -23,12 +23,17 @@ export const MODULES = {
   tailoring:{ label: 'Tailoring orders', note: 'Measurements, sewing stages and a WhatsApp message when it is ready.' },
   cartons:  { label: 'Pieces and cartons', note: 'Sell one piece or a whole carton; stock is counted in pieces.' },
   wholesale:{ label: 'Wholesale prices', note: 'A lower price for wholesale customers and shops that buy to resell.' },
+  tabs:     { label: 'Tabs', note: 'Open a tab in a customer\'s name with a spending limit.' },
+  empties:  { label: 'Crates and empties', note: 'Crate and bottle deposits from customers, empties sent back to the supplier.' },
+  nightcount:{ label: 'Night count', note: 'Count the bottles at closing and see what is missing.' },
+  gate:     { label: 'Gate fees', note: 'Charge entry at the door and count people in.' },
+  happyhour:{ label: 'Happy hour', note: 'Drinks cheaper at set hours, priced by the till.' },
 };
 
 // What each business type starts with. "areas" are the groups on the selling screen.
 export const TYPES = {
   restaurant:  { label: 'Restaurant', word: 'Menu', areas: ['Food', 'Drinks'], modules: ['tables', 'kitchen', 'bar', 'online', 'invoices', 'rewards', 'credit'] },
-  bar:         { label: 'Bar', word: 'Menu', areas: ['Drinks', 'Food'], modules: ['tables', 'bar', 'rewards', 'credit'] },
+  bar:         { label: 'Bar', word: 'Menu', areas: ['Drinks', 'Food'], modules: ['tables', 'bar', 'tabs', 'empties', 'nightcount', 'gate', 'happyhour', 'rewards', 'credit'] },
   lodge:       { label: 'Lodge or guest house', word: 'Price list', areas: ['Rooms', 'Food', 'Drinks'], modules: ['rooms', 'credit', 'invoices'] },
   hotel:       { label: 'Hotel', word: 'Price list', areas: ['Rooms', 'Food', 'Drinks'], modules: ['rooms', 'tables', 'kitchen', 'bar', 'online', 'invoices', 'rewards', 'credit'] },
   shop:        { label: 'Shop or store', word: 'Products', areas: ['Products'], modules: ['barcode', 'cartons', 'credit', 'invoices'] },

@@ -4,6 +4,8 @@ import * as M from '../model.js';
 import { $, esc, usd, lrd, ago, mins, tm, dtm, toast } from '../util.js';
 import { A, acts, render, openModal, closeModal, mhead } from '../ui.js';
 import { openOrder } from './order.js';
+import * as MOD from '../modules.js';
+import { tabLine } from './bar.js';
 
 const openOrders = () => S.all('orders', o => o.status === 'open');
 
@@ -23,13 +25,13 @@ export function vTables() {
     if (!o) return `<button class="tbl${bk ? ' rsv' : ''}" data-act="tb_open" data-id="${id}"><b>${esc(label)}</b><span class="meta">${bk ? 'Booked ' + tm(bk.at) + ' · ' + esc(bk.name) : esc(sub) + ' · free'}</span></button>`;
     const late = mins(o.opened_at) > 120;
     return `<button class="tbl busy${late ? ' late' : ''}" data-act="tb_order" data-id="${o.id}"><b>${esc(label)}</b>
-      <span><span class="amt num">${usd(o.total_usd)}</span><br><span class="meta">${esc(o.server_name || '—')} · ${ago(o.opened_at)}</span></span></button>`;
+      <span><span class="amt num">${usd(o.total_usd)}</span><br><span class="meta">${o.tab ? esc(tabLine(o)) + ' · ' : ''}${esc(o.server_name || '—')} · ${ago(o.opened_at)}</span></span></button>`;
   };
   const busyN = open.length, owed = open.reduce((a, o) => a + Number(o.total_usd || 0), 0);
   return `<div class="page-h"><div><h1>Tables</h1><span class="mut small">${busyN} open bill${busyN === 1 ? '' : 's'} · ${usd(owed)} on the floor</span></div>
-    <div class="row" style="flex:none;flex-wrap:wrap"><button class="btn" data-act="rv_list">Bookings${todayN ? ' (' + todayN + ' today)' : ''}</button><button class="btn" data-act="tb_mode">${mapMode ? 'List view' : 'Floor map'}</button><button class="btn" data-act="tb_walkin">+ Walk-in / takeaway</button>${M.isMgr(A.user) ? '<button class="btn" data-act="tq_print">🖨 Print table numbers</button>' : ''}</div></div>
+    <div class="row" style="flex:none;flex-wrap:wrap"><button class="btn" data-act="rv_list">Bookings${todayN ? ' (' + todayN + ' today)' : ''}</button><button class="btn" data-act="tb_mode">${mapMode ? 'List view' : 'Floor map'}</button>${MOD.has('tabs') ? '<button class="btn pri" data-act="tab_new">+ Open a tab</button>' : ''}<button class="btn" data-act="tb_walkin">+ Walk-in / takeaway</button>${M.isMgr(A.user) ? '<button class="btn" data-act="tq_print">🖨 Print table numbers</button>' : ''}</div></div>
     <div class="chips">${places.map(p => `<button class="chip${A.place === p ? ' on' : ''}" data-act="tb_place" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div>
-    ${loose.length ? `<div class="area-h"><h3>Walk-in, takeaway and other bills</h3><span class="tag">${loose.length}</span></div><div class="tgrid">${loose.map(o => card(o, o.table_label || o.number)).join('')}</div>` : ''}
+    ${loose.length ? `<div class="area-h"><h3>${MOD.has('tabs') ? 'Tabs, walk-ins and other bills' : 'Walk-in, takeaway and other bills'}</h3><span class="tag">${loose.length}</span></div><div class="tgrid">${loose.map(o => card(o, o.table_label || o.number)).join('')}</div>` : ''}
     ${areas.map(a => `<div class="area-h"><h3>${esc(a)}</h3><span class="tag">${shown.filter(t => t.area === a && byTable.has(t.id)).length} busy</span>${mapMode && M.isMgr(A.user) ? `<button class="btn sm ${arranging ? 'go' : 'ghost'}" data-act="tb_arrange">${arranging ? 'Done arranging' : 'Arrange tables'}</button>` : ''}</div>
       ${mapMode ? floorMap(shown.filter(t => t.area === a), t => card(byTable.get(t.id), t.name, t.seats + ' seats', t.id)) : `<div class="tgrid">${shown.filter(t => t.area === a).map(t => card(byTable.get(t.id), t.name, t.seats + ' seats', t.id)).join('')}</div>`}`).join('')}
     ${!tables.length ? '<p class="empty">No tables yet. Add them in Settings → Tables.</p>' : ''}`;
