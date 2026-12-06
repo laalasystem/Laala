@@ -27,12 +27,49 @@ export function dayMoney(d) {
 }
 
 export const goTab = t => { mtab = t; };
-let mtab = 'day';
+let mtab = 'overview', mper = 'today';
 acts.mo_tab = el => { mtab = el.dataset.v; render(); };
+acts.mo_per = el => { mper = el.dataset.v; render(); };
+// Days in a period, oldest first: today, this week (from Monday) or this month.
+function periodDays(p) {
+  const t = M.today(), out = [];
+  const start = new Date(t + 'T12:00:00');
+  if (p === 'week') start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  if (p === 'month') start.setDate(1);
+  for (const d = new Date(start); d.toISOString().slice(0, 10) <= t; d.setDate(d.getDate() + 1)) out.push(d.toISOString().slice(0, 10));
+  return out;
+}
+// Money in, money out and what you made, in plain words.
+function vOverview(tabs) {
+  const D = periodDays(mper), r = M.rate(), ms = D.map(dayMoney);
+  const inUsd = ms.reduce((a, m) => a + m.pays.reduce((b, p) => b + M.payUsd(p), 0), 0);
+  const exps = ms.flatMap(m => m.exp);
+  const expUsd = e => Number(e.amount) / (e.currency === 'LRD' ? r : 1);
+  const outUsd = exps.reduce((a, e) => a + expUsd(e), 0), made = inUsd - outUsd;
+  const mix = {}; for (const m of ms) for (const p of m.pays) { const k = p.method === 'Cash' ? 'Cash' : p.method; mix[k] = (mix[k] || 0) + M.payUsd(p); }
+  const mixRows = Object.entries(mix).sort((a, b) => b[1] - a[1]), mixMax = Math.max(1, ...mixRows.map(x => x[1]));
+  const grp = {}; for (const e of exps) { const k = /^Supplier/.test(e.description) ? 'Suppliers' : /^Salary/.test(e.description) ? 'Staff pay' : e.description; grp[k] = (grp[k] || 0) + expUsd(e); }
+  const till = ['owner', 'manager', 'cashier'].includes(A.user.role);
+  return `<div class="page-h"><h1>Money</h1>${till ? '<button class="btn" data-act="ex_new">Add money out</button>' : ''}</div>${tabs}
+    <div class="seg" style="margin-bottom:14px">${[['today', 'Today'], ['week', 'This week'], ['month', 'Month']].map(([k, l]) => `<button class="${mper === k ? 'on' : ''}" data-act="mo_per" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="grid2" style="gap:14px;align-items:start">
+    <div class="card made">
+      <div class="mrow"><span>Money in</span><b class="num">${M.showMain(inUsd, r)}</b></div>
+      <div class="mrow"><span>Money out</span><b class="num out">− ${M.showMain(outUsd, r)}</b></div>
+      <div class="sep"></div>
+      <div class="mrow big"><span>What you made</span><b class="num ${made < 0 ? 'out' : 'in'}">${M.showMain(made, r)}</b></div>
+      <div class="mut small" style="text-align:right">${M.showOther(made, r)}</div>
+    </div>
+    <div class="card"><h2>How customers paid</h2>${mixRows.length ? mixRows.map(([k, v]) => `<div class="mix"><div class="mrow"><span>${esc(k)}</span><span class="num">${M.showMain(v, r)}</span></div><div class="mbar2"><i style="width:${(v / mixMax * 100).toFixed(0)}%"></i></div></div>`).join('') : '<p class="mut">No money in yet.</p>'}</div>
+    </div>
+    <h2 style="margin:20px 2px 10px">Where money went</h2>
+    <div class="list">${Object.entries(grp).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="li"><div class="grow">${esc(k)}</div><b class="num">${M.showMain(v, r)}</b></div>`).join('') || '<p class="empty">No money out in this period.</p>'}</div>`;
+}
 export function vMoney() {
-  const tabs = `<div class="chips" style="margin-bottom:14px">${[['day', 'Day & cash count'], ['shifts', 'Cashier shifts'], ['accounts', 'Customer accounts']].map(([k, l]) => `<button class="chip${mtab === k ? ' on' : ''}" data-act="mo_tab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const tabs = `<div class="chips" style="margin-bottom:14px">${[['overview', 'Overview'], ['day', 'Day & cash count'], ['shifts', 'Cashier shifts'], ['accounts', 'Customer accounts']].map(([k, l]) => `<button class="chip${mtab === k ? ' on' : ''}" data-act="mo_tab" data-v="${k}">${l}</button>`).join('')}</div>`;
   if (mtab === 'shifts') return `<div class="page-h"><h1>Money</h1></div>${tabs}${vShifts()}`;
   if (mtab === 'accounts') return `<div class="page-h"><h1>Money</h1></div>${tabs}${vAccounts()}`;
+  if (mtab === 'overview') return vOverview(tabs);
   return vDay(tabs);
 }
 function vDay(tabs) {
@@ -141,6 +178,8 @@ acts.dc_go = async () => {
   sendReport([day]);
 };
 acts.dc_rep = () => sendReport([day]);
+// "Close the day" from the Today screen.
+export function closeDay(d) { day = d; acts.dc_close(); }
 acts.dc_reopen = async () => {
   const ok = await approve('Reopen ' + day + ' so expenses and the cash count can be changed', true); if (!ok) return;
   const c = countRow(day); c.closed_at = null; c.closed_by = null; S.save('cash_counts', c);

@@ -15,6 +15,8 @@ import { backupReminder } from './backup.js';
 import { checklistCard } from './checklist.js';
 import * as MOD from '../modules.js';
 import { APP } from '../config.js';
+import { lowStock } from './stock.js';
+import { owing } from './today.js';
 
 // Events at a glance: events in the period, their income and profit, and what is coming up.
 function bcCard(D) {
@@ -135,13 +137,21 @@ acts.db_pdf = () => sendReport(days());
 // Send the report: WhatsApp summary to the owner, or the full PDF.
 export function sendReport(D) {
   const s = summary(D), r = M.rate(), c = D.length === 1 && S.all('cash_counts', x => x.day === D[0])[0];
-  const msg = [`*${M.bizName()} report* ${D[0]}${D.length > 1 ? ' to ' + D[D.length - 1] : ''}`, '',
-    `Sales: *${usd(s.sales)}* (${s.paid.length} bills)`, `Received: ${usd(s.inU)} + ${lrd(s.inL)}`, `Expenses: ${usd(s.expU)} + ${lrd(s.expL)}`,
-    ...Object.entries(s.methods).map(([k, v]) => `  ${k}: ${[v.USD ? usd(v.USD) : '', v.LRD ? lrd(v.LRD) : ''].filter(Boolean).join(' + ')}`),
+  const meth = k => s.methods[k] ? [s.methods[k].USD ? usd(s.methods[k].USD) : '', s.methods[k].LRD ? lrd(s.methods[k].LRD) : ''].filter(Boolean).join(' + ') : '$0';
+  const when = D.length === 1 ? new Date(D[0] + 'T12:00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) : D[0] + ' to ' + D[D.length - 1];
+  const low = lowStock().map(x => x.name);
+  const owe = owing().reduce((a, x) => a + x.bal, 0);
+  const msg = [`*${M.bizName()}* · ${when}\n`,
+    `Sales: *${usd(s.sales)}* (${lrd(s.sales * r)}) · ${s.paid.length} sales`,
+    `Cash: ${meth('Cash')} · Orange: ${meth('Orange Money')} · MTN: ${meth('MTN MoMo')}`,
+    ...Object.keys(s.methods).filter(k => !['Cash', 'Orange Money', 'MTN MoMo'].includes(k)).map(k => `${k}: ${meth(k)}`),
+    `Money out: ${usd(s.expU)} + ${lrd(s.expL)}`,
+    owe > 0.005 ? `Customers owe you: ${usd(owe)}` : '',
+    low.length ? `Running low: ${low.slice(0, 6).join(', ')}${low.length > 6 ? '…' : ''}` : '',
     c && c.counted_usd != null ? `Cash counted: ${usd(c.counted_usd)} + ${lrd(c.counted_lrd || 0)} by ${c.counted_by || ''}` : '',
     c && c.closed_at ? `Day closed by ${c.closed_by} at ${tm(c.closed_at)}${c.note ? ' — ' + c.note : ''}` : '',
-    s.voided.length ? `Voided sales: ${s.voided.length}` : ''].filter(Boolean).join('\n');
-  sendMenu({ title: 'Report ' + D[0] + (D.length > 1 ? ' to ' + D[D.length - 1] : ''), phone: M.settings().owner_wa, phoneLabel: "Owner's WhatsApp number", message: msg, makePdf: () => reportPdf(D) });
+    s.voided.length ? `Voided sales: ${s.voided.length}` : '', '\nsent by ' + APP.name].filter(Boolean).join('\n');
+  sendMenu({ title: 'Report ' + when, phone: M.settings().owner_wa, phoneLabel: "Owner's WhatsApp or phone number", message: msg, sms: true, makePdf: () => reportPdf(D) });
 }
 export async function reportPdf(D) {
   const s = summary(D), r = M.rate(), st = M.settings(), one = D.length === 1;

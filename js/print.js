@@ -1,10 +1,11 @@
 // Printing, PDF and sharing for receipts, bills and kitchen slips.
 import { $, esc, toast } from './util.js';
+import * as M from './model.js';
 
 export function printText(text, withLogo = true, big = false) {
   const p = $('#printarea');
   p.className = big ? 'big' : '';
-  p.innerHTML = (withLogo ? '<img src="img/logo-print.jpg" alt="">' : '') + esc(text);
+  p.innerHTML = (withLogo ? `<img src="${esc(M.settings().logo || 'img/logo-print.jpg')}" alt="">` : '') + esc(text);
   setTimeout(() => window.print(), 60);
 }
 
@@ -22,7 +23,7 @@ export async function receiptPdf(text, filename, withLogo = true) {
   await loadPdf();
   const lines = text.replace(/[   ]/g, ' ').split('\n'), lh = 4.2, top = withLogo ? 38 : 10;
   const d = plainPdf(new window.jspdf.jsPDF({ unit: 'mm', format: [80, top + lines.length * lh + 10] }));
-  const logo = withLogo ? await logoData() : null;
+  const logo = withLogo ? await logoData(M.settings().logo || undefined) : null;
   if (logo) try { d.addImage(logo, 'JPEG', 23.5, 4, 33, 26.8); } catch (e) {}
   d.setFont('courier', 'normal'); d.setFontSize(9);
   lines.forEach((l, i) => d.text(l, 6, top + i * lh));

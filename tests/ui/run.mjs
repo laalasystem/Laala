@@ -95,7 +95,10 @@ try {
   const shop = await setupOwner('Mama Kebeh', 'owner1@shop.test', '1234');
   let nav = await navOf(shop.page);
   ok(nav.includes('Sell') && !nav.includes('Tables') && !nav.includes('Kitchen') && !nav.includes('Rooms'), 'shop sees Sell and no Tables, Kitchen or Rooms: ' + nav.join(', '));
-  ok(await shop.page.locator('input.search').count() === 1, 'shop opens straight on the till');
+  ok(await shop.page.locator('.today .td-sales').count() === 1, 'the owner opens on the Today screen');
+  ok((await shop.page.textContent('.today')).includes('Close the day and send report'), 'Today has the close-the-day button');
+  await shop.page.click('nav.nav a[data-v=sell]');
+  ok(await shop.page.locator('input.search').count() === 1, 'Sell opens the till');
   ok((await shop.page.getAttribute('input.search', 'placeholder')).includes('barcode'), 'shop till has a barcode box');
   const cats = await shop.page.evaluate(async () => (await import('/js/store.js')).all('categories').map(c => c.name));
   ok(cats.includes('Household'), 'shop starts with shop groups (' + cats.length + ')');
@@ -132,7 +135,8 @@ try {
   await shot(shop.page, '3-shop-receipt-offline');
   const rcpt = await shop.page.textContent('#modal');
   ok(rcpt.includes('MAMA SHOP') && rcpt.includes('Orange Money') && !rcpt.includes('Table:'), 'receipt shows the shop name and Orange Money, and no table');
-  await shop.page.click('#modal button:has-text("Done")');
+  ok((await shop.page.textContent('#modal .paid')).includes('Orange Money'), 'the paid screen shows the amount and Orange Money');
+  await shop.page.click('#modal button:has-text("New sale")');
   const waiting = await shop.page.evaluate(async () => (await import('/js/store.js')).pendingCount());
   ok(waiting > 0, 'sale saved on the device while offline (' + waiting + ' changes waiting)');
   ok((await db(`select count(*)::int n from payments`))[0].n === 0, 'nothing reached the online database while offline');
@@ -168,6 +172,29 @@ try {
   await shop.page.waitForSelector('text=Your plan');
   ok((await shop.page.textContent('body')).includes('Shop or store'), 'shop owner sees their business type in Settings');
   await shot(shop.page, '6-shop-settings');
+
+  // the new design: Today on a laptop and on a phone
+  await shop.page.click('nav.nav a[data-v=today]'); await shop.page.waitForSelector('.today');
+  ok((await shop.page.textContent('#td-sales')).includes('$'), 'Today shows sales in US$');
+  await shot(shop.page, '7-today-laptop');
+  await shop.page.click('[data-act=sh_cur][data-v=LRD]');
+  ok((await shop.page.textContent('#td-sales')).includes('L$'), 'the US$/L$ switch shows Today in Liberian dollars');
+  await shop.page.click('[data-act=sh_cur][data-v=USD]');
+  await shop.page.setViewportSize({ width: 390, height: 844 });
+  await shop.page.waitForTimeout(200);
+  ok(await shop.page.isVisible('nav.tabs') && !(await shop.page.isVisible('nav.nav')), 'on a phone the menu moves to five tabs at the bottom');
+  const tabs = (await shop.page.locator('nav.tabs button').allTextContents()).map(t => t.replace(/\d+$/, '').trim());
+  ok(tabs.join(',') === 'Today,Sell,Stock,Money,More', 'phone tabs are Today, Sell, Stock, Money, More: ' + tabs.join(', '));
+  await shot(shop.page, '8-today-phone');
+  await shop.page.click('nav.tabs button[data-v=sell]'); await shop.page.waitForSelector('input.search');
+  await shot(shop.page, '9-sell-phone');
+  await shop.page.click('nav.tabs button[data-v=money]'); await shop.page.waitForSelector('.made');
+  ok((await shop.page.textContent('.made')).includes('What you made'), 'Money shows money in, money out and what you made');
+  await shot(shop.page, '10-money-phone');
+  await shop.page.click('nav.tabs button[data-v=more]'); await shop.page.waitForSelector('.mgrid');
+  ok((await shop.page.textContent('.mgrid')).includes('Settings'), 'More lists the other screens, including Settings');
+  await shot(shop.page, '11-more-phone');
+  await shop.page.setViewportSize({ width: 1280, height: 800 });
 
   // every screen opens without errors, for each type
   async function visitAll(page, who) {

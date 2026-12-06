@@ -1,0 +1,87 @@
+// "Today": the owner's first screen. Sales, cash, mobile money, money owed and what needs attention,
+// in plain words, in US$ or L$. Ends with "Close the day", which sends the owner the day's report.
+import * as S from '../store.js';
+import * as M from '../model.js';
+import * as MOD from '../modules.js';
+import { esc, usd, lrd, dayKey } from '../util.js';
+import { A, acts, render } from '../ui.js';
+import { summary } from './dash.js';
+import { dayMoney, closeDay } from './money.js';
+import { lowStock, expiringSoon, lowSizes } from './stock.js';
+import { accountOf } from './shifts.js';
+
+const MOMO = ['Orange Money', 'MTN MoMo'];
+const lastDays = n => { const out = [], t = new Date(M.today() + 'T12:00:00'); for (let i = n - 1; i >= 0; i--) { const d = new Date(t); d.setDate(t.getDate() - i); out.push(d.toISOString().slice(0, 10)); } return out; };
+
+// Customers who owe money (pay later), largest first.
+export function owing() {
+  if (!MOD.has('credit')) return [];
+  return S.all('customers').map(c => ({ c, bal: accountOf(c).bal })).filter(x => x.bal > 0.005).sort((a, b) => b.bal - a.bal);
+}
+
+// Everything the owner should look at today.
+export function alerts() {
+  const out = [], r = M.rate();
+  const low = lowStock();
+  if (low.length) out.push({ kind: 'warn', title: `${low.length} item${low.length === 1 ? '' : 's'} running low`, body: low.slice(0, 4).map(s => s.name).join(', ') + (low.length > 4 ? '…' : ''), go: 'stock' });
+  const sz = lowSizes();
+  if (sz.length) out.push({ kind: 'warn', title: `${sz.length} size${sz.length === 1 ? '' : 's'} almost sold out`, body: sz.slice(0, 4).map(x => x.label).join(', ') + (sz.length > 4 ? '…' : ''), go: 'stock' });
+  const ex = expiringSoon();
+  const gone = ex.filter(b => b.days < 0), soon = ex.filter(b => b.days >= 0);
+  if (gone.length) out.push({ kind: 'bad', title: `${gone.length} batch${gone.length === 1 ? ' has' : 'es have'} expired`, body: 'Take off the shelf: ' + gone.slice(0, 3).map(b => b.name + ' (' + b.batch + ')').join(', '), go: 'stock' });
+  if (soon.length) out.push({ kind: 'warn', title: `${soon.length} batch${soon.length === 1 ? '' : 'es'} expire within ${M.settings().expiryDays || 90} days`, body: soon.slice(0, 3).map(b => `${b.name} in ${b.days} days`).join(', '), go: 'stock' });
+  const ow = owing();
+  const over = ow.filter(x => Number(x.c.credit_limit) > 0 && x.bal > Number(x.c.credit_limit));
+  if (over.length) out.push({ kind: 'bad', title: `${over.length} customer${over.length === 1 ? ' is' : 's are'} over their credit limit`, body: over.slice(0, 3).map(x => `${x.c.name} owes ${usd(x.bal)}`).join(', '), go: 'money' });
+  if (!S.all('rates', x => x.day === M.today()).length) out.push({ kind: 'info', title: "Set today's exchange rate", body: `Using L$${r} = $1 from before. Change it in Settings if the rate moved.`, go: 'settings' });
+  const b = S.meta.business || {};
+  if (b.licence_until) {
+    const days = Math.ceil((new Date(b.licence_until + 'T23:59:59') - Date.now()) / 86400000);
+    if (days <= 7) out.push({ kind: days < 0 ? 'bad' : 'warn', title: days < 0 ? 'Your licence has ended' : `Your licence ends in ${days} day${days === 1 ? '' : 's'}`, body: 'Renew with Orange Money or MTN MoMo to keep selling without stopping.', go: 'settings' });
+  }
+  const errs = (S.meta.syncErrors || []).length;
+  if (errs) out.push({ kind: 'bad', title: 'Some changes could not upload', body: errs + ' change(s). Open Settings → Device & sync.', go: 'settings' });
+  return out;
+}
+
+const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+
+export function vToday() {
+  const d = M.today(), D = lastDays(7), s = summary(D), r = M.rate();
+  const sales = s.perDay[s.perDay.length - 1][1], yest = s.perDay[s.perDay.length - 2][1];
+  const count = s.paid.filter(o => dayKey(o.closed_at, M.settings().dayEnd) === d).length;
+  const m = dayMoney(d);
+  const momoU = m.pays.filter(p => MOMO.includes(p.method)).reduce((a, p) => a + M.payUsd(p), 0);
+  const ow = owing(), owed = ow.reduce((a, x) => a + x.bal, 0);
+  const low = lowStock().length + lowSizes().length;
+  const al = alerts();
+  const max = Math.max(1, ...s.perDay.map(x => x[1]));
+  const trend = yest > 0 ? Math.round((sales - yest) / yest * 100) : null;
+  const closed = S.all('cash_counts', c => c.day === d && c.closed_at)[0];
+  const first = String(A.user.name || '').split(' ')[0];
+  return `<div class="today">
+    <div class="hello"><div><span class="mut small">${esc(new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))}</span><h1>${greet()}, ${esc(first)}</h1></div></div>
+    <div class="td-grid">
+    <section class="card td-sales">
+      <div class="td-row"><span class="td-lab">Sales today</span>${trend == null ? '' : `<span class="pill ${trend >= 0 ? 'up' : 'down'}">${trend >= 0 ? '▲' : '▼'} ${Math.abs(trend)}% vs yesterday</span>`}</div>
+      <div class="td-big num" id="td-sales">${M.showMain(sales, r)}</div>
+      <div class="mut small">${M.showOther(sales, r)} · ${count} sale${count === 1 ? '' : 's'}</div>
+      <div class="week" aria-label="Sales in the last 7 days">${s.perDay.map(([k, v], i) => `<div class="wd${i === 6 ? ' on' : ''}" title="${esc(k)}: ${usd(v)}"><i style="height:${Math.max(4, v / max * 100).toFixed(0)}%"></i><small>${M.DAYS[new Date(k + 'T12:00:00').getDay()].slice(0, 2)}</small></div>`).join('')}</div>
+    </section>
+    <div class="td-tiles">
+      <div class="card tile"><span class="td-lab">Cash in drawer</span><b class="num">${usd(m.expectU)}</b><span class="mut small">+ ${lrd(m.expectL)}</span></div>
+      <div class="card tile"><span class="td-lab">Mobile money</span><b class="num">${M.showMain(momoU, r)}</b><span class="mut small">Orange + MTN</span></div>
+      ${MOD.has('credit') ? `<button class="card tile" data-act="sh_nav" data-v="money"><span class="td-lab">Customers owe you</span><b class="num">${M.showMain(owed, r)}</b><span class="mut small">${ow.length} customer${ow.length === 1 ? '' : 's'}</span></button>` : ''}
+      <button class="card tile${low ? ' hot' : ''}" data-act="sh_nav" data-v="stock"><span class="td-lab">Running low</span><b class="num">${low} item${low === 1 ? '' : 's'}</b><span class="mut small">Tap to see</span></button>
+    </div>
+    </div>
+    <div class="td-row" style="margin:22px 2px 10px"><h2>Needs your eye</h2><span class="mut small">${al.length} alert${al.length === 1 ? '' : 's'}</span></div>
+    <div class="list">${al.map(a => `<button class="li alert ${a.kind}" data-act="sh_nav" data-v="${a.go}"><span class="ai">!</span><div class="grow"><b>${esc(a.title)}</b><br><span class="mut small">${esc(a.body)}</span></div></button>`).join('') || '<div class="li"><span class="ai ok">✓</span><div class="grow"><b>All good</b><br><span class="mut small">Nothing needs you right now.</span></div></div>'}</div>
+    ${closed ? `<div class="info" style="margin-top:16px">✓ Today was closed by ${esc(closed.closed_by || '')}. <button class="btn sm" data-act="td_report">Send the report again</button></div>`
+      : `<button class="btn dark lg block" style="margin-top:18px" data-act="td_close">Close the day and send report</button>`}
+  </div>`;
+}
+
+acts.td_close = () => closeDay(M.today());
+acts.td_report = async () => { const { sendReport } = await import('./dash.js'); sendReport([M.today()]); };
+acts.td_cur = el => { M.setCur(el.dataset.v); render(); };

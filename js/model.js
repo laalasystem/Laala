@@ -1,6 +1,6 @@
 // Business rules: settings, exchange rate, order totals, staff PINs, logging, attendance.
 import * as S from './store.js';
-import { sha256, randomSalt, dayKey, nowIso, pad, stableId } from './util.js';
+import { sha256, randomSalt, dayKey, nowIso, pad, stableId, usd, lrd } from './util.js';
 import * as MOD from './modules.js';
 import { APP } from './config.js';
 
@@ -67,6 +67,13 @@ export function setRate(v) {
   S.save('rates', Object.assign(ex || { id: stableId(((S.meta.business || {}).id || '') + ':rate:' + day), day }, { rate: Number(v) }));
 }
 export const today = () => dayKey(Date.now(), settings().dayEnd);
+
+// The currency the owner likes to read money in (each device remembers its own choice).
+export const cur = () => { try { return localStorage.getItem('bd-cur') === 'LRD' ? 'LRD' : 'USD'; } catch (e) { return 'USD'; } };
+export const setCur = c => { try { localStorage.setItem('bd-cur', c === 'LRD' ? 'LRD' : 'USD'); } catch (e) {} };
+// A US$ amount shown in the chosen currency, and in the other one.
+export const showMain = (u, r = rate()) => cur() === 'LRD' ? lrd(u * r) : usd(u);
+export const showOther = (u, r = rate()) => cur() === 'LRD' ? usd(u) : lrd(u * r);
 
 // ---------- order totals ----------
 export const lineTotal = l => (Number(l.qty) || 0) * (Number(l.price) || 0);
@@ -139,7 +146,8 @@ export function receiptText(order, lines, pays, opts = {}) {
   const t = totals(order, lines, order.rate || rate());
   const o = [c(bizName().toUpperCase()), c(st.tagline || MOD.type().label)];
   (st.address || '').match(/.{1,32}(\s|$)/g)?.forEach(x => o.push(c(x.trim())));
-  if (st.phone) o.push(c('Tel ' + st.phone));
+  if (st.phone || st.whatsapp) o.push(c([st.phone ? 'Tel ' + st.phone : '', st.whatsapp ? 'WhatsApp ' + st.whatsapp : ''].filter(Boolean).join(' · ')).slice(0, 64));
+  if (st.tin) o.push(c('TIN ' + st.tin));
   o.push(line, c(opts.bill ? 'BILL - NOT PAID' : order.status === 'void' ? '*** VOIDED ***' : 'RECEIPT ' + order.number));
   o.push(c(new Date(order.closed_at || Date.now()).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })));
   if (order.table_label && order.place !== 'Counter') o.push('Table: ' + order.table_label);
@@ -167,6 +175,7 @@ export function receiptText(order, lines, pays, opts = {}) {
     if (st.momo) o.push('Pay by MTN MoMo', '  Merchant no. ' + st.momo, '  Dial *156*3#');
   }
   o.push(line, c(st.footer || ''));
+  if (st.social) o.push(c(st.social));
   return o.join('\n');
 }
 export const pad2 = pad;

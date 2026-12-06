@@ -99,7 +99,7 @@ acts.lg_go = async () => {
   const isNew = !M.openShift(s.id);
   M.clockIn(s); M.log('Logged in');
   try { localStorage.setItem('bd-user', JSON.stringify({ id: s.id, at: Date.now() })); } catch (e) {}
-  A.view = s.role === 'kitchen' ? 'kitchen' : s.role === 'bar' ? 'bar' : s.role === 'owner' ? 'dash' : s.role === 'event_lead' ? 'docs' : M.home();
+  A.view = s.role === 'kitchen' ? 'kitchen' : s.role === 'bar' ? 'bar' : M.isMgr(s) ? 'today' : s.role === 'event_lead' ? 'docs' : M.home();
   toast('Welcome, ' + shownName(s) + (isNew ? ' · clocked in at ' + tm(Date.now()) : ''));
   render();
 };

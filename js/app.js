@@ -24,6 +24,8 @@ import { vEvents, vTeam } from './views/events.js';
 import { vClub, followUps } from './views/club.js';
 import { vOnline, onlineCount, newOrders } from './views/online.js';
 import { vTeam as vStaffPage } from './views/team.js';
+import { vToday } from './views/today.js';
+import { APP } from './config.js';
 
 const LOCK_MIN = 10;              // lock the screen after 10 minutes without use
 let started = false, lastUse = Date.now();
@@ -31,7 +33,8 @@ let started = false, lastUse = Date.now();
 const floor = u => !['kitchen', 'bar', 'event_lead', 'event'].includes(u.role), till = u => ['owner', 'manager', 'cashier'].includes(u.role);
 // [view, label, icon, who may see it, part that must be switched on (none = every business)]
 const NAV = [
-  ['dash', 'Dashboard', 'dash', u => M.isMgr(u)],
+  ['today', 'Today', 'home', u => M.isMgr(u)],
+  ['dash', 'Reports', 'dash', u => M.isMgr(u)],
   ['sell', 'Sell', 'orders', till],
   ['tables', 'Tables', 'tables', floor, 'tables'],
   ['online', 'Online orders', 'online', till, 'online'],
@@ -48,15 +51,34 @@ const NAV = [
   ['settings', 'Settings', 'settings', u => M.isMgr(u)],
 ];
 const navOn = n => !n[4] || MOD.has(n[4]) || (n[0] === 'docs' && MOD.has('events'));
-const allowed = (u, v) => v === 'order' ? floor(u) : (n => !!n && navOn(n) && n[3](u))(NAV.find(n => n[0] === v));
+const allowed = (u, v) => v === 'more' ? true : v === 'order' ? floor(u) : (n => !!n && navOn(n) && n[3](u))(NAV.find(n => n[0] === v));
 const label = (v, l) => v === 'docs' && MOD.has('events') ? M.brand('bailey').name : v === 'orders' && !MOD.has('tables') ? 'Held sales' : l;
 
 function syncPill() {
   const st = Y.status, n = S.pendingCount();
   const cls = !st.online ? 'off' : st.error ? 'err' : '';
-  const txt = !st.online ? 'Offline' + (n ? ' · ' + n + ' waiting' : '') : st.error ? 'Sync problem' : st.syncing ? 'Syncing…' : n ? n + ' uploading' : 'Up to date';
+  const txt = !st.online ? 'Offline' + (n ? ' · ' + n + ' waiting' : '') : st.error ? 'Sync problem' : st.syncing ? 'Saving…' : n ? n + ' uploading' : 'All saved';
   return `<button class="sync ${cls}" data-act="sh_sync" title="${esc(st.error || txt)}"><i></i><span>${txt}</span></button>`;
 }
+const offBar = () => Y.status.online ? '' : `<div class="offbar" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l20 20M8.5 16.5a5 5 0 017 0M5 12.5a10 10 0 015.2-2.8M19 12.5a10 10 0 00-2.2-1.6M12 20h.01"/></svg><span>No internet. Keep selling: everything is saved on this device and sends by itself later.</span></div>`;
+
+// The five tabs at the bottom of a phone: Today, Sell, Stock, Money and More.
+const SELLISH = ['sell', 'tables', 'order', 'orders', 'online'];
+function tabsFor(u) {
+  const want = ['today', M.home(), 'stock', 'money'].filter(v => allowed(u, v));
+  for (const n of NAV) if (want.length < 4 && !want.includes(n[0]) && allowed(u, n[0]) && n[0] !== 'settings') want.push(n[0]);
+  return [...want, 'more'];
+}
+const navLabel = v => label(v, (NAV.find(n => n[0] === v) || [])[1] || '');
+const tabLabel = v => v === 'more' ? 'More' : v === M.home() ? (v === 'tables' ? 'Tables' : 'Sell') : navLabel(v);
+const tabIcon = v => v === 'more' ? 'more' : (NAV.find(n => n[0] === v) || [])[2];
+function tabOn(v, tabs) {
+  if (v === A.view) return true;
+  if (v === M.home() && SELLISH.includes(A.view) && !tabs.includes(A.view)) return true;
+  return v === 'more' && !tabs.includes(A.view) && !SELLISH.includes(A.view);
+}
+const titleOf = v => v === 'more' ? 'More' : v === 'order' ? 'Bill' : navLabel(v);
+const initials = t => String(t || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'BD';
 
 function shell(body) {
   const u = A.user, open = S.all('orders', o => o.status === 'open').length;
@@ -64,13 +86,32 @@ function shell(body) {
   const newB = S.all('kitchen_tickets', k => k.status === 'new' && k.station === 'bar').length;
   const overdue = S.all('stays', x => !x.checked_out_at && new Date(x.check_out_due) < new Date()).length;
   const badge = { orders: open, kitchen: newK, bar: newB, rooms: overdue, stock: M.isMgr(u) ? lowStock().length : 0, club: till(u) ? followUps().length : 0, online: till(u) ? onlineCount() : 0 };
-  return `<div class="shell"><header class="top"><img src="img/logo.jpg" alt=""><div class="biz">${esc(M.bizName())}<small>${esc((S.meta.device || {}).name || '')} · L$${M.rate()} = $1</small></div><div class="sp"></div>
-    <div id="syncpill">${syncPill()}</div>
-    <div class="who"><span class="av">${esc(shownName(u).slice(0, 1).toUpperCase())}</span><span class="nm">${esc(shownName(u))}</span></div>
-    <button class="btn" data-act="sh_lock" title="Lock the screen for the next person">Lock</button>
-    <button class="btn" data-act="sh_out" title="End your shift">Clock out</button></header>
-    <nav class="nav">${NAV.filter(n => navOn(n) && n[3](u)).map(([v, l, ic]) => `<a href="#" class="${A.view === v || (v === 'tables' && A.view === 'order') ? 'on' : ''}" data-act="sh_nav" data-v="${v}">${icon(ic)}${label(v, l)}${badge[v] ? `<span class="bd">${badge[v]}</span>` : ''}</a>`).join('')}</nav>
-    <main class="main" id="main">${body}</main></div>`;
+  const tabs = tabsFor(u), logo = M.settings().logo, cur = M.cur();
+  return `<div class="shell">
+    <nav class="nav" aria-label="Screens"><div class="brand">${logo ? `<img src="${esc(logo)}" alt="">` : `<span class="bmark">${esc(initials(M.bizName()))}</span>`}<div><b>${esc(M.bizName())}</b><small>${esc(APP.name)}</small></div></div>
+      ${NAV.filter(n => navOn(n) && n[3](u)).map(([v, l, ic]) => `<a href="#" class="${A.view === v || (v === 'tables' && A.view === 'order') ? 'on' : ''}" data-act="sh_nav" data-v="${v}">${icon(ic)}<span>${label(v, l)}</span>${badge[v] ? `<span class="bd">${badge[v]}</span>` : ''}</a>`).join('')}
+      <div class="nav-foot">Rate today<br><b>L$${M.rate()} = $1</b></div></nav>
+    <header class="top"><div class="tt"><small>${esc(M.bizName())} · ${esc((S.meta.device || {}).name || '')}</small><b>${esc(titleOf(A.view))}</b></div>
+      <div class="seg cur" role="group" aria-label="Show money in"><button class="${cur === 'USD' ? 'on' : ''}" data-act="sh_cur" data-v="USD">US$</button><button class="${cur === 'LRD' ? 'on' : ''}" data-act="sh_cur" data-v="LRD">L$</button></div>
+      <div id="syncpill">${syncPill()}</div>
+      <div class="who"><span class="av">${esc(shownName(u).slice(0, 1).toUpperCase())}</span><span class="nm">${esc(shownName(u))}</span></div>
+      <button class="btn sm dk" data-act="sh_lock" title="Lock the screen for the next person">Lock</button>
+      <button class="btn sm dk" data-act="sh_out" title="End your shift">Clock out</button></header>
+    <div id="offbar">${offBar()}</div>
+    <main class="main" id="main">${body}</main>
+    <nav class="tabs" aria-label="Main">${tabs.map(v => `<button class="${tabOn(v, tabs) ? 'on' : ''}" data-act="sh_nav" data-v="${v}">${icon(tabIcon(v))}<span>${esc(tabLabel(v))}</span>${badge[v] ? `<i class="bd">${badge[v]}</i>` : ''}</button>`).join('')}</nav></div>`;
+}
+
+// "More" on phones: who is at work, then every other screen.
+function vMore() {
+  const u = A.user, tabs = tabsFor(u);
+  const atWork = S.all('attendance', a => !a.clock_out).sort((a, b) => a.clock_in.localeCompare(b.clock_in));
+  const rest = NAV.filter(n => navOn(n) && n[3](u) && !tabs.includes(n[0]));
+  return `<h2 style="margin:0 2px 10px">Staff at work</h2>
+    <div class="list" style="margin-bottom:20px">${atWork.map(a => { const st = S.get('staff', a.staff_id) || {}; return `<div class="li"><span class="av2">${esc(initials(a.staff_name))}</span><div class="grow"><b>${esc(a.staff_name)}</b><br><span class="mut small">${esc(M.ROLES[st.role] || '')}</span></div><span class="tag green">In since ${new Date(a.clock_in).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></div>`; }).join('') || '<p class="empty">Nobody is clocked in.</p>'}</div>
+    <h2 style="margin:0 2px 10px">Everything else</h2>
+    <div class="mgrid">${rest.map(([v, l, ic]) => `<button class="mtile" data-act="sh_nav" data-v="${v}">${icon(ic)}<span>${esc(label(v, l))}</span></button>`).join('')}</div>
+    <div class="row" style="margin-top:20px"><button class="btn" data-act="sh_lock">Lock the screen</button><button class="btn" data-act="sh_out">Clock out</button></div>`;
 }
 
 function screen() {
@@ -79,7 +120,7 @@ function screen() {
   const u = A.user;
   if (!allowed(u, A.view)) A.view = floor(u) ? M.home() : u.role === 'event_lead' ? 'docs' : u.role === 'bar' ? 'bar' : 'kitchen';
   if (A.view === 'order' && !A.orderId && !document.querySelector('.ord')) { /* draft bill */ }
-  const v = { tables: vTables, sell: vSell, order: vOrder, orders: vOrders, kitchen: () => vKitchen('kitchen'), bar: () => vKitchen('bar'), settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
+  const v = { more: vMore, today: vToday, tables: vTables, sell: vSell, order: vOrder, orders: vOrders, kitchen: () => vKitchen('kitchen'), bar: () => vKitchen('bar'), settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
   return shell(v());
 }
 
@@ -112,12 +153,13 @@ function checkNew() {
 S.on(t => {
   if (t !== 'sync' && t !== 'meta') { checkNew(); if (A.user) autoPrintTick(); }
   if (t === 'sync' && A.user) autoBackupTick();
-  if (t === 'sync' || t === 'meta') { const p = $('#syncpill'); if (p) p.innerHTML = syncPill(); if (t === 'sync') return; }
+  if (t === 'sync' || t === 'meta') { const p = $('#syncpill'); if (p) p.innerHTML = syncPill(); const ob = $('#offbar'); if (ob) ob.innerHTML = offBar(); if (t === 'sync') return; }
   if (modalOpen()) return;      // payment and edit windows refresh themselves
   later();
 });
 
 acts.sh_nav = (el, ev) => { ev && ev.preventDefault(); A.view = el.dataset.v; A.orderId = null; render(); };
+acts.sh_cur = el => { M.setCur(el.dataset.v); render(); };
 acts.sh_sync = async () => { await Y.run(); toast(Y.status.error ? 'Sync problem: ' + Y.status.error : !Y.status.online ? 'Offline. Sales are saved on this device and upload when the internet is back.' : 'Up to date'); };
 acts.sh_lock = () => lock();
 acts.sh_out = async () => {
@@ -147,7 +189,7 @@ async function boot() {
     try {
       const s = JSON.parse(localStorage.getItem('bd-user') || 'null');
       const st = s && S.get('staff', s.id);
-      if (st && st.active !== false && Date.now() - s.at < LOCK_MIN * 60000) { A.user = st; S.ctx.actor = st.name; A.view = st.role === 'kitchen' ? 'kitchen' : st.role === 'bar' ? 'bar' : M.home(); }
+      if (st && st.active !== false && Date.now() - s.at < LOCK_MIN * 60000) { A.user = st; S.ctx.actor = st.name; A.view = st.role === 'kitchen' ? 'kitchen' : st.role === 'bar' ? 'bar' : M.isMgr(st) ? 'today' : M.home(); }
     } catch (e) {}
     draw();
   } catch (e) {

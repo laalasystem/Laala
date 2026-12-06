@@ -26,6 +26,7 @@ export function sendMenu(opts) {
     <label class="f">${esc(opts.phoneLabel || "Customer's WhatsApp number")}<input id="sd-ph" type="tel" inputmode="tel" value="${esc(opts.phone || '')}" placeholder="0777 123 456 (leave empty to choose in WhatsApp)"></label>
     <div class="grid2" style="gap:10px">
       <button class="btn go lg" data-act="sd_wa">💬 WhatsApp message</button>
+      ${opts.sms ? '<button class="btn lg" data-act="sd_sms">✉ Send by SMS</button>' : ''}
       ${opts.makePdfSlip ? `<div class="chips" style="grid-column:1/-1"><span class="mut small" style="align-self:center">PDF style:</span><button class="chip${job.size !== 'slip' ? ' on' : ''}" data-act="sd_size" data-v="a4">A4 page with letterhead</button><button class="chip${job.size === 'slip' ? ' on' : ''}" data-act="sd_size" data-v="slip">Small till slip</button></div>` : ''}
       ${opts.makePdf ? `<button class="btn go lg" data-act="sd_wapdf">📄 Send PDF${canShareFiles ? ' (WhatsApp…)' : ''}</button>` : '<span></span>'}
       ${opts.makePdf ? '<button class="btn" data-act="sd_save">⬇ Save as PDF</button>' : '<span></span>'}
@@ -40,6 +41,8 @@ async function makeFile() {
   return new File([r.blob], r.filename, { type: 'application/pdf' });
 }
 acts.sd_size = el => { const ph = ($('#sd-ph') || {}).value; job.size = el.dataset.v; job.phone = ph; sendMenu(job); };
+// SMS has no bold text: drop WhatsApp's * marks.
+acts.sd_sms = () => { const n = (($('#sd-ph') || {}).value || '').replace(/[^\d+]/g, ''); location.href = `sms:${n}?body=${encodeURIComponent(job.message.replace(/\*/g, ''))}`; M.log('Sent by SMS', job.title); };
 acts.sd_wa = () => { window.open(waUrl(job.message), '_blank'); M.log('Sent by WhatsApp', job.title); };
 acts.sd_wapdf = async () => {
   try {

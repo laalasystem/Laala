@@ -136,3 +136,7 @@ acts.sk_mvgo = el => {
   M.log({ purchase: 'Received stock', waste: 'Wrote off stock', count: 'Counted stock' }[k], `${s.name} · ${k === 'count' ? 'counted ' + v + ' (' + (qty > 0 ? '+' : '') + fmtQ(qty) + ')' : fmtQ(v) + ' ' + s.unit}${ref ? ' · ' + ref : ''}`);
   toast('Saved'); render(); acts.sk_open({ dataset: { id: s.id } });
 };
+
+// Filled in by the pharmacy and boutique parts (Phase 2).
+export const expiringSoon = () => [];
+export const lowSizes = () => [];

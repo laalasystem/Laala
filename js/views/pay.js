@@ -177,12 +177,17 @@ export function showReceipt(orderId, fresh = false) {
   const pays = S.all('payments', p => p.order_id === o.id);
   const txt = M.receiptText(o, M.orderLines(o.id), pays.filter(p => !p.void), { cashier: (pays[0] || {}).received_by });
   const change = pays.filter(p => !p.void && (p.amount < 0 || (p.change && p.amount > 0)));
-  openModal(`${mhead(fresh ? 'Paid ✓' : 'Receipt ' + esc(o.number))}
+  const real = pays.filter(p => !p.void && p.amount > 0 && M.isMoney(p)), how = [...new Set(real.map(p => p.method))].join(' + ') || 'Pay later';
+  const top = fresh ? `<div class="paid"><div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      <h2>Paid ${o.total_usd && !(o.total_lrd && M.orderLines(o.id).every(l => l.currency === 'LRD')) ? usd(o.total_usd) : lrd(o.total_lrd)}</h2>
+      <p>${M.orderLines(o.id).every(l => l.currency === 'LRD') ? usd(o.total_usd) : lrd(o.total_lrd)} · ${esc(how)} · Receipt ${esc(o.number)}</p>
+      <p class="small">${navigator.onLine ? 'Saved.' : 'Saved on this device. It sends by itself when the internet is back.'}</p></div>` : '';
+  openModal(`${fresh ? '<div class="mh"><span></span><button class="btn sm ghost" data-act="mclose">Close</button></div>' : mhead('Receipt ' + esc(o.number))}${top}
     ${change.length ? `<div class="due" style="background:var(--pay)"><div><small>Give change</small><strong class="num">${change.map(p => money(p.amount < 0 ? -p.amount : p.change, p.currency)).join(' + ')}</strong></div></div>` : ''}
-    <pre class="rcpt">${esc(txt)}</pre>
-    <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" data-act="rc_print">🖨 Print</button><button class="btn go" data-act="rc_send">💬 WhatsApp / PDF</button></div>
+    ${fresh ? `<details style="margin:8px 0 4px"><summary class="mut small" style="font-weight:700">See the receipt</summary><pre class="rcpt" style="margin-top:8px">${esc(txt)}</pre></details>` : `<pre class="rcpt">${esc(txt)}</pre>`}
+    <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn go" data-act="rc_send">Send receipt by WhatsApp</button><button class="btn" data-act="rc_print">Print</button></div>
     ${!fresh && o.status === 'paid' && ['owner', 'manager', 'cashier'].includes(A.user.role) ? '<button class="btn danger block" style="margin-top:10px" data-act="rc_void">Void this sale</button>' : ''}
-    <button class="btn pri block" style="margin-top:10px" data-act="mclose">Done</button>`);
+    <button class="btn dark block lg" style="margin-top:10px" data-act="mclose">${fresh ? 'New sale' : 'Done'}</button>`);
   acts.rc_print = () => printText(txt);
   acts.rc_send = () => sendMenu({ title: 'Receipt ' + o.number, phone: phoneFor(o), print: () => printText(txt),
     message: `*${M.bizName()}* — receipt ${o.number}\n\`\`\`\n${txt}\n\`\`\``, makePdf: () => receiptA4(S.get('orders', o.id)), makePdfSlip: () => receiptPdf(txt, 'Receipt ' + o.number + '.pdf') });

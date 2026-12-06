@@ -28,22 +28,49 @@ function business() {
   const s = M.settings(), owner = (S.meta.account || {}).role === 'owner';
   return `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>Exchange rate</h2><p class="mut small">Set today's rate every morning. Every sale keeps the rate it was made at.</p>
     <div class="row"><label class="f" style="margin:0">L$ for US$1<input id="st-rate" type="number" inputmode="decimal" min="1" step="0.01" value="${M.rate()}"></label><button class="btn go" data-act="st_rate" style="flex:none;align-self:flex-end">Save rate</button></div></div>
-    <div class="card" style="max-width:720px"><h2>Business details</h2>${owner ? '' : '<div class="info" style="margin-top:10px">Only the owner login can change these. Sign this device in with the owner login, or change them from the owner\'s phone.</div>'}
-    <div class="grid2" style="margin-top:12px">
-    ${[['name', 'Business name', M.bizName()], ['address', 'Address', s.address], ['phone', 'Phone', s.phone], ['email', 'Email', s.email], ['tin', 'TIN (tax number)', s.tin], ['om', 'Orange Money merchant code', s.om], ['momo', 'MTN MoMo merchant number', s.momo], ['bank', 'Bank details for invoices', s.bank], ['service', 'Service charge %', s.service], ['tax', 'Tax %', s.tax], ['dayEnd', 'Business day ends at (hour, 5 = 5 AM)', s.dayEnd], ['footer', 'Receipt footer', s.footer], ['pts', 'Loyalty: US$ value of 100 points (0 = off)', s.pts], ['owner_wa', "Owner's WhatsApp number (for daily reports)", s.owner_wa]]
-      .map(([k, l, v]) => `<label class="f">${l}<input id="bs-${k}" value="${esc(v ?? '')}" ${owner ? '' : 'disabled'}></label>`).join('')}</div>
-    ${owner ? '<button class="btn pri" data-act="st_biz">Save business details</button>' : ''}</div>
+    <div class="card" style="max-width:760px"><h2>Business profile</h2><p class="mut small" style="margin:4px 0 0">Your logo and details print on receipts, invoices and reports.</p>${owner ? '' : '<div class="info" style="margin-top:10px">Only the owner login can change these. Sign this device in with the owner login, or change them from the owner\'s phone.</div>'}
+    <div class="logo-pick"><span class="lp-img" id="bs-logo-prev" style="${s.logo ? `background-image:url('${esc(s.logo)}')` : ''}">${s.logo ? '' : 'Logo'}</span>
+      ${owner ? `<div><label class="btn sm" style="cursor:pointer">Choose logo<input id="bs-logo-file" type="file" accept="image/*" data-in="bs_logo" hidden></label>${s.logo ? ' <button class="btn sm ghost" data-act="bs_logo_rm">Remove</button>' : ''}<p class="mut small" style="margin:6px 0 0">A square picture works best.</p></div>` : ''}</div>
+    ${PROFILE.map(([h, rows]) => `<h3 style="margin:16px 0 8px">${h}</h3><div class="grid2">${rows.map(([k, l, ph]) => `<label class="f">${l}<input id="bs-${k}" value="${esc((k === 'name' ? M.bizName() : s[k]) ?? '')}" placeholder="${esc(ph || '')}" ${owner ? '' : 'disabled'}></label>`).join('')}</div>`).join('')}
+    ${owner ? '<button class="btn pri" data-act="st_biz">Save business profile</button>' : ''}</div>
     ${plan()}
     ${M.isMgr(A.user) ? backupCard() : ''}
     ${owner && S.meta.ckHidden ? '<button class="btn" style="margin-top:16px" data-act="ck_show">Show the setup checklist</button>' : ''}`;
 }
 acts.st_rate = () => { const v = parseFloat($('#st-rate').value); if (!(v > 0)) return toast('Enter a valid rate'); M.setRate(v); M.log('Changed the exchange rate', 'L$' + v + ' = $1'); toast('Rate saved: L$' + v + ' = $1'); render(); };
+// The business profile: [group, [[setting, label, example]]]. Numbers are listed in NUMS.
+const PROFILE = [
+  ['Who you are', [['name', 'Business name'], ['address', 'Address', 'Broad Street, Monrovia'], ['phone', 'Phone', '0777 123 456'], ['whatsapp', 'WhatsApp', '0886 123 456'], ['email', 'Email'], ['hours', 'Opening hours', 'Mon–Sat 8 AM – 8 PM'], ['social', 'Facebook or Instagram', '@yourshop']]],
+  ['Tax and registration', [['tin', 'TIN (tax number)', 'Printed on receipts'], ['reg_no', 'Business registration number']]],
+  ['How customers pay you', [['om', 'Orange Money merchant code'], ['momo', 'MTN MoMo pay code'], ['bank', 'Bank account for invoices', 'Bank, account name and number']]],
+  ['Receipts and reports', [['footer', 'Message at the bottom of receipts', 'Thank you! Come again.'], ['owner_wa', "Owner's WhatsApp for the daily report", '0777 123 456'], ['service', 'Service charge %'], ['tax', 'Tax % added to sales'], ['dayEnd', 'Business day ends at (hour, 5 = 5 AM)'], ['pts', 'Loyalty: US$ value of 100 points (0 = off)'], ...(MOD.has('expiry') ? [['expiryDays', 'Warn about expiry this many days before', '90']] : [])]],
+];
+const NUMS = { service: 0, tax: 0, pts: 0, expiryDays: 90 };
 acts.st_biz = async () => {
-  const g = k => $('#bs-' + k).value.trim();
-  const s = { ...M.settings(), address: g('address'), phone: g('phone'), email: g('email'), tin: g('tin'), om: g('om'), momo: g('momo'), bank: g('bank'), service: parseFloat(g('service')) || 0, tax: parseFloat(g('tax')) || 0, dayEnd: Math.min(12, Math.max(0, parseInt(g('dayEnd')) || 0)), footer: g('footer'), pts: Math.max(0, parseFloat(g('pts')) || 0), owner_wa: g('owner_wa') };
-  try { await Y.saveBusinessSettings(s); M.log('Changed business settings'); toast('Saved'); render(); }
-  catch (e) { toast(navigator.onLine ? e.message : 'Connect to the internet to save business details'); }
+  const s = { ...M.settings() };
+  for (const [, rows] of PROFILE) for (const [k] of rows) { if (k === 'name') continue; const v = $('#bs-' + k).value.trim(); s[k] = k in NUMS ? Math.max(0, parseFloat(v) || NUMS[k]) : v; }
+  s.dayEnd = Math.min(12, Math.max(0, parseInt($('#bs-dayEnd').value) || 0));
+  if (logoDraft !== undefined) s.logo = logoDraft || null;
+  try { await Y.saveBusinessSettings(s); logoDraft = undefined; M.log('Changed the business profile'); toast('Saved'); render(); }
+  catch (e) { toast(navigator.onLine ? e.message : 'Connect to the internet to save the business profile'); }
 };
+// The logo is made small (256 px) so it stays light for slow internet and receipt printers.
+let logoDraft;
+inputs.bs_logo = el => {
+  const f = el.files && el.files[0]; if (!f) return;
+  const img = new Image(), url = URL.createObjectURL(f);
+  img.onload = () => {
+    const k = Math.min(1, 256 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    logoDraft = c.toDataURL('image/jpeg', 0.85); URL.revokeObjectURL(url);
+    const p = $('#bs-logo-prev'); if (p) { p.style.backgroundImage = `url('${logoDraft}')`; p.textContent = ''; }
+    toast('Logo ready. Tap "Save business profile".');
+  };
+  img.onerror = () => toast('That picture could not be opened');
+  img.src = url;
+};
+acts.bs_logo_rm = () => { logoDraft = null; const p = $('#bs-logo-prev'); if (p) { p.style.backgroundImage = ''; p.textContent = 'Logo'; } };
 
 // What this business has switched on. Set by the product owner when the client is added.
 function plan() {
