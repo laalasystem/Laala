@@ -36,6 +36,7 @@ export const MODULES = {
   production:{ label: 'Production', note: 'Recipes, materials and what you make each day, with the real cost of each piece.' },
   distributors:{ label: 'Distributors', note: 'Distributors take goods on credit, bring back what did not sell, and pay later.' },
   rentals:  { label: 'Rentals', note: 'Rent out halls, chairs, tables and tents by date, with deposits and missing-item charges.' },
+  church:   { label: 'Church tools', note: 'Giving, pledges, members, attendance and spending approved by the pastor.' },
   appointments:{ label: 'Bookings', note: 'Book customers for each stylist, with WhatsApp reminders.' },
   commission:{ label: 'Commission', note: 'Record who did each service and pay them a % of it with their salary.' },
 };
@@ -56,6 +57,7 @@ export const TYPES = {
   bakery:      { label: 'Bakery', word: 'Products', areas: ['Products'], modules: ['production', 'distributors', 'wholesale', 'credit', 'barcode'] },
   water:       { label: 'Water factory (sachet and bottled)', word: 'Products', areas: ['Products'], modules: ['production', 'distributors', 'wholesale', 'cartons', 'credit'] },
   hall:        { label: 'Hall, chair and tent rental', word: 'Products', areas: ['Products'], modules: ['rentals', 'invoices', 'credit'] },
+  church:      { label: 'Church or ministry', word: 'Products', areas: ['Products'], modules: ['church'] },
   boutique:    { label: 'Clothing store or boutique', word: 'Products', areas: ['Products'], modules: ['barcode', 'variants', 'layaway', 'tailoring', 'credit', 'rewards'] },
 };
 export const DEFAULT_TYPE = 'shop';

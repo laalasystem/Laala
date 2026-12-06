@@ -26,6 +26,7 @@ import { vOnline, onlineCount, newOrders } from './views/online.js';
 import { vTeam as vStaffPage } from './views/team.js';
 import { vToday } from './views/today.js';
 import { vLayaway, vTailoring } from './views/extras.js';
+import { vGiving, vMembers, vServices } from './views/church.js';
 import { vRentals } from './views/rental.js';
 import { vProduction, vDistributors } from './views/production.js';
 import { vDeliveries } from './views/hardware.js';
@@ -56,6 +57,9 @@ const NAV = [
   ['layaway', 'Kept for customers', 'bag', till, 'layaway'],
   ['tailoring', 'Tailoring', 'scissors', till, 'tailoring'],
   ['claims', 'Insurance claims', 'docs', u => M.isMgr(u), 'insurance'],
+  ['giving', 'Giving', 'gift', till, 'church'],
+  ['members', 'Members', 'customers', till, 'church'],
+  ['services', 'Attendance', 'team', till, 'church'],
   ['rentals', 'Rentals', 'rooms', till, 'rentals'],
   ['production', 'Production', 'kitchen', u => u.role !== 'server', 'production'],
   ['distributors', 'Distributors', 'customers', till, 'distributors'],
@@ -142,7 +146,7 @@ function screen() {
   const u = A.user;
   if (!allowed(u, A.view)) A.view = floor(u) ? M.home() : u.role === 'event_lead' ? 'docs' : u.role === 'bar' ? 'bar' : 'kitchen';
   if (A.view === 'order' && !A.orderId && !document.querySelector('.ord')) { /* draft bill */ }
-  const v = { rentals: vRentals, production: vProduction, distributors: vDistributors, deliveries: vDeliveries, agent: vAgent, repairs: vRepairs, bookings: vBookings, gate: vGate, empties: vEmpties, nightcount: vNightCount, claims: vClaims, layaway: vLayaway, tailoring: vTailoring, more: vMore, today: vToday, tables: vTables, sell: vSell, order: vOrder, orders: vOrders, kitchen: () => vKitchen('kitchen'), bar: () => vKitchen('bar'), settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
+  const v = { giving: vGiving, members: vMembers, services: vServices, rentals: vRentals, production: vProduction, distributors: vDistributors, deliveries: vDeliveries, agent: vAgent, repairs: vRepairs, bookings: vBookings, gate: vGate, empties: vEmpties, nightcount: vNightCount, claims: vClaims, layaway: vLayaway, tailoring: vTailoring, more: vMore, today: vToday, tables: vTables, sell: vSell, order: vOrder, orders: vOrders, kitchen: () => vKitchen('kitchen'), bar: () => vKitchen('bar'), settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
   return shell(v());
 }
 

@@ -795,6 +795,69 @@ try {
   const rp = await db(`select coalesce(sum(amount),0)::numeric a from payments where rental_id is not null`);
   ok(rdb.length === 1 && rdb[0].status === 'returned' && Number(rdb[0].charges_usd) === 28.13 && Number(rp[0].a) === 353.13, 'the rental, the missing-chair charge and the payments upload');
 
+  // ---- church: giving, offering count, pledges, spending approval, attendance ----
+  await addClient('Grace Chapel', 'church', 'owner13@church.test', {});
+  const chp = await setupOwner('Pastor John Doe', 'owner13@church.test', '1313');
+  const Ch = chp.page;
+  const chNav = await navOf(Ch);
+  ok(['Giving', 'Members', 'Attendance'].every(x => chNav.includes(x)), 'a church gets Giving, Members and Attendance');
+  await Ch.click('nav.nav a[data-v=members]');
+  await Ch.click('[data-act=mb_edit][data-id=""]');
+  await Ch.waitForFunction(() => document.activeElement && document.activeElement.id === 'mb-name');
+  await Ch.fill('#mb-name', 'Martha Kollie'); await Ch.fill('#mb-phone', '0886 135 790'); await Ch.fill('#mb-grp', 'Choir');
+  await Ch.click('[data-act=mb_save]');
+  await Ch.waitForSelector('.li:has-text("Martha Kollie")');
+  await Ch.click('nav.nav a[data-v=giving]');
+  await Ch.click('[data-act=ch_give]');
+  await Ch.waitForFunction(() => document.activeElement && document.activeElement.id === 'gv-who');
+  await Ch.fill('#gv-who', 'Martha Kollie'); await Ch.fill('#gv-amt', '5000');
+  await Ch.click('[data-act=ch_givego]');
+  await Ch.waitForSelector('#modal a:has-text("Thank-you SMS")');
+  ok((await Ch.getAttribute('#modal a:has-text("Thank-you SMS")', 'href')).includes('0886'), 'after her tithe there is a thank-you SMS ready for Martha');
+  await Ch.click('#modal [data-act=mclose]');
+  await Ch.click('[data-act=ch_count]');
+  await Ch.fill('#oc-l', '12500'); await Ch.fill('#oc-u', '20'); await Ch.fill('#oc-a', 'Deacon Paul'); await Ch.fill('#oc-b', 'Deacon Paul');
+  await Ch.click('[data-act=ch_countgo]');
+  await Ch.waitForSelector('text=names of the two counters');
+  ok(true, 'the offering needs two different counters');
+  await Ch.fill('#oc-b', 'Sister Ruth'); await Ch.click('[data-act=ch_countgo]');
+  await Ch.waitForSelector('#modal .ov', { state: 'detached' });
+  ok((await Ch.textContent('#ch-today')).includes('L$17,500') && (await Ch.textContent('#ch-today')).includes('$20.00'), 'given today: L$17,500 + $20 (tithe and offering)');
+  await shot(Ch, '36-church-giving');
+  // pledge
+  await Ch.click('[data-act=ch_tab][data-v=pledges]');
+  await Ch.click('[data-act=pl_new]');
+  await Ch.fill('#pl-who', 'Martha Kollie'); await Ch.fill('#pl-amt', '100'); await Ch.click('[data-act=pl_save]');
+  await Ch.click('[data-act=ch_give][data-pledge]');
+  await Ch.waitForSelector('#gv-pledge', { state: 'attached' });
+  await Ch.fill('#gv-amt', '25'); await Ch.click('[data-act=ch_givego]');
+  await Ch.click('#modal [data-act=mclose]');
+  ok((await Ch.textContent('.li:has-text("Building fund")')).includes('25%'), 'a $25 payment on her $100 building fund pledge shows 25%');
+  // spending approval
+  await Ch.click('[data-act=ch_tab][data-v=spending]');
+  await Ch.click('[data-act=sp_new]');
+  await Ch.fill('#sp-d', 'Generator fuel'); await Ch.fill('#sp-a', '3000'); await Ch.click('[data-act=sp_save]');
+  await Ch.click('[data-act=sp_ok]');
+  await Ch.waitForSelector('.tag:text-is("approved")');
+  const ex = await local(Ch, async () => (await import('/js/store.js')).all('expenses', e => e.description.startsWith('Generator fuel')).length);
+  ok(ex === 1, 'approved spending is written as money out');
+  // attendance
+  await Ch.click('nav.nav a[data-v=services]');
+  await Ch.click('[data-act=sv_new]');
+  await Ch.fill('#sv-men', '40'); await Ch.fill('#sv-women', '60'); await Ch.fill('#sv-children', '30'); await Ch.fill('#sv-visitors', '5');
+  await Ch.click('[data-act=sv_save]');
+  await Ch.waitForSelector('.li:has-text("Sunday service")');
+  ok((await Ch.textContent('.li:has-text("Sunday service") .num')).includes('135'), 'attendance: 135 at the Sunday service');
+  await Ch.click('nav.nav a[data-v=members]');
+  await Ch.click('[data-act=mb_open]');
+  const mt = await Ch.textContent('#modal');
+  ok(mt.includes('Tithe') && mt.includes('Pledge payment'), "Martha's giving this year lists her tithe and pledge payment");
+  await shot(Ch, '37-church-member');
+  await Ch.click('#modal [data-act=mclose]');
+  await synced(Ch);
+  const cdb = await db(`select (select count(*)::int from payments where gift_type is not null) g, (select count(*)::int from church_members) m, (select count(*)::int from pledges) p, (select total from services limit 1) t, (select status from expense_requests limit 1) s`);
+  ok(cdb[0].g === 4 && cdb[0].m === 1 && cdb[0].p === 1 && cdb[0].t === 135 && cdb[0].s === 'approved', 'giving, members, pledges, attendance and approvals upload');
+
   // ---- boutique: sizes and colours ----
   await addClient('Kiki Fashion', 'boutique', 'owner4@fashion.test', {});
   const bq = await setupOwner('Kiki Doe', 'owner4@fashion.test', '2222');
