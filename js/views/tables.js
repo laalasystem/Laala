@@ -8,7 +8,7 @@ import { openOrder } from './order.js';
 const openOrders = () => S.all('orders', o => o.status === 'open');
 
 export function vTables() {
-  const ai = a => { const i = M.PLACES.indexOf(a); return i < 0 ? 99 : i; };
+  const ai = a => { const i = M.places().indexOf(a); return i < 0 ? 99 : i; };
   const tables = S.all('floor_tables').sort((a, b) => ai(a.area) - ai(b.area) || (a.area + a.name).localeCompare(b.area + b.name, undefined, { numeric: true }));
   const open = openOrders();
   const byTable = new Map(open.filter(o => o.table_id).map(o => [o.table_id, o]));
@@ -41,7 +41,7 @@ acts.tb_open = el => { const t = S.get('floor_tables', el.dataset.id); if (t) op
 acts.tb_walkin = () => {
   openModal(`${mhead('New walk-in or takeaway')}
     <label class="f">Name on the bill<input id="wk-name" placeholder="Mr. Kollie, Takeaway 3, Room 2…" autofocus data-enter="tb_walkgo"></label>
-    <label class="f">Where<select id="wk-place">${M.PLACES.map(p => `<option>${p}</option>`).join('')}</select></label>
+    <label class="f">Where<select id="wk-place">${M.places().map(p => `<option>${p}</option>`).join('')}</select></label>
     <button class="btn pri block" data-act="tb_walkgo">Start order</button>`);
 };
 acts.tb_walkgo = () => {

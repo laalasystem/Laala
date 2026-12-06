@@ -1,6 +1,20 @@
-# Capital Grill POS
+# BizDesk (temporary name)
 
-Point of sale and business system for Capital Grill Restaurant & Lodge, Monrovia.
+A business management system for businesses in Liberia: restaurants, bars, lodges, hotels,
+shops, supermarkets and pharmacies. One system serves every client; each client sees only
+its own data. The parts a client gets switch on by business type.
 
-- `supabase/schema.sql` – database setup (already run in Supabase).
-- The app itself is being built and will be published at https://capitalgrill-lr.github.io/pos/
+- Works offline: every device keeps its own copy and uploads when the internet is back.
+- US$ and L$, with the day's exchange rate. Cash, Orange Money, MTN MoMo, card, bank, pay later.
+- Product owner console (`admin.html`): add clients, choose type and parts, plan, paid-until date.
+
+## Folders
+- `index.html`, `js/`, `css/`, `img/` – the app clients use.
+- `admin.html`, `js/admin.js` – the product owner's console.
+- `js/modules.js` – business types and the parts each one gets.
+- `database/setup.sql` – the whole database setup (built from `database/parts/` by `database/build.sh`).
+- `tests/` – database security tests and browser tests. See `tests/README.md`.
+- `docs/GO-LIVE.md` – steps to put it online once the GitHub and Supabase accounts exist.
+
+This product started as a copy of the Capital Grill system. Capital Grill's own code and
+database are separate and are never changed by this project.

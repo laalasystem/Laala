@@ -142,7 +142,7 @@ export function receiptText(order, lines, pays, opts = {}) {
   if (st.phone) o.push(c('Tel ' + st.phone));
   o.push(line, c(opts.bill ? 'BILL - NOT PAID' : order.status === 'void' ? '*** VOIDED ***' : 'RECEIPT ' + order.number));
   o.push(c(new Date(order.closed_at || Date.now()).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })));
-  if (order.table_label) o.push('Table: ' + order.table_label);
+  if (order.table_label && order.place !== 'Counter') o.push('Table: ' + order.table_label);
   if (order.server_name) o.push('Server: ' + order.server_name);
   if (opts.cashier) o.push('Cashier: ' + opts.cashier);
   o.push(line);

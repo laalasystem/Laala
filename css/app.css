@@ -1,18 +1,19 @@
-/* Capital Grill POS — design system
-   Brand: charcoal black, flame red, warm gold. Light work surfaces, big touch targets. */
+/* BizDesk design system (temporary colours until the real brand is chosen).
+   Navy and teal, light work surfaces, big touch targets. */
 :root{
   color-scheme:light;
   --bg:#f4f1ee; --surface:#fff; --raise:#faf8f6; --line:#e7e0da; --line2:#d8cfc7;
   --ink:#1b1513; --mut:#76696a; --soft:#a1959a;
-  --brand:#120e0d; --brand2:#241c1a;
-  --flame:#cf3a22; --flame-d:#a92b17; --flame-l:#fdebe7;
+  --brand:#0f1e2e; --brand2:#1b2f44;
+  --flame:#0e7490; --flame-d:#155e75; --flame-l:#e0f2f7;
   --gold:#e2a63b; --gold-l:#fbf1dc;
   --pay:#11865a; --pay-d:#0b6a46; --pay-l:#e3f4ec;
-  --warn:#c0392b; --info:#2563a8; --info-l:#e6eff9;
+  --warn:#c0392b; --red-l:#fdebe7; --red-d:#a92b17; --info:#2563a8; --info-l:#e6eff9;
   --r:14px; --r2:10px; --sh:0 1px 2px rgba(20,12,10,.06),0 4px 14px rgba(20,12,10,.06);
   --font:Manrope,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
 }
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--font);-webkit-font-smoothing:antialiased;overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -47,7 +48,7 @@ label.f>input,label.f>select,label.f>textarea{margin-top:5px;color:var(--ink);fo
 .chip{flex:none;min-height:40px;padding:7px 15px;border-radius:99px;border:1.5px solid var(--line2);background:var(--surface);font-weight:700;font-size:14px;white-space:nowrap}
 .chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
 .tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:800;padding:3px 9px;border-radius:99px;background:var(--raise);border:1px solid var(--line);white-space:nowrap}
-.tag.red{background:var(--flame-l);border-color:#f4c7bd;color:var(--flame-d)}
+.tag.red{background:var(--red-l);border-color:#f4c7bd;color:var(--red-d)}
 .tag.green{background:var(--pay-l);border-color:#bfe5d3;color:var(--pay-d)}
 .tag.gold{background:var(--gold-l);border-color:#f0d7a4;color:#8a5a08}
 .tag.blue{background:var(--info-l);border-color:#c7dbf1;color:var(--info)}
@@ -75,7 +76,7 @@ label.f>input,label.f>select,label.f>textarea{margin-top:5px;color:var(--ink);fo
 .page-h{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 
 /* ---------- login ---------- */
-.login{height:100dvh;overflow:auto;background:radial-gradient(1200px 600px at 50% -10%,#3a1d16 0%,var(--brand) 60%);color:#fff;display:flex;flex-direction:column;align-items:center;padding:28px 16px}
+.login{height:100dvh;overflow:auto;background:radial-gradient(1200px 600px at 50% -10%,#1d4256 0%,var(--brand) 60%);color:#fff;display:flex;flex-direction:column;align-items:center;padding:28px 16px}
 .login>img{width:150px;border-radius:14px;margin-top:2vh}
 .login h1{margin:16px 0 4px;text-align:center}.login p.sub{opacity:.75;margin:0 0 18px;text-align:center}
 .login .btn{color:var(--ink)}
@@ -204,7 +205,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .methods button.on{border-color:var(--pay);background:var(--pay-l);color:var(--pay-d)}
 .rcpt{font:13px/1.45 ui-monospace,Consolas,Menlo,monospace;white-space:pre;background:#fffdf7;border:1px dashed var(--line2);border-radius:12px;padding:14px;overflow-x:auto;margin:0}
 .info{background:var(--info-l);border:1px solid #c7dbf1;border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:12px}
-.warnbox{background:var(--flame-l);border:1px solid #f4c7bd;border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:12px;color:var(--flame-d)}
+.warnbox{background:var(--red-l);border:1px solid #f4c7bd;border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:12px;color:var(--red-d)}
 #toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--brand);color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;opacity:0;pointer-events:none;transition:.2s;z-index:80;max-width:92vw;text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #printarea{display:none}
@@ -219,7 +220,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .bar .bl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar .bt{height:12px;background:var(--line);border-radius:99px;overflow:hidden}.bar .bt i{display:block;height:100%;background:var(--flame);border-radius:99px}
 .nav{overflow-y:auto}
-/* ---------- Bailey Caters ---------- */
+/* ---------- events brand ---------- */
 .bc-head{display:flex;align-items:center;gap:14px;margin-bottom:12px;padding:10px 14px;border-radius:16px;background:#111420;color:#e9d9a6}
 .bc-head img{height:58px;border-radius:8px}.bc-head h1,.bc-head h2{color:#e9c868}.bc-head .mut{color:#c9b98a}
 .card .bc-head{margin:-4px -4px 10px}
@@ -287,7 +288,7 @@ details>summary{cursor:pointer;list-style:none}details>summary::-webkit-details-
 .rota .cell.on{background:var(--pay-l);border:1px solid #bfe5d3;color:var(--pay-d)}
 .heat{display:grid;grid-template-columns:repeat(24,1fr);gap:2px;align-items:end;height:120px}.heat i{display:block;background:var(--flame);border-radius:3px 3px 0 0;min-height:2px}
 .heat-l{display:grid;grid-template-columns:repeat(24,1fr);font-size:10px;color:var(--mut);text-align:center}
-.up{color:var(--pay-d);font-weight:800}.down{color:var(--flame-d);font-weight:800}
+.up{color:var(--pay-d);font-weight:800}.down{color:var(--red-d);font-weight:800}
 
 /* ---------- photos: menu photo grid, room galleries ---------- */
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-bottom:8px}

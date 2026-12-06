@@ -1,0 +1,233 @@
+// End-to-end test of Phase 1 in a real browser:
+//  1. The product owner signs up to the console and adds three clients of different types.
+//  2. Each client owner creates their login, sets up a device and sees only their own parts.
+//  3. The shop sells with the internet OFF, and the sale uploads when it comes back.
+//  4. No client can see another client's products or sales.
+// Usage: PGHOST=/tmp/pg PGPORT=5433 node tests/ui/run.mjs   (needs Chrome and a local PostgreSQL)
+import { execSync } from 'node:child_process';
+import path from 'node:path';
+import fs from 'node:fs';
+import { chromium } from 'playwright-core';
+import { startServer } from './server.mjs';
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+const DB = 'bizdesk_ui_test', PORT = 8099, BASE = `http://localhost:${PORT}`;
+const SHOTS = path.join(ROOT, 'tests/ui/shots'); fs.mkdirSync(SHOTS, { recursive: true });
+const MOCK = fs.readFileSync(path.join(ROOT, 'tests/ui/mock-supabase.js'), 'utf8');
+let passed = 0;
+const ok = (cond, msg) => { if (!cond) throw new Error('FAILED: ' + msg); passed++; console.log('PASS: ' + msg); };
+
+// fresh database with the real setup
+const psql = `psql -U ${process.env.PGUSER || 'postgres'} -v ON_ERROR_STOP=1 -q`;
+execSync(`${ROOT}/database/build.sh`, { stdio: 'ignore' });
+execSync(`${psql} -d postgres -c "drop database if exists ${DB}" -c "create database ${DB}"`, { stdio: 'ignore' });
+execSync(`${psql} -d ${DB} -f ${ROOT}/tests/db/supabase-stub.sql`, { stdio: 'ignore' });
+execSync(`${psql} -d ${DB} -f ${ROOT}/database/setup.sql`, { stdio: 'ignore' });
+
+const srv = await startServer({ port: PORT, database: DB });
+const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const errors = [], pages = [];
+async function newPage(name, viewport = { width: 1280, height: 800 }) {
+  const ctx = await browser.newContext({ viewport });
+  await ctx.addInitScript(MOCK);
+  const page = await ctx.newPage(); pages.push([name, page]);
+  page.on('pageerror', e => errors.push(name + ': ' + e.message));
+  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|fonts\.g/.test(m.text())) errors.push(name + ': ' + m.text()); });
+  return { ctx, page };
+}
+const shot = (page, n) => page.screenshot({ path: path.join(SHOTS, n + '.png') });
+const db = async sql => (await srv.pool.query(sql)).rows;
+// Wait until this device has uploaded everything.
+async function synced(page, ms = 20000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (await page.evaluate(async () => (await import('/js/store.js')).pendingCount()) === 0) return true;
+    await page.waitForTimeout(300);
+  }
+  throw new Error('FAILED: device did not finish uploading');
+}
+
+try {
+  // ---------- 1. product owner console ----------
+  const { page: adm } = await newPage('console');
+  await adm.goto(BASE + '/admin.html');
+  await adm.click('text=First time? Create your login');
+  await adm.fill('#a-email', 'abel@product.test'); await adm.fill('#a-pw', 'secret-pass-1');
+  await adm.click('[data-act=signup]');
+  await adm.waitForSelector('text=No clients yet');
+  ok(true, 'product owner creates the console login and becomes the product owner');
+
+  async function addClient(name, type, email, extra = {}) {
+    await adm.click('[data-act=new]');
+    await adm.fill('#c-name', name); await adm.selectOption('#c-type', type); await adm.fill('#c-email', email);
+    if (extra.billing) await adm.selectOption('#c-billing', extra.billing);
+    if (extra.months) await adm.click(`[data-act=add][data-m="${extra.months}"]`);
+    if (extra.tick) await adm.check(`[data-mod=${extra.tick}]`);
+    await adm.click('[data-act=save]');
+    await adm.waitForSelector(`td:has-text("${name}")`);
+  }
+  await addClient('Mama Shop', 'shop', 'owner1@shop.test', {});
+  await addClient('Sunrise Pharmacy', 'pharmacy', 'owner2@pharmacy.test', { billing: 'annual', months: 12 });
+  await addClient('Riverside Restaurant', 'restaurant', 'owner3@food.test', { tick: 'rooms' });
+  await shot(adm, '1-console');
+  ok((await adm.locator('tbody tr').count()) === 3, 'console lists the 3 clients');
+  const biz = await db(`select name, type, billing, licence_until, modules from businesses order by name`);
+  ok(biz.find(b => b.name === 'Sunrise Pharmacy').billing === 'annual', 'pharmacy is on annual billing');
+  ok(biz.find(b => b.name === 'Riverside Restaurant').modules.rooms === true, 'restaurant got Rooms switched on as an extra');
+  ok(biz.every(b => b.licence_until), 'every client has a paid-until date');
+
+  // ---------- 2. a client owner sets up ----------
+  async function setupOwner(name, email, pin) {
+    const { ctx, page } = await newPage(name);
+    await page.goto(BASE + '/');
+    await page.click('text=Create your login');
+    await page.fill('#su-email', email); await page.fill('#su-pw', 'owner-pass-1'); await page.fill('#su-pw2', 'owner-pass-1');
+    await page.click('[data-act=su_signup]');
+    await page.waitForSelector('#su-dev', { timeout: 20000 });
+    await page.fill('#su-dev', 'Front counter'); await page.click('[data-act=su_device]');
+    await page.fill('#su-name', name); await page.fill('#su-pin', pin); await page.fill('#su-pin2', pin);
+    await page.click('[data-act=su_owner]');
+    await page.waitForSelector('nav.nav');
+    return { ctx, page };
+  }
+  const navOf = async page => (await page.locator('nav.nav a').allTextContents()).map(t => t.replace(/\d+$/, '').trim());
+
+  const shop = await setupOwner('Mama Kebeh', 'owner1@shop.test', '1234');
+  let nav = await navOf(shop.page);
+  ok(nav.includes('Sell') && !nav.includes('Tables') && !nav.includes('Kitchen') && !nav.includes('Rooms'), 'shop sees Sell and no Tables, Kitchen or Rooms: ' + nav.join(', '));
+  ok(await shop.page.locator('input.search').count() === 1, 'shop opens straight on the till');
+  ok((await shop.page.getAttribute('input.search', 'placeholder')).includes('barcode'), 'shop till has a barcode box');
+  const cats = await shop.page.evaluate(async () => (await import('/js/store.js')).all('categories').map(c => c.name));
+  ok(cats.includes('Household'), 'shop starts with shop groups (' + cats.length + ')');
+
+  // add two products (as the owner would in Settings)
+  await shop.page.evaluate(async () => {
+    const S = await import('/js/store.js');
+    const cat = S.all('categories')[0].id;
+    S.save('menu_items', { name: 'Rice 25kg bag', category_id: cat, area: 'Products', station: 'none', price: 30, currency: 'USD', active: true, options: [], barcode: '6001234567890', sort: 0 });
+    S.save('menu_items', { name: 'Bar soap', category_id: cat, area: 'Products', station: 'none', price: 150, currency: 'LRD', active: true, options: [], sort: 1 });
+  });
+  await synced(shop.page);
+  const se = await shop.page.evaluate(async () => (await import('/js/store.js')).meta.syncErrors || []);
+  ok((await db(`select count(*)::int n from menu_items`))[0].n === 2, 'shop products upload to the online database' + (se.length ? ' ' + JSON.stringify(se) : ''));
+
+  // ---------- 3. sell with the internet OFF ----------
+  await shop.ctx.setOffline(true);
+  await shop.page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await shop.page.waitForSelector('.sync.off');
+  await shop.page.fill('input.search', '6001234567890'); await shop.page.press('input.search', 'Enter');
+  await shop.page.click('.it:has-text("Bar soap")');
+  await shop.page.waitForSelector('.ln:has-text("Rice 25kg bag")');
+  await shot(shop.page, '2-shop-till-offline');
+  await shop.page.click('[data-act=od_pay]');
+  if (await shop.page.locator('#sh-fu').count()) { await shop.page.fill('#sh-fu', '20'); await shop.page.fill('#sh-fl', '1000'); await shop.page.click('[data-act=sh_opengo]'); }
+  await shop.page.waitForSelector('#py-amt');
+  await shop.page.click('[data-act=py_m][data-v=om]');
+  ok(await shop.page.locator('[data-act=py_m][data-v=account]').count() === 1, 'shop can sell on credit (pay later)');
+  ok(await shop.page.locator('#py-code').count() === 0, 'shop has no rewards code box (rewards not switched on)');
+  await shop.page.click('.chip:has-text("Exact")');
+  await shop.page.fill('#py-ref', 'MP2612.1234.A');
+  await shop.page.click('[data-act=py_add]');
+  await shop.page.waitForSelector('#modal :text("Paid")');
+  await shot(shop.page, '3-shop-receipt-offline');
+  const rcpt = await shop.page.textContent('#modal');
+  ok(rcpt.includes('MAMA SHOP') && rcpt.includes('Orange Money') && !rcpt.includes('Table:'), 'receipt shows the shop name and Orange Money, and no table');
+  await shop.page.click('#modal button:has-text("Done")');
+  const waiting = await shop.page.evaluate(async () => (await import('/js/store.js')).pendingCount());
+  ok(waiting > 0, 'sale saved on the device while offline (' + waiting + ' changes waiting)');
+  ok((await db(`select count(*)::int n from payments`))[0].n === 0, 'nothing reached the online database while offline');
+  ok(await shop.page.locator('input.search').count() === 1, 'after the sale the till is ready for the next customer');
+
+  await shop.ctx.setOffline(false);
+  await shop.page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await synced(shop.page);
+  const pays = await db(`select p.method, p.currency, p.amount, p.ref, b.name from payments p join businesses b on b.id = p.business_id`);
+  ok(pays.length === 1 && pays[0].method === 'Orange Money' && pays[0].name === 'Mama Shop', 'when the internet is back, the Orange Money payment uploads to Mama Shop');
+  const ord = await db(`select o.status, o.total_usd, o.total_lrd, o.rate from orders o`);
+  ok(ord.length === 1 && ord[0].status === 'paid', 'the sale is recorded as paid (US$' + ord[0].total_usd + ' / L$' + ord[0].total_lrd + ' at L$' + ord[0].rate + ')');
+
+  // ---------- 4. other clients ----------
+  const ph = await setupOwner('Dr. Sirleaf', 'owner2@pharmacy.test', '4321');
+  nav = await navOf(ph.page);
+  ok(nav.includes('Sell') && !nav.includes('Tables'), 'pharmacy sees Sell and no Tables');
+  const phView = await ph.page.evaluate(async () => { const S = await import('/js/store.js'); return { items: S.all('menu_items').length, orders: S.all('orders').length, pays: S.all('payments').length, staff: S.all('staff').map(s => s.name) }; });
+  ok(phView.items === 0 && phView.orders === 0 && phView.pays === 0, 'pharmacy cannot see the shop\'s products, sales or payments');
+  ok(phView.staff.length === 1 && phView.staff[0] === 'Dr. Sirleaf', 'pharmacy sees only its own staff');
+  const phCats = await ph.page.evaluate(async () => (await import('/js/store.js')).all('categories').map(c => c.name));
+  ok(phCats.includes('Malaria'), 'pharmacy starts with pharmacy groups');
+  await shot(ph.page, '4-pharmacy-till');
+
+  const rs = await setupOwner('Chef Musu', 'owner3@food.test', '1111');
+  nav = await navOf(rs.page);
+  ok(nav.includes('Tables') && nav.includes('Kitchen') && nav.includes('Rooms'), 'restaurant sees Tables, Kitchen and the extra Rooms part: ' + nav.join(', '));
+  ok((await rs.page.evaluate(async () => (await import('/js/store.js')).all('floor_tables').length)) === 8, 'restaurant starts with 8 tables');
+  await shot(rs.page, '5-restaurant');
+
+  // settings shows the plan
+  await shop.page.click('nav.nav a[data-v=settings]');
+  await shop.page.waitForSelector('text=Your plan');
+  ok((await shop.page.textContent('body')).includes('Shop or store'), 'shop owner sees their business type in Settings');
+  await shot(shop.page, '6-shop-settings');
+
+  // every screen opens without errors, for each type
+  async function visitAll(page, who) {
+    for (const v of await page.locator('nav.nav a').evaluateAll(as => as.map(a => a.dataset.v))) {
+      await page.click(`nav.nav a[data-v=${v}]`); await page.waitForTimeout(250);
+      if (await page.locator('#modal .ov').count()) await page.click('#modal [data-act=mclose]').catch(() => {});
+      ok(!(await page.textContent('#app')).includes('Something went wrong'), `${who}: the ${v} screen opens`);
+    }
+    await page.click('nav.nav a[data-v=settings]');
+    for (const t of await page.locator('[data-act=st_tab]').evaluateAll(as => as.map(a => a.dataset.v))) {
+      await page.click(`[data-act=st_tab][data-v=${t}]`); await page.waitForTimeout(150);
+      ok(!(await page.textContent('#app')).includes('Something went wrong'), `${who}: settings tab ${t} opens`);
+    }
+  }
+  await visitAll(shop.page, 'shop'); await visitAll(ph.page, 'pharmacy'); await visitAll(rs.page, 'restaurant');
+
+  // the shop adds a product with a barcode in Settings
+  await shop.page.click('nav.nav a[data-v=settings]'); await shop.page.click('[data-act=st_tab][data-v=menu]');
+  await shop.page.click('[data-act=mn_edit][data-id=""]');
+  ok(await shop.page.locator('#mi-bc').count() === 1, 'shop product form has a barcode box');
+  ok(!(await shop.page.isVisible('#mi-on')), 'shop product form hides the online menu option');
+  await shop.page.fill('#mi-name', 'Sugar 1kg'); await shop.page.fill('#mi-price', '1.25'); await shop.page.fill('#mi-bc', '600111');
+  await shop.page.click('[data-act=mn_save]');
+  await synced(shop.page);
+  const sug = await db(`select barcode, station, area from menu_items where name = 'Sugar 1kg'`);
+  ok(sug.length === 1 && sug[0].barcode === '600111' && sug[0].station === 'none' && sug[0].area === 'Products', 'a product added in Settings keeps its barcode and goes to no kitchen');
+
+  // business types are the same in the app and the database
+  const sqlTypes = (await db(`select pg_get_constraintdef(oid) d from pg_constraint where conname = 'businesses_type_check'`))[0].d;
+  const appTypes = await adm.evaluate(async () => Object.keys((await import('/js/modules.js')).TYPES));
+  ok(appTypes.every(t => sqlTypes.includes(`'${t}'`)), 'every business type in the app is allowed by the database');
+
+  // ---------- 5. a stranger ----------
+  const { page: st } = await newPage('stranger');
+  await st.goto(BASE + '/');
+  await st.click('text=Create your login');
+  await st.fill('#su-email', 'someone@random.test'); await st.fill('#su-pw', 'random-pass-1'); await st.fill('#su-pw2', 'random-pass-1');
+  await st.click('[data-act=su_signup]');
+  await st.waitForSelector('.warnbox');
+  ok((await st.textContent('.warnbox')).includes('not linked to a business'), 'a stranger who signs up gets nothing and is told to ask the supplier');
+
+  // a stranger cannot open the console
+  const { page: st2 } = await newPage('stranger-console');
+  await st2.goto(BASE + '/admin.html');
+  await st2.fill('#a-email', 'someone@random.test'); await st2.fill('#a-pw', 'random-pass-1'); await st2.click('[data-act=signin]');
+  await st2.waitForSelector('text=Not allowed');
+  ok(true, 'a stranger cannot open the product owner console');
+
+  // the console now shows the owners have joined
+  await adm.click('[data-act=reload]'); await adm.waitForTimeout(500);
+  ok((await adm.locator('text=Not signed up yet').count()) === 0, 'console shows every owner has signed up');
+
+  const real = errors.filter(e => !/Failed to fetch|ERR_INTERNET_DISCONNECTED/.test(e));
+  ok(real.length === 0, 'no errors in the browser' + (real.length ? ': ' + real.join(' | ') : ''));
+  console.log(`\nALL ${passed} BROWSER TESTS PASSED`);
+} catch (e) {
+  console.error(e.message || e);
+  if (errors.length) console.error('Browser errors:\n' + errors.join('\n'));
+  for (const [n, p] of pages) await p.screenshot({ path: path.join(SHOTS, 'fail-' + n + '.png') }).catch(() => {});
+  process.exitCode = 1;
+} finally {
+  await browser.close(); await srv.close();
+}
