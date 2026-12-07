@@ -3,7 +3,7 @@ import * as S from './store.js';
 import * as Y from './sync.js';
 import * as M from './model.js';
 import { $, esc, icon, toast } from './util.js';
-import { A, acts, wire, setRender, render, modalOpen, closeModal } from './ui.js';
+import { A, acts, wire, setRender, render, modalOpen, closeModal, setGate } from './ui.js';
 import { needsSetup, vSetup } from './views/setup.js';
 import { vLogin, shownName } from './views/login.js';
 import { vTables } from './views/tables.js';
@@ -37,6 +37,7 @@ import { vGate, vEmpties, vNightCount } from './views/bar.js';
 import { vClaims } from './views/insurance.js';
 import { vBooks } from './views/books.js';
 import { vTaxes } from './views/taxes.js';
+import { vLicence, licenceBar, allowTap } from './views/licence.js';
 import { APP } from './config.js';
 
 const LOCK_MIN = 10;              // lock the screen after 10 minutes without use
@@ -79,6 +80,7 @@ const NAV = [
   ['taxes', 'Taxes', 'tax', u => M.isMgr(u) && !MOD.has('church')],
   ['team', 'Staff', 'team', u => M.isMgr(u)],
   ['settings', 'Settings', 'settings', u => M.isMgr(u)],
+  ['licence', 'Licence', 'id', u => M.isMgr(u)],
 ];
 const navOn = n => !n[4] || MOD.has(n[4]) || (n[0] === 'docs' && MOD.has('events'));
 const allowed = (u, v) => v === 'more' ? true : v === 'order' ? floor(u) : (n => !!n && navOn(n) && n[3](u))(NAV.find(n => n[0] === v));
@@ -127,7 +129,7 @@ function shell(body) {
       <div class="who"><span class="av">${esc(shownName(u).slice(0, 1).toUpperCase())}</span><span class="nm">${esc(shownName(u))}</span></div>
       <button class="btn sm dk" data-act="sh_lock" title="Lock the screen for the next person">Lock</button>
       <button class="btn sm dk" data-act="sh_out" title="End your shift">Clock out</button></header>
-    <div id="offbar">${offBar()}</div>
+    <div id="offbar">${offBar()}${licenceBar()}</div>
     <main class="main" id="main">${body}</main>
     <nav class="tabs" aria-label="Main">${tabs.map(v => `<button class="${tabOn(v, tabs) ? 'on' : ''}" data-act="sh_nav" data-v="${v}">${icon(tabIcon(v))}<span>${esc(tabLabel(v))}</span>${badge[v] ? `<i class="bd">${badge[v]}</i>` : ''}</button>`).join('')}</nav></div>`;
 }
@@ -150,7 +152,7 @@ function screen() {
   const u = A.user;
   if (!allowed(u, A.view)) A.view = floor(u) ? M.home() : u.role === 'event_lead' ? 'docs' : u.role === 'bar' ? 'bar' : 'kitchen';
   if (A.view === 'order' && !A.orderId && !document.querySelector('.ord')) { /* draft bill */ }
-  const v = { books: vBooks, taxes: vTaxes, giving: vGiving, members: vMembers, services: vServices, rentals: vRentals, production: vProduction, distributors: vDistributors, deliveries: vDeliveries, agent: vAgent, repairs: vRepairs, bookings: vBookings, gate: vGate, empties: vEmpties, nightcount: vNightCount, claims: vClaims, layaway: vLayaway, tailoring: vTailoring, more: vMore, today: vToday, tables: vTables, sell: vSell, order: vOrder, orders: vOrders, kitchen: () => vKitchen('kitchen'), bar: () => vKitchen('bar'), settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
+  const v = { licence: vLicence, books: vBooks, taxes: vTaxes, giving: vGiving, members: vMembers, services: vServices, rentals: vRentals, production: vProduction, distributors: vDistributors, deliveries: vDeliveries, agent: vAgent, repairs: vRepairs, bookings: vBookings, gate: vGate, empties: vEmpties, nightcount: vNightCount, claims: vClaims, layaway: vLayaway, tailoring: vTailoring, more: vMore, today: vToday, tables: vTables, sell: vSell, order: vOrder, orders: vOrders, kitchen: () => vKitchen('kitchen'), bar: () => vKitchen('bar'), settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
   return shell(v());
 }
 
@@ -183,7 +185,7 @@ function checkNew() {
 S.on(t => {
   if (t !== 'sync' && t !== 'meta') { checkNew(); if (A.user) autoPrintTick(); }
   if (t === 'sync' && A.user) autoBackupTick();
-  if (t === 'sync' || t === 'meta') { const p = $('#syncpill'); if (p) p.innerHTML = syncPill(); const ob = $('#offbar'); if (ob) ob.innerHTML = offBar(); if (t === 'sync') return; }
+  if (t === 'sync' || t === 'meta') { const p = $('#syncpill'); if (p) p.innerHTML = syncPill(); const ob = $('#offbar'); if (ob) ob.innerHTML = offBar() + licenceBar(); if (t === 'sync') return; }
   if (modalOpen()) return;      // payment and edit windows refresh themselves
   later();
 });
@@ -215,6 +217,7 @@ async function boot() {
   try {
     await S.load();
     wire();
+    setGate(allowTap);
     setRender(draw);
     try {
       const s = JSON.parse(localStorage.getItem('bd-user') || 'null');

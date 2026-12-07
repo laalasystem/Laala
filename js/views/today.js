@@ -45,11 +45,10 @@ export function alerts() {
   const over = ow.filter(x => Number(x.c.credit_limit) > 0 && x.bal > Number(x.c.credit_limit));
   if (over.length) out.push({ kind: 'bad', title: `${over.length} customer${over.length === 1 ? ' is' : 's are'} over their credit limit`, body: over.slice(0, 3).map(x => `${x.c.name} owes ${usd(x.bal)}`).join(', '), go: 'money' });
   if (!S.all('rates', x => x.day === M.today()).length) out.push({ kind: 'info', title: "Set today's exchange rate", body: `Using L$${r} = $1 from before. Change it in Settings if the rate moved.`, go: 'settings' });
-  const b = S.meta.business || {};
-  if (b.licence_until) {
-    const days = Math.ceil((new Date(b.licence_until + 'T23:59:59') - Date.now()) / 86400000);
-    if (days <= 7) out.push({ kind: days < 0 ? 'bad' : 'warn', title: days < 0 ? 'Your licence has ended' : `Your licence ends in ${days} day${days === 1 ? '' : 's'}`, body: 'Renew with Orange Money or MTN MoMo to keep selling without stopping.', go: 'settings' });
-  }
+  { const L = MOD.licence();
+    if (L.state === 'readonly') out.push({ kind: 'bad', title: 'Read-only: your licence has ended', body: 'You can look at your records but not sell. Renew with Orange Money or MTN MoMo.', go: 'licence' });
+    else if (L.state === 'grace') out.push({ kind: 'bad', title: `Your licence has ended: ${L.graceLeft} day${L.graceLeft === 1 ? '' : 's'} before read-only`, body: 'Renew with Orange Money or MTN MoMo to keep selling.', go: 'licence' });
+    else if (L.soon) out.push({ kind: 'warn', title: `Your ${L.state === 'trial' ? 'free trial' : 'licence'} ends in ${L.days} day${L.days === 1 ? '' : 's'}`, body: 'Renew with Orange Money or MTN MoMo to keep selling without stopping.', go: 'licence' }); }
   if (MOD.has('tabs')) { const ot = oldTabs(); if (ot.length) out.push({ kind: 'warn', title: `${ot.length} tab${ot.length === 1 ? ' is' : 's are'} still open from last night`, body: ot.slice(0, 3).map(o => `${o.table_label} ${usd(o.total_usd)}`).join(', '), go: 'tables' }); }
   if (MOD.has('nightcount')) { const nc = lastNightCount(); if (nc && Number(nc.missing_usd) > 0.004 && Date.now() - new Date(nc.at) < 36 * 3600000) out.push({ kind: 'bad', title: `Night count: ${usd(nc.missing_usd)} of drinks missing`, body: nc.lines.filter(l => l.diff < 0).slice(0, 4).map(l => `${-l.diff} ${l.name}`).join(', '), go: 'nightcount' }); }
   if (MOD.has('agent')) { const lf = lowFloat(); if (lf.length) out.push({ kind: 'warn', title: 'Mobile money running low', body: lf.map(x => `${x.n} ${x.c === 'LRD' ? lrd(x.v) : usd(x.v)}`).join(', '), go: 'agent' }); if (!momoBal().counted) out.push({ kind: 'info', title: 'Count your mobile money balances', body: 'Enter the float on each line and the cash, once, to start.', go: 'agent' }); }

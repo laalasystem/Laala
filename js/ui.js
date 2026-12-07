@@ -63,9 +63,13 @@ export function approve(what, needReason = false) {
 }
 
 // Route clicks and typing to the handlers registered by each screen.
+// A check before every tap (used to stop changes when the licence is read-only).
+let gate = null;
+export const setGate = f => { gate = f; };
 export function wire() {
   const click = ev => {
     const el = ev.target.closest('[data-act]'); if (!el || el.disabled) return;
+    if (gate && !gate(el.dataset.act)) return;
     const f = acts[el.dataset.act]; if (f) f(el, ev);
   };
   const typing = ev => {
@@ -79,7 +83,7 @@ export function wire() {
     root.addEventListener('keydown', ev => {
       if (ev.key !== 'Enter') return;
       const el = ev.target.closest('[data-enter]'); if (!el) return;
-      ev.preventDefault(); const f = acts[el.dataset.enter]; if (f) f(el, ev);
+      ev.preventDefault(); if (gate && !gate(el.dataset.enter)) return; const f = acts[el.dataset.enter]; if (f) f(el, ev);
     });
   }
 }

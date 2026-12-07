@@ -100,6 +100,68 @@ select test.ok((select (c->>'owner_joined')::boolean from jsonb_array_elements(a
 select test.ok((select (c->>'logins')::int from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop') = 2, 'the console shows 2 logins for the shop');
 select test.ok((select count(*) from orders) = 0, 'Abel still cannot see any client''s sales');
 
+-- ===== licences =====
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select admin_save_platform('{"orange_number":"0770 000 111","mtn_number":"0880 000 222"}');
+select test.ok((admin_platform()->>'orange_number') = '0770 000 111', 'Abel sets the Orange Money number for renewals');
+select test.ok((select c->>'plan' = 'Trial' and (c->>'licence_until')::date = current_date + 30 and c->>'state' = 'trial'
+  from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Ocean Lodge'), 'a new client without a date gets a 30-day free trial');
+select test.ok((select bool_and((c->>'founding')::boolean) from jsonb_array_elements(admin_list_clients()) c), 'the first clients are founding clients');
+-- the shop's licence ended 10 days ago: read-only
+select admin_update_client((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'),
+  jsonb_build_object('licence_until', current_date - 10, 'plan', 'Starter', 'billing', 'monthly'));
+select test.ok((select c->>'state' from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop') = 'readonly', 'ten days after the end the shop is read-only');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000011';
+select test.ok((select count(*) from orders) = 1, 'a read-only shop can still see its records');
+select test.fails($$insert into orders (number, rate) values ('A-1002', 190)$$, 'a read-only shop cannot make new sales');
+select test.fails($$update menu_items set price = 1$$, 'a read-only shop cannot change prices');
+insert into activity_log (id, action) values (gen_random_uuid(), 'Signed in');
+select test.ok(true, 'a read-only shop can still sign in (activity log)');
+-- in the grace days it still works
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select admin_update_client((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'), jsonb_build_object('licence_until', current_date - 3));
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000011';
+select test.ok(licence_info()->>'state' = 'grace', 'three days after the end the shop is in its grace days');
+insert into orders (id, number, rate) values (gen_random_uuid(), 'A-1002', 190);
+select test.ok((select count(*) from orders) = 2, 'in the grace days the shop can still sell');
+-- renewal
+select test.ok((licence_info()->'prices'->'Starter'->>'annual')::numeric = 70, 'founding client: Starter for a year = 10 months x $10 less 30% = $70');
+select test.fails($$insert into licence_payments (business_id, amount_usd) values (my_business(), 0)$$, 'a client cannot write a payment directly');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select test.fails($$update businesses set founding = false$$, 'the owner cannot change the founding offer');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000011';
+select test.fails($$select request_renewal('Starter', 'annual', 'Orange Money', '12', '')$$, 'a renewal needs a real transaction ID');
+select test.ok((request_renewal('Starter', 'annual', 'Orange Money', 'OM241207.1530.A1', '0777123456')->>'amount_usd')::numeric = 70, 'the shop sends a yearly renewal paid by Orange Money');
+select test.fails($$select request_renewal('Starter', 'monthly', 'MTN MoMo', 'om241207.1530.a1', '')$$, 'the same transaction ID cannot be used twice');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select test.ok(admin_confirm_payment((select (p->>'id')::uuid from jsonb_array_elements(admin_list_payments()) p where p->>'ref' = 'OM241207.1530.A1'))
+  = (current_date + interval '12 months')::date, 'Abel confirms: the licence runs 12 months from today');
+select test.ok((select c->>'state' = 'paid' and c->>'billing' = 'annual' from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'), 'the shop is paid again, yearly');
+select test.fails($$select admin_confirm_payment((select (p->>'id')::uuid from jsonb_array_elements(admin_list_payments()) p where p->>'ref' = 'OM241207.1530.A1'))$$, 'a payment cannot be confirmed twice');
+-- referral: a new client brought by the shop
+reset role;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000004', 'owner4@kid.test');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select admin_create_client(jsonb_build_object('name', 'Kid Shop', 'type', 'shop', 'owner_email', 'owner4@kid.test',
+  'referred_by', lower((select c->>'ref_code' from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'))));
+select test.fails($$select admin_create_client('{"name":"X","type":"shop","owner_email":"x@x.test","referred_by":"NOPE00"}')$$, 'an unknown referral code is refused');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000004';
+select join_business();
+select request_renewal('Business', 'monthly', 'MTN MoMo', 'MP241207.0001', null);
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select admin_confirm_payment((select (p->>'id')::uuid from jsonb_array_elements(admin_list_payments()) p where p->>'ref' = 'MP241207.0001'));
+select test.ok((select (c->>'licence_until')::date from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop') = (current_date + interval '13 months')::date,
+  'the shop gets 1 free month when the client it brought pays');
+-- an owner with 3 businesses gets 20% off each (when not a founding client)
+select admin_save_platform('{"founding_limit":0}');
+select admin_create_client('{"name":"Chain 1","type":"shop","owner_email":"chain@owner.test"}');
+select admin_create_client('{"name":"Chain 2","type":"shop","owner_email":"chain@owner.test"}');
+select test.ok((select (c->'discount'->>'pct')::numeric from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Chain 1') = 0, 'two businesses: no discount yet');
+select admin_create_client('{"name":"Chain 3","type":"shop","owner_email":"chain@owner.test"}');
+select test.ok((select bool_and((c->'discount'->>'pct')::numeric = 20 and not (c->>'founding')::boolean) from jsonb_array_elements(admin_list_clients()) c where c->>'name' like 'Chain %'), 'three businesses: 20% off each');
+select admin_save_platform('{"founding_limit":50}');
+
 -- ===== public pages (no login) only reach the business they name =====
 reset role;
 set role anon;

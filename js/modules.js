@@ -63,6 +63,16 @@ export const TYPES = {
 export const DEFAULT_TYPE = 'shop';
 
 export const business = () => S.meta.business || {};
+// Licence on this device (works offline): trial / paid / grace / readonly / suspended.
+// The database applies the same rule, so changing this file cannot unlock a read-only business.
+export function licence() {
+  const b = business(), info = S.meta.licenceInfo || {}, grace = Number(info.grace_days) || 7, remind = Number(info.remind_days) || 7;
+  const until = b.licence_until && /^\d{4}-\d{2}-\d{2}/.test(String(b.licence_until)) ? String(b.licence_until).slice(0, 10) : null, today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const days = until ? Math.round((new Date(until + 'T12:00:00Z') - new Date(today + 'T12:00:00Z')) / 86400000) : null;
+  let state = b.status === 'suspended' ? 'suspended' : days == null ? 'paid' : days >= 0 ? (b.plan === 'Trial' ? 'trial' : 'paid') : -days <= grace ? 'grace' : 'readonly';
+  return { state, until, days, grace, graceLeft: days != null && days < 0 ? grace + days : null, plan: b.plan || '', billing: b.billing || 'monthly',
+    readOnly: state === 'readonly' || state === 'suspended', soon: days != null && days >= 0 && days <= remind, info };
+}
 export const typeKey = () => (TYPES[business().type] ? business().type : DEFAULT_TYPE);
 export const type = () => TYPES[typeKey()];
 

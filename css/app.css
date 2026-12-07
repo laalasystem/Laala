@@ -455,3 +455,9 @@ td.cal.out{background:var(--raise);color:var(--red-d)}
 .tbl.hk-out{border-color:#f4c7bd;background:var(--red-l)}
 /* Restaurant: choices and extras */
 .optg{margin-bottom:12px}.optg h3{margin:0 0 6px}
+/* Licence */
+.lcbar{background:var(--info-l);color:var(--info);margin:0 22px 6px;padding:10px 14px;border-radius:12px;font-weight:600;font-size:13.5px;line-height:1.35}
+.lcbar.warn{background:var(--gold-l);color:#8a5a08}.lcbar.bad{background:var(--red-l);color:var(--red-d)}
+.lcbar a{color:inherit;font-weight:800;text-decoration:underline}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.plan h3{margin:0 0 6px}.plan.on{border-color:var(--pay);box-shadow:0 0 0 2px var(--pay-l)}

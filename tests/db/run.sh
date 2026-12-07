@@ -10,4 +10,4 @@ $P -d postgres -c "drop database if exists bizdesk_test" -c "create database biz
 $P -d bizdesk_test -f tests/db/supabase-stub.sql >/dev/null
 $P -d bizdesk_test -f database/setup.sql >/dev/null 2>&1
 $P -d bizdesk_test -f database/setup.sql >/dev/null 2>&1 && echo "PASS: the database setup can be run twice"
-$P -d bizdesk_test -t -A -f tests/db/security-test.sql 2>&1 | grep -v '^$\|^SET\|^RESET\|^INSERT\|^UPDATE\|^CREATE\|^GRANT\|^admin_update_client\|^$'
+$P -d bizdesk_test -t -A -f tests/db/security-test.sql 2>&1 | grep -vE "^[0-9a-f-]{36}$|^[0-9]{4}-[0-9]{2}-[0-9]{2}$|^(owner|device)$|^\{.*\}$" | grep -v '^$\|^SET\|^RESET\|^INSERT\|^UPDATE\|^CREATE\|^GRANT\|^admin_update_client\|^$'

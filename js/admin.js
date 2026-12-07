@@ -8,7 +8,10 @@ const $ = s => document.querySelector(s);
 const sb = window.__MOCK_SB__ || (SUPABASE_URL && SUPABASE_KEY && window.supabase
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'bd-admin' } }) : null);
 
-const V = { step: 'signin', err: '', note: '', busy: '', email: '', clients: [], edit: null, q: '' };
+const V = { step: 'signin', err: '', note: '', busy: '', email: '', clients: [], edit: null, q: '', pays: [], plat: {}, f: 'all', rules: false };
+const PLANS = ['Trial', 'Starter', 'Business', 'Pro'];
+const usd = n => '$' + Number(n || 0).toFixed(2);
+const wa = p => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '231' + d.slice(1); return d; };
 const today = () => new Date().toISOString().slice(0, 10);
 function addMonths(d, n) {
   const x = new Date((d && d > today() ? d : today()) + 'T12:00:00Z');
@@ -45,33 +48,49 @@ function statusTag(c) {
   if (c.status === 'suspended') return '<span class="tag red">Suspended</span>';
   const d = daysLeft(c.licence_until);
   if (d == null) return '<span class="tag">No end date</span>';
-  if (d < 0) return `<span class="tag red">Expired ${-d} day${d === -1 ? '' : 's'} ago</span>`;
-  if (d <= 7) return `<span class="tag gold">Ends in ${d} day${d === 1 ? '' : 's'}</span>`;
-  return '<span class="tag green">Paid</span>';
+  if (c.state === 'readonly') return `<span class="tag red">Read-only · ended ${-d} days ago</span>`;
+  if (c.state === 'grace') return `<span class="tag red">Ended ${-d} day${d === -1 ? '' : 's'} ago · grace</span>`;
+  if (d <= (V.plat.remind_days || 7)) return `<span class="tag gold">${c.plan === 'Trial' ? 'Trial ends' : 'Ends'} in ${d} day${d === 1 ? '' : 's'}</span>`;
+  return c.plan === 'Trial' ? '<span class="tag blue">Free trial</span>' : '<span class="tag green">Paid</span>';
+}
+const soonOf = c => { const d = daysLeft(c.licence_until); return c.status !== 'suspended' && d != null && d >= 0 && d <= (V.plat.remind_days || 7); };
+const FILTERS = [['all', 'All', () => true], ['trial', 'Free trial', c => c.state === 'trial'], ['paid', 'Paid', c => c.state === 'paid'], ['soon', 'Ends soon', soonOf],
+  ['grace', 'Grace days', c => c.state === 'grace'], ['readonly', 'Read-only', c => c.state === 'readonly'], ['suspended', 'Suspended', c => c.status === 'suspended'], ['founding', 'Founding', c => c.founding]];
+function reminder(c) {
+  const d = daysLeft(c.licence_until), when = d >= 0 ? `ends in ${d} day${d === 1 ? '' : 's'} (${c.licence_until})` : `ended on ${c.licence_until}`;
+  return `Hello, your ${APP.name} ${c.plan === 'Trial' ? 'free trial' : 'licence'} for ${c.name} ${when}. Renew in the app: Licence → choose your plan → pay with Orange Money or MTN MoMo. Thank you!`;
 }
 
 function consoleHtml() {
-  const L = V.clients.filter(c => !V.q || (c.name + ' ' + (c.owner_email || '') + ' ' + (c.contact_phone || '')).toLowerCase().includes(V.q.toLowerCase()));
+  const fl = (FILTERS.find(f => f[0] === V.f) || FILTERS[0])[2];
+  const L = V.clients.filter(c => fl(c) && (!V.q || (c.name + ' ' + (c.owner_email || '') + ' ' + (c.contact_phone || '')).toLowerCase().includes(V.q.toLowerCase())));
+  const waiting = V.pays.filter(p => p.status === 'pending');
   const act = V.clients.filter(c => c.status !== 'suspended');
   const soon = act.filter(c => { const d = daysLeft(c.licence_until); return d != null && d >= 0 && d <= 7; }).length;
   const late = act.filter(c => { const d = daysLeft(c.licence_until); return d != null && d < 0; }).length;
   return `<div class="adm"><div class="adm-top"><img src="img/logo.jpg" alt=""><div><h1>${esc(APP.name)} clients</h1><span class="mut small">Signed in as ${esc(V.email)}</span></div><div class="sp"></div>
-    <button class="btn" data-act="reload">Refresh</button><button class="btn" data-act="out">Sign out</button></div>
+    <button class="btn" data-act="rules">Prices and rules</button><button class="btn" data-act="reload">Refresh</button><button class="btn" data-act="out">Sign out</button></div>
     <div class="stats"><div class="card"><small class="mut">Clients</small><div class="big num">${V.clients.length}</div></div>
       <div class="card"><small class="mut">Active</small><div class="big num">${act.length}</div></div>
       <div class="card"><small class="mut">Licence ends this week</small><div class="big num">${soon}</div></div>
-      <div class="card"><small class="mut">Licence expired</small><div class="big num">${late}</div></div></div>
+      <div class="card"><small class="mut">Licence expired</small><div class="big num">${late}</div></div>
+      <div class="card"><small class="mut">Payments to check</small><div class="big num" id="a-wait">${waiting.length}</div></div></div>
+    ${waiting.length ? `<div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">Payments to check</h2><p class="mut small" style="margin-top:0">Look for each transaction ID in your Orange Money or MTN MoMo messages. Confirm only what you received.</p>
+      <table><tbody>${waiting.map(p => `<tr><td><b>${esc(p.business)}</b><br><span class="mut small">${esc(p.plan)} · ${p.billing === 'annual' ? '12 months' : '1 month'}${Number(p.discount_pct) ? ' · ' + p.discount_pct + '% off' : ''}</span></td>
+        <td><b>${usd(p.amount_usd)}</b><br><span class="mut small">${esc(p.method)}</span></td><td>ID <b>${esc(p.ref)}</b><br><span class="mut small">${esc(p.payer_phone || '')} · ${esc(String(p.created_at).slice(0, 16).replace('T', ' '))}</span></td>
+        <td style="text-align:right;white-space:nowrap"><button class="btn sm" data-act="reject" data-id="${p.id}">Not received</button> <button class="btn sm go" data-act="confirm" data-id="${p.id}">Confirm</button></td></tr>`).join('')}</tbody></table></div>` : ''}
+    <div class="chips" style="margin-bottom:10px;flex-wrap:wrap">${FILTERS.map(([k, l, f]) => `<button class="chip${V.f === k ? ' on' : ''}" data-act="filt" data-v="${k}">${l} (${V.clients.filter(f).length})</button>`).join('')}</div>
     <div class="row" style="margin-bottom:12px"><input id="a-q" placeholder="Search by name, email or phone" value="${esc(V.q)}" data-in="q"><button class="btn pri" style="flex:none" data-act="new">+ Add a client</button></div>
     <div class="card" style="padding:6px 10px;overflow-x:auto"><table><thead><tr><th>Business</th><th>Type</th><th>Plan</th><th>Paid until</th><th>Owner</th><th>Last used</th></tr></thead><tbody>
     ${L.length ? L.map(c => `<tr class="click" data-act="open" data-id="${c.id}"><td><b>${esc(c.name)}</b>${c.contact_phone ? '<br><span class="mut small">' + esc(c.contact_phone) + '</span>' : ''}</td>
-      <td>${esc((TYPES[c.type] || {}).label || c.type)}</td><td>${esc(c.plan || '—')}${c.billing ? '<br><span class="mut small">' + (c.billing === 'annual' ? 'Annual' : 'Monthly') + '</span>' : ''}</td>
-      <td>${esc(c.licence_until || '—')}<br>${statusTag(c)}</td>
+      <td>${esc((TYPES[c.type] || {}).label || c.type)}</td><td>${esc(c.plan || '—')}${c.billing && c.plan !== 'Trial' ? '<br><span class="mut small">' + (c.billing === 'annual' ? 'Annual' : 'Monthly') + (c.price_monthly != null ? ' · ' + usd(c.price_monthly) + '/mo' : '') + '</span>' : ''}${c.founding ? '<br><span class="tag blue">Founding</span>' : ''}${c.discount && Number(c.discount.pct) && !c.founding ? '<br><span class="tag">' + c.discount.pct + '% off</span>' : ''}${c.pending ? '<br><span class="tag gold">payment to check</span>' : ''}</td>
+      <td>${esc(c.licence_until || '—')}<br>${statusTag(c)}${c.contact_phone && (soonOf(c) || c.state === 'grace' || c.state === 'readonly') ? `<br><a class="small" target="_blank" rel="noopener" href="https://wa.me/${wa(c.contact_phone)}?text=${encodeURIComponent(reminder(c))}" data-act="nop">WhatsApp reminder</a>` : ''}</td>
       <td>${esc(c.owner_email || '')}<br>${c.owner_joined ? `<span class="tag green">Joined · ${c.logins} login${c.logins === 1 ? '' : 's'}</span>` : '<span class="tag gold">Not signed up yet</span>'}</td>
       <td class="small">${c.last_used ? esc(new Date(c.last_used).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })) : '<span class="mut">never</span>'}</td></tr>`).join('')
       : `<tr><td colspan="6" class="mut" style="padding:20px">${V.clients.length ? 'No client matches.' : 'No clients yet. Tap “Add a client”.'}</td></tr>`}
     </tbody></table></div>
     <p class="mut small" style="margin-top:14px">You see each client's plan and licence only. Their sales, stock and money stay private to them.</p>
-    ${V.edit ? formHtml() : ''}</div>`;
+    ${V.edit ? formHtml() : ''}${V.rules ? rulesHtml() : ''}</div>`;
 }
 
 function formHtml() {
@@ -82,10 +101,13 @@ function formHtml() {
       <label class="f">Business type<select id="c-type" data-in="type">${Object.entries(TYPES).map(([k, t]) => `<option value="${k}" ${c.type === k ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>
       <label class="f">Owner's email (they sign up with it)<input id="c-email" type="email" value="${esc(c.owner_email || '')}"></label>
       <label class="f">Phone<input id="c-phone" type="tel" value="${esc(c.contact_phone || '')}"></label>
-      <label class="f">Plan<input id="c-plan" list="plans" value="${esc(c.plan || '')}" placeholder="Starter, Business, Pro…"><datalist id="plans"><option>Starter</option><option>Business</option><option>Pro</option></datalist></label>
+      <label class="f">Plan<select id="c-plan">${PLANS.map(k => `<option ${(c.plan || 'Trial') === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
       <label class="f">Pays<select id="c-billing"><option value="monthly" ${c.billing !== 'annual' ? 'selected' : ''}>Monthly</option><option value="annual" ${c.billing === 'annual' ? 'selected' : ''}>Annually</option></select></label>
       <label class="f">Paid until<input id="c-until" type="date" value="${esc(c.licence_until || '')}"></label>
-      ${isNew ? '' : `<label class="f">Status<select id="c-status"><option value="active" ${c.status !== 'suspended' ? 'selected' : ''}>Active</option><option value="suspended" ${c.status === 'suspended' ? 'selected' : ''}>Suspended</option></select></label>`}</div>
+      ${isNew ? '' : `<label class="f">Status<select id="c-status"><option value="active" ${c.status !== 'suspended' ? 'selected' : ''}>Active</option><option value="suspended" ${c.status === 'suspended' ? 'selected' : ''}>Suspended</option></select></label>`}
+      <label class="f">Referred by (another client's code)<input id="c-ref" value="${esc(c.referred_by || '')}" placeholder="e.g. 7F3A2C" style="text-transform:uppercase"></label>
+      <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="c-found" style="width:auto" ${c.founding || (isNew && V.clients.filter(x => x.founding).length < (V.plat.founding_limit ?? 50)) ? 'checked' : ''}> Founding client (${V.plat.founding_pct ?? 30}% off for life)</label></div>
+    ${isNew ? '' : `<p class="mut small" style="margin:-6px 0 10px">Their referral code: <b>${esc(c.ref_code || '')}</b>${c.discount && Number(c.discount.pct) ? ' · discount now ' + c.discount.pct + '% (' + esc(c.discount.why) + ')' : ''}</p>`}
     <div class="row" style="margin:-4px 0 14px;flex-wrap:wrap"><span class="mut small" style="flex:none">Payment received:</span>
       <button class="btn sm" style="flex:none" data-act="add" data-m="1">+ 1 month</button><button class="btn sm" style="flex:none" data-act="add" data-m="3">+ 3 months</button><button class="btn sm" style="flex:none" data-act="add" data-m="12">+ 12 months</button></div>
     <h3>Parts switched on</h3><p class="mut small" style="margin:2px 0 0">Ticked by the business type. Change any box for this client only. Selling, products, stock, customers, staff, money and reports are always on.</p>
@@ -93,6 +115,16 @@ function formHtml() {
     <label class="f">Notes (only you see these)<textarea id="c-notes" rows="2">${esc(c.notes || '')}</textarea></label>
     ${isNew ? '' : `<div class="info">To start, the owner opens <b>${esc(appUrl())}</b>, taps <b>“Create your login”</b> and uses <b>${esc(c.owner_email || '')}</b>.</div>`}
     <button class="btn pri block lg" data-act="save">${isNew ? 'Add client' : 'Save changes'}</button></div></div>`;
+}
+function rulesHtml() {
+  const s = V.plat, pr = s.prices || {}, f = (id, l, v, t = 'number') => `<label class="f">${l}<input id="r-${id}" type="${t}" value="${esc(v ?? '')}"></label>`;
+  return `<div class="ov"><div class="box wide" role="dialog" aria-modal="true"><div class="mh"><h2>Prices and rules</h2><button class="btn sm ghost" data-act="rclose">Close</button></div>
+    <h3>Prices (US$ a month). Yearly = 10 months.</h3><div class="grid2">${PLANS.slice(1).map(k => f('p' + k, k, pr[k])).join('')}</div>
+    <h3>Trial, reminder and grace</h3><div class="grid2">${f('trial', 'Free trial (days)', s.trial_days)}${f('remind', 'Remind before the end (days)', s.remind_days)}${f('grace', 'Grace after the end, then read-only (days)', s.grace_days)}</div>
+    <h3>Discounts</h3><div class="grid2">${f('mmin', 'Owners with this many businesses or more…', s.multi_min)}${f('mpct', '…get this % off each', s.multi_pct)}${f('flim', 'Founding offer: first how many clients', s.founding_limit)}${f('fpct', 'Founding: % off for life', s.founding_pct)}${f('ref', 'Referral: free months', s.referral_months)}</div>
+    <p class="mut small">A client gets the bigger of its discounts, not both.</p>
+    <h3>Where clients pay you</h3><div class="grid2">${f('om', 'Your Orange Money number', s.orange_number, 'tel')}${f('mtn', 'Your MTN MoMo number', s.mtn_number, 'tel')}${f('name', 'Name on the account', s.pay_name, 'text')}${f('sup', 'Support WhatsApp number', s.support_phone, 'tel')}</div>
+    <button class="btn pri block lg" data-act="rsave">Save</button></div></div>`;
 }
 const modsHtml = b => Object.entries(MODULES).map(([k, m]) => `<label><input type="checkbox" data-mod="${k}" ${has(k, b) ? 'checked' : ''}><span>${esc(m.label)}<small>${esc(m.note)}</small></span></label>`).join('');
 const appUrl = () => location.href.replace(/admin\.html.*$/, '');
@@ -104,6 +136,7 @@ function readForm() {
   const p = { name: $('#c-name').value.trim(), type, owner_email: $('#c-email').value.trim(), contact_phone: $('#c-phone').value.trim(), plan: $('#c-plan').value.trim(),
     billing: $('#c-billing').value, licence_until: $('#c-until').value, notes: $('#c-notes').value.trim(), modules: mods };
   if ($('#c-status')) p.status = $('#c-status').value;
+  p.founding = $('#c-found').checked; p.referred_by = $('#c-ref').value.trim().toUpperCase();
   return p;
 }
 
@@ -131,7 +164,29 @@ const acts = {
   },
   async out() { try { await sb.auth.signOut(); } catch (e) {} V.step = 'signin'; V.clients = []; V.edit = null; draw(); },
   reload: () => load(),
-  new: () => { V.edit = { type: 'shop', billing: 'monthly', licence_until: addMonths(today(), 1), modules: {} }; draw(); },
+  nop: () => {},
+  filt: el => { V.f = el.dataset.v; draw(); },
+  async confirm(el) {
+    const p = V.pays.find(x => x.id === el.dataset.id);
+    if (!confirm(`Confirm ${usd(p.amount_usd)} from ${p.business} by ${p.method} (ID ${p.ref})? Only if you received it.`)) return;
+    try { const d = await rpc('admin_confirm_payment', { p_id: p.id }); toast(p.business + ' is paid until ' + d); await load(); } catch (e) { toast(e.message); }
+  },
+  async reject(el) {
+    const p = V.pays.find(x => x.id === el.dataset.id), why = prompt('Why? The client sees this note.', 'Payment not found in our messages');
+    if (why == null) return;
+    try { await rpc('admin_reject_payment', { p_id: p.id, p_note: why }); toast('Marked as not received'); await load(); } catch (e) { toast(e.message); }
+  },
+  rules: () => { V.rules = true; draw(); },
+  rclose: () => { V.rules = false; draw(); },
+  async rsave() {
+    const n = id => Number($('#r-' + id).value), prices = {};
+    for (const k of PLANS.slice(1)) prices[k] = n('p' + k);
+    if (Object.values(prices).some(v => !(v > 0))) return toast('Enter every price');
+    const p = { prices, trial_days: n('trial'), remind_days: n('remind'), grace_days: n('grace'), multi_min: n('mmin'), multi_pct: n('mpct'), founding_limit: n('flim'), founding_pct: n('fpct'), referral_months: n('ref'),
+      orange_number: $('#r-om').value, mtn_number: $('#r-mtn').value, pay_name: $('#r-name').value, support_phone: $('#r-sup').value };
+    try { await rpc('admin_save_platform', { p }); toast('Saved'); V.rules = false; await load(); } catch (e) { toast(e.message); }
+  },
+  new: () => { const t = new Date(); t.setUTCDate(t.getUTCDate() + (V.plat.trial_days || 30)); V.edit = { type: 'shop', plan: 'Trial', billing: 'monthly', licence_until: t.toISOString().slice(0, 10), modules: {} }; draw(); },
   open: el => { const c = V.clients.find(x => x.id === el.dataset.id); if (c) { V.edit = { ...c }; draw(); } },
   close: () => { V.edit = null; draw(); },
   ovclose: (el, ev) => { if (ev.target === el) { V.edit = null; draw(); } },
@@ -163,7 +218,7 @@ async function enter() {
   } catch (e) { V.busy = ''; V.step = 'signin'; V.err = e.message; draw(); }
 }
 async function load() {
-  try { V.clients = await rpc('admin_list_clients') || []; } catch (e) { toast(e.message); }
+  try { [V.clients, V.pays, V.plat] = await Promise.all([rpc('admin_list_clients'), rpc('admin_list_payments'), rpc('admin_platform')]); V.clients = V.clients || []; V.pays = V.pays || []; V.plat = V.plat || {}; } catch (e) { toast(e.message); }
   draw();
 }
 

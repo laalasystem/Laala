@@ -83,7 +83,7 @@ function plan() {
   return `<div class="card" style="max-width:720px;margin-top:16px"><h2>Your plan</h2>
     <p class="mut small" style="margin-top:0">Business type: <b>${esc(MOD.type().label)}</b>${b.plan ? ' · Plan: <b>' + esc(b.plan) + '</b>' : ''}${b.licence_until ? ' · Paid until <b>' + esc(b.licence_until) + '</b>' : ''}</p>
     <p class="small" style="margin:0">Switched on: ${on.length ? on.map(m => '<span class="tag green">' + esc(MOD.MODULES[m].label) + '</span>').join(' ') : 'the basic parts only'}</p>
-    <p class="mut small">To add or remove parts, contact ${esc(APP.name)}.</p></div>`;
+    <p class="mut small">To add or remove parts, contact ${esc(APP.name)}. <a href="#" data-act="sh_nav" data-v="licence">Licence and renewal</a></p></div>`;
 }
 
 // ---------- events brand (an optional second name for events and catering) ----------

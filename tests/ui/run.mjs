@@ -1216,6 +1216,56 @@ try {
   const ldb = await db(`select (select count(*)::int from stays where id_no = 'LR-A12345') s, (select housekeeping from rooms where name = 'Room 2') h, (select count(*)::int from reservations where room_id is not null) r, (select count(*)::int from orders where status = 'merged') m`);
   ok(ldb[0].s === 1 && ldb[0].h === 'clean' && ldb[0].r === 1 && ldb[0].m === 1, 'guest register, housekeeping, bookings and joined bills are saved online');
 
+  // ================= Phase 5: licences =================
+  await adm.click('[data-act=reload]'); await adm.click('[data-act=rules]');
+  ok(await adm.inputValue('#r-pStarter') === '10' && await adm.inputValue('#r-pPro') === '45' && await adm.inputValue('#r-grace') === '7', 'the console starts with Starter $10, Pro $45 and 7 grace days');
+  await adm.fill('#r-om', '0770 000 111'); await adm.fill('#r-mtn', '0880 000 222'); await adm.fill('#r-name', 'BizDesk Liberia');
+  await adm.click('[data-act=rsave]'); await adm.waitForSelector('text=Saved');
+  ok((await adm.textContent('tbody')).includes('Free trial') && (await adm.textContent('tbody')).includes('Founding'), 'new clients start on a free trial as founding clients');
+  await shot(adm, '47-console-licences');
+  const SL = shop.page;
+  await local(SL, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
+  await SL.click('nav.nav a[data-v=licence]'); await SL.waitForSelector('#lc-state');
+  ok((await SL.textContent('#lc-state')).includes('Free trial'), 'the shop sees its free trial');
+  ok((await SL.textContent('.plans')).includes('$7.00') && (await SL.textContent('.plans')).includes('30% off'), 'founding client: Starter is $7.00 a month (30% off $10)');
+  await shot(SL, '48-licence-plans');
+  await SL.click('[data-act=lc_pay][data-v=Starter]'); await SL.click('[data-act=lc_bill][data-v=annual]');
+  ok((await SL.textContent('#lc-amt')).includes('$70.00') && (await SL.textContent('#modal')).includes('0770 000 111'), 'a year of Starter is $70 and shows where to send the Orange Money');
+  await SL.fill('#lc-ref-in', 'MP241207.1530.B777'); await SL.fill('#lc-phone', '0777123456');
+  await shot(SL, '49-licence-pay');
+  await SL.click('[data-act=lc_send]'); await SL.waitForSelector('text=Payment waiting to be confirmed');
+  ok(true, 'the owner sends the payment for checking');
+  await adm.click('[data-act=reload]');
+  await adm.waitForFunction(() => document.querySelector('#a-wait')?.textContent.trim() === '1', null, { timeout: 8000 }).catch(() => {});
+  ok((await adm.textContent('#a-wait')).trim() === '1', 'the console shows 1 payment to check');
+  adm.once('dialog', d => d.accept());
+  await adm.click('[data-act=confirm]'); await adm.waitForSelector('text=is paid until');
+  const lic = await db(`select plan, billing, licence_until::text u, (current_date + 30 + interval '12 months')::date::text want from businesses where name = 'Mama Shop'`);
+  ok(lic[0].plan === 'Starter' && lic[0].billing === 'annual' && lic[0].u === lic[0].want, 'confirming adds 12 months after the trial ends: ' + lic[0].u);
+  await local(SL, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
+  await SL.click('nav.nav a[data-v=today]'); await SL.click('nav.nav a[data-v=licence]');
+  ok((await SL.textContent('#lc-state')).includes('Paid'), 'the shop sees it is paid');
+  // ten days after the end: read-only
+  await db(`update businesses set licence_until = current_date - 10 where name = 'Mama Shop'`);
+  await local(SL, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
+  await SL.click('nav.nav a[data-v=sell]'); await SL.waitForSelector('.lcbar.bad');
+  ok((await SL.textContent('.lcbar')).includes('Read-only'), 'every screen shows the read-only bar');
+  const before = await local(SL, async () => (await import('/js/store.js')).all('order_items').length);
+  await SL.click('.it >> nth=0'); await SL.waitForSelector('text=The licence has ended');
+  ok(await local(SL, async () => (await import('/js/store.js')).all('order_items').length) === before, 'a read-only shop cannot sell');
+  await shot(SL, '50-licence-readonly');
+  await SL.click('nav.nav a[data-v=dash]'); await SL.waitForTimeout(300);
+  ok(!(await SL.textContent('#app')).includes('Something went wrong'), 'a read-only shop can still look at its reports');
+  await adm.click('[data-act=reload]');
+  await adm.waitForFunction(() => document.querySelector('[data-act=filt][data-v=readonly]')?.textContent.includes('(1)'), null, { timeout: 8000 }).catch(() => {});
+  ok((await adm.textContent('[data-act=filt][data-v=readonly]')).includes('(1)'), 'the console filter shows 1 read-only client');
+  // three days after the end: grace
+  await db(`update businesses set licence_until = current_date - 3 where name = 'Mama Shop'`);
+  await local(SL, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
+  await SL.click('nav.nav a[data-v=today]'); await SL.waitForSelector('.lcbar');
+  ok((await SL.textContent('.lcbar')).includes('4 days left before the app becomes read-only'), 'in the grace days the bar counts down to read-only');
+  await db(`update businesses set licence_until = current_date + 365 where name = 'Mama Shop'`);
+
   // ---------- 5. a stranger ----------
   const { page: st } = await newPage('stranger');
   await st.goto(BASE + '/');

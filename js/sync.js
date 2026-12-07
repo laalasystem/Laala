@@ -6,6 +6,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 // False until the database address is filled in js/config.js.
 export const configured = () => !!(window.__MOCK_SB__ || (SUPABASE_URL && SUPABASE_KEY));
 import * as S from './store.js';
+import * as MOD from './modules.js';
 import { debounce } from './util.js';
 
 export const TABLES = ['staff', 'devices', 'customers', 'suppliers', 'categories', 'menu_items', 'floor_tables',
@@ -83,6 +84,9 @@ async function push() {
         else if (SCHEMA.test(r.error.message || '') || /^(PGRST20[45]|42P01|42703)$/.test(r.error.code || '')) {
           // The database has not been updated for this version yet: keep the record and try again later.
           await S.setMeta('dbUpdate', { at: Date.now(), table: t, msg: r.error.message }); keepErr = 'Database update needed (see Settings → Device & sync)';
+        } else if (/row-level security/i.test(r.error.message || '') && MOD.licence().readOnly) {
+          // licence ended: keep what was recorded; it uploads after the renewal
+          keepErr = 'Licence ended: renew to upload';
         } else {
           const errs = S.meta.syncErrors || [];
           errs.push({ at: Date.now(), table: t, id: o.row.id, msg: r.error.message });
@@ -112,6 +116,10 @@ async function pull() {
   }
   const { data, error } = await client().from('businesses').select('*').limit(1);
   if (!error && data && data[0]) await S.setMeta('business', data[0]);
+  await licenceInfo();
+}
+export async function licenceInfo() {
+  try { const r = await client().rpc('licence_info'); if (!r.error && r.data) await S.setMeta('licenceInfo', r.data); } catch (e) {}
 }
 
 function startLive() {
