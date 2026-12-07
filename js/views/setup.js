@@ -5,11 +5,12 @@ import * as Y from '../sync.js';
 import * as M from '../model.js';
 import { STARTER } from '../seed.js';
 import * as MOD from '../modules.js';
-import { APP } from '../config.js';
+import { APP, TERMS_VERSION } from '../config.js';
 import { $, esc, toast, uuid } from '../util.js';
 import { A, acts, render } from '../ui.js';
 
-let step = 'signin', busy = '', err = '', note = '', email = '';
+let step = 'signin', busy = '', err = '', note = '', email = '', agreed = false;
+const legal = `<a href="terms.html" target="_blank" rel="noopener">Terms of use</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy note</a>`;
 
 export function needsSetup() {
   if (!S.meta.device) return true;
@@ -30,9 +31,15 @@ export function vSetup() {
     <label class="f">Email<input id="su-email" type="email" autocomplete="username" value="${esc(email)}" autofocus></label>
     <label class="f">Password${up ? ' (at least 8 characters)' : ''}<input id="su-pw" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" data-enter="${up ? 'su_signup' : 'su_signin'}"></label>
     ${up ? '<label class="f">Type the password again<input id="su-pw2" type="password" autocomplete="new-password" data-enter="su_signup"></label>' : ''}
+    ${up ? `<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:4px 0 14px"><input id="su-terms" type="checkbox" style="width:auto;height:auto;margin:3px 0 0;flex:none;display:inline-block" ${agreed ? 'checked' : ''}> <span>I have read and accept the ${legal}.</span></label>` : ''}
     <button class="btn pri block lg" data-act="${up ? 'su_signup' : 'su_signin'}">${up ? 'Create login' : 'Sign in'}</button>
     <p class="small" style="text-align:center;margin:14px 0 0">${up ? 'Already have a login? <a href="#" data-act="su_mode" data-v="signin">Sign in</a>' : 'First time here? <a href="#" data-act="su_mode" data-v="signup">Create your login</a>'}</p></div>`);
   }
+  if (step === 'terms') return wrap(`<p class="sub">One more step</p><div class="panel">
+    <h2 style="margin-bottom:6px">Terms of use</h2>
+    <p class="mut small" style="margin-top:0">Before you start, please read the ${legal}. They explain your licence, and that your records belong to you.</p>${e}
+    <label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:4px 0 14px"><input id="su-terms" type="checkbox" style="width:auto;height:auto;margin:3px 0 0;flex:none;display:inline-block"> <span>I have read and accept the ${legal}.</span></label>
+    <button class="btn pri block lg" data-act="su_terms">Continue</button></div>`);
   if (step === 'device') return wrap(`<p class="sub">Almost done</p><div class="panel">
     <h2 style="margin-bottom:6px">Name this device</h2>
     <p class="mut small" style="margin-top:0">So you know which device took each sale.</p>${e}
@@ -55,6 +62,8 @@ acts.su_signup = async () => {
   if (!email || !pw) { err = 'Enter the email and a password.'; return render(); }
   if (pw.length < 8) { err = 'The password must have at least 8 characters.'; return render(); }
   if (pw !== pw2) { err = 'The two passwords are not the same.'; return render(); }
+  agreed = !!($('#su-terms') || {}).checked;
+  if (!agreed) { err = 'Please read and accept the Terms of use and Privacy note.'; return render(); }
   if (!navigator.onLine) { err = 'Creating a login needs internet.'; return render(); }
   err = ''; busy = 'Creating your login…'; render();
   try {
@@ -84,7 +93,23 @@ async function afterSignIn() {
   busy = 'Downloading the business data…'; render();
   await Y.firstPull(t => { busy = 'Downloading ' + t.replace('_', ' ') + '…'; render(); });
   if (role === 'owner' && !S.all('categories').length) seed();
-  busy = ''; step = 'device'; render();
+  busy = '';
+  if (role === 'owner' && (S.meta.business || {}).terms_version !== TERMS_VERSION) {
+    if (agreed) { try { await acceptTerms(); } catch (e) { step = 'terms'; return render(); } }
+    else { step = 'terms'; return render(); }
+  }
+  step = 'device'; render();
+}
+
+async function acceptTerms() {
+  const at = await Y.rpc('accept_terms', { p_version: TERMS_VERSION });
+  await S.setMeta('business', { ...S.meta.business, terms_version: TERMS_VERSION, terms_at: at, terms_by: email });
+}
+acts.su_terms = async () => {
+  if (!($('#su-terms') || {}).checked) { err = 'Tick the box to accept, or contact us if you have a question.'; return render(); }
+  err = ''; busy = 'Saving…'; render();
+  try { await acceptTerms(); busy = ''; step = 'device'; render(); }
+  catch (e) { busy = ''; err = e.message || String(e); render(); }
 }
 
 // A new business starts with groups for its type and today's exchange rate.

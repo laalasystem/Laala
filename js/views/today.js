@@ -20,6 +20,8 @@ import { lowFloat, balances as momoBal } from './momo.js';
 import { oldTabs, lastNightCount, emptiesNow } from './bar.js';
 import { taxesDue } from './taxes.js';
 import { billsDue } from './books.js';
+import { termsOk } from './records.js';
+import { storeApp } from './licence.js';
 
 const MOMO = ['Orange Money', 'MTN MoMo'];
 const lastDays = n => { const out = [], t = new Date(M.today() + 'T12:00:00'); for (let i = n - 1; i >= 0; i--) { const d = new Date(t); d.setDate(t.getDate() - i); out.push(d.toISOString().slice(0, 10)); } return out; };
@@ -45,10 +47,11 @@ export function alerts() {
   const over = ow.filter(x => Number(x.c.credit_limit) > 0 && x.bal > Number(x.c.credit_limit));
   if (over.length) out.push({ kind: 'bad', title: `${over.length} customer${over.length === 1 ? ' is' : 's are'} over their credit limit`, body: over.slice(0, 3).map(x => `${x.c.name} owes ${usd(x.bal)}`).join(', '), go: 'money' });
   if (!S.all('rates', x => x.day === M.today()).length) out.push({ kind: 'info', title: "Set today's exchange rate", body: `Using L$${r} = $1 from before. Change it in Settings if the rate moved.`, go: 'settings' });
+  if (A.user && A.user.role === 'owner' && (S.meta.account || {}).role === 'owner' && !termsOk()) out.push({ kind: 'warn', title: 'Please accept the Terms of use', body: 'Read the Terms of use and Privacy note, then accept them in Settings → Your records.', go: 'settings', tab: 'business' });
   { const L = MOD.licence();
-    if (L.state === 'readonly') out.push({ kind: 'bad', title: 'Read-only: your licence has ended', body: 'You can look at your records but not sell. Renew with Orange Money or MTN MoMo.', go: 'licence' });
-    else if (L.state === 'grace') out.push({ kind: 'bad', title: `Your licence has ended: ${L.graceLeft} day${L.graceLeft === 1 ? '' : 's'} before read-only`, body: 'Renew with Orange Money or MTN MoMo to keep selling.', go: 'licence' });
-    else if (L.soon) out.push({ kind: 'warn', title: `Your ${L.state === 'trial' ? 'free trial' : 'licence'} ends in ${L.days} day${L.days === 1 ? '' : 's'}`, body: 'Renew with Orange Money or MTN MoMo to keep selling without stopping.', go: 'licence' }); }
+    if (L.state === 'readonly') out.push({ kind: 'bad', title: 'Read-only: your licence has ended', body: 'You can look at your records but not sell.' + (storeApp() ? '' : ' Renew with Orange Money or MTN MoMo.'), go: 'licence' });
+    else if (L.state === 'grace') out.push({ kind: 'bad', title: `Your licence has ended: ${L.graceLeft} day${L.graceLeft === 1 ? '' : 's'} before read-only`, body: storeApp() ? 'See Licence for the details.' : 'Renew with Orange Money or MTN MoMo to keep selling.', go: 'licence' });
+    else if (L.soon) out.push({ kind: 'warn', title: `Your ${L.state === 'trial' ? 'free trial' : 'licence'} ends in ${L.days} day${L.days === 1 ? '' : 's'}`, body: storeApp() ? 'See Licence for the details.' : 'Renew with Orange Money or MTN MoMo to keep selling without stopping.', go: 'licence' }); }
   if (MOD.has('tabs')) { const ot = oldTabs(); if (ot.length) out.push({ kind: 'warn', title: `${ot.length} tab${ot.length === 1 ? ' is' : 's are'} still open from last night`, body: ot.slice(0, 3).map(o => `${o.table_label} ${usd(o.total_usd)}`).join(', '), go: 'tables' }); }
   if (MOD.has('nightcount')) { const nc = lastNightCount(); if (nc && Number(nc.missing_usd) > 0.004 && Date.now() - new Date(nc.at) < 36 * 3600000) out.push({ kind: 'bad', title: `Night count: ${usd(nc.missing_usd)} of drinks missing`, body: nc.lines.filter(l => l.diff < 0).slice(0, 4).map(l => `${-l.diff} ${l.name}`).join(', '), go: 'nightcount' }); }
   if (MOD.has('agent')) { const lf = lowFloat(); if (lf.length) out.push({ kind: 'warn', title: 'Mobile money running low', body: lf.map(x => `${x.n} ${x.c === 'LRD' ? lrd(x.v) : usd(x.v)}`).join(', '), go: 'agent' }); if (!momoBal().counted) out.push({ kind: 'info', title: 'Count your mobile money balances', body: 'Enter the float on each line and the cash, once, to start.', go: 'agent' }); }
@@ -106,7 +109,7 @@ export function vToday() {
     </div>
     </div>
     <div class="td-row" style="margin:22px 2px 10px"><h2>Needs your eye</h2><span class="mut small">${al.length} alert${al.length === 1 ? '' : 's'}</span></div>
-    <div class="list">${al.map(a => `<button class="li alert ${a.kind}" data-act="sh_nav" data-v="${a.go}"><span class="ai">!</span><div class="grow"><b>${esc(a.title)}</b><br><span class="mut small">${esc(a.body)}</span></div></button>`).join('') || '<div class="li"><span class="ai ok">✓</span><div class="grow"><b>All good</b><br><span class="mut small">Nothing needs you right now.</span></div></div>'}</div>
+    <div class="list">${al.map(a => `<button class="li alert ${a.kind}" data-act="sh_nav" data-v="${a.go}"${a.tab ? ` data-tab="${a.tab}"` : ''}><span class="ai">!</span><div class="grow"><b>${esc(a.title)}</b><br><span class="mut small">${esc(a.body)}</span></div></button>`).join('') || '<div class="li"><span class="ai ok">✓</span><div class="grow"><b>All good</b><br><span class="mut small">Nothing needs you right now.</span></div></div>'}</div>
     ${closed ? `<div class="info" style="margin-top:16px">✓ Today was closed by ${esc(closed.closed_by || '')}. <button class="btn sm" data-act="td_report">Send the report again</button></div>`
       : `<button class="btn dark lg block" style="margin-top:18px" data-act="td_close">Close the day and send report</button>`}
   </div>`;

@@ -83,12 +83,15 @@ try {
   ok(biz.every(b => b.licence_until), 'every client has a paid-until date');
 
   // ---------- 2. a client owner sets up ----------
+  let termsChecked = false;
   async function setupOwner(name, email, pin) {
     const { ctx, page } = await newPage(name);
     await page.goto(BASE + '/');
     await page.click('text=Create your login');
     await page.fill('#su-email', email); await page.fill('#su-pw', 'owner-pass-1'); await page.fill('#su-pw2', 'owner-pass-1');
-    await page.click('[data-act=su_signup]');
+    if (!termsChecked) { await page.click('[data-act=su_signup]'); await page.waitForSelector('.warnbox'); ok((await page.textContent('.warnbox')).includes('accept the Terms of use'), 'a login cannot be created without accepting the Terms of use'); termsChecked = true;
+      await page.fill('#su-pw', 'owner-pass-1'); await page.fill('#su-pw2', 'owner-pass-1'); }
+    await page.check('#su-terms'); await page.click('[data-act=su_signup]');
     await page.waitForSelector('#su-dev', { timeout: 20000 });
     await page.fill('#su-dev', 'Front counter'); await page.click('[data-act=su_device]');
     await page.fill('#su-name', name); await page.fill('#su-pin', pin); await page.fill('#su-pin2', pin);
@@ -1266,12 +1269,63 @@ try {
   ok((await SL.textContent('.lcbar')).includes('4 days left before the app becomes read-only'), 'in the grace days the bar counts down to read-only');
   await db(`update businesses set licence_until = current_date + 365 where name = 'Mama Shop'`);
 
+  // ---------- terms of use, your records, delete request ----------
+  await local(SL, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
+  const tb = (await db(`select terms_version, terms_by from businesses where name = 'Mama Shop'`))[0];
+  ok(tb.terms_version === '2026-12' && tb.terms_by === 'owner1@shop.test', 'the owner\'s acceptance of the Terms is saved with the version and email');
+  for (const pg of ['terms.html', 'privacy.html']) {
+    const { page: lp } = await newPage('legal-' + pg); await lp.goto(BASE + '/' + pg); await lp.waitForSelector('[data-k=name]');
+    ok((await lp.textContent('h1')).length > 5 && (await lp.textContent('main')).includes('BizDesk') && (await lp.locator('.ph').count()) > 0, pg + ' opens, shows the product name and marks the details still to fill in');
+    if (pg === 'privacy.html') await shot(lp, '52-privacy');
+  }
+  await SL.click('nav.nav a[data-v=settings]'); await SL.click('[data-act=st_tab][data-v=business]'); await SL.waitForSelector('#rec-card');
+  ok((await SL.textContent('#rec-terms')).includes('You accepted'), 'Settings shows when the Terms were accepted');
+  const xl = await local(SL, async () => { const P = await import('/js/print.js'); const R = await import('/js/views/records.js');
+    const c = await P.capturePdf(() => R.recordsXlsx()); if (!c) return null; const b = new Uint8Array(await c.blob.arrayBuffer()); let s = ''; for (const x of b) s += String.fromCharCode(x); return { n: c.filename, b64: btoa(s) }; });
+  ok(xl && /records .*\.xlsx$/.test(xl.n), 'the owner downloads all records as an Excel file');
+  const xb = Buffer.from(xl.b64, 'base64'), xs = xb.toString('latin1');
+  fs.writeFileSync(path.join(SHOTS, 'records.xlsx'), xb);
+  ok(xs.startsWith('PK') && xs.includes('Items and prices') && xs.includes('Sales') && xs.includes('Mosquito net') && !xs.includes('pin_hash'), 'the Excel file has a sheet per list (items, sales…) and no PIN secrets');
+  const allow = await local(SL, async () => { const L = await import('/js/views/licence.js'); return ['rec_xlsx', 'bk_dl', 'rec_del'].every(a => L.allowTap(a)); });
+  ok(allow, 'records can be downloaded and deletion asked even when the app is read-only');
+  await SL.click('[data-act=rec_del]'); await SL.fill('#rec-why', 'Testing'); await SL.click('[data-act=rec_send]');
+  ok((await SL.textContent('#toast')).includes('Type DELETE'), 'asking to delete needs DELETE typed');
+  await SL.fill('#rec-confirm', 'delete'); await SL.click('[data-act=rec_send]'); await SL.waitForSelector('#rec-req');
+  await shot(SL, '51-your-records');
+  ok((await db(`select count(*)::int n from data_requests where status = 'open'`))[0].n === 1, 'the delete request is saved');
+  await adm.click('[data-act=reload]'); await adm.waitForSelector('#a-reqs');
+  ok((await adm.textContent('#a-reqs')).includes('Mama Shop') && (await adm.textContent('#a-reqs')).includes('Testing'), 'the console lists the delete request with the reason');
+  await SL.click('[data-act=rec_keep]'); await SL.waitForSelector('[data-act=rec_del]');
+  ok((await db(`select count(*)::int n from data_requests where status = 'open'`))[0].n === 0, 'the owner can cancel the request and keep the records');
+  await adm.click('[data-act=reload]'); await adm.waitForFunction(() => !document.querySelector('#a-reqs'), null, { timeout: 8000 }).catch(() => {});
+  ok((await adm.locator('#a-reqs').count()) === 0, 'the console no longer lists it');
+  // the terms change: the owner is asked again
+  await db(`update businesses set terms_version = '2026-01' where name = 'Mama Shop'`);
+  await local(SL, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
+  await SL.click('nav.nav a[data-v=today]'); await SL.waitForSelector('.today');
+  ok((await SL.textContent('.today')).includes('Please accept the Terms of use'), 'when the Terms change, Today asks the owner to accept them');
+  await SL.click('.alert:has-text("Please accept the Terms")'); await SL.click('[data-act=rec_accept]'); await SL.waitForSelector('#rec-terms:has-text("You accepted")');
+  ok((await db(`select terms_version from businesses where name = 'Mama Shop'`))[0].terms_version === '2026-12', 'the owner accepts the new Terms in Settings');
+  // the Play Store version: licence status only, no prices or payment steps (Google Play payments policy)
+  await SL.evaluate(() => localStorage.setItem('bd-store', 'play'));
+  await SL.click('nav.nav a[data-v=licence]'); await SL.waitForSelector('#lc-state');
+  ok((await SL.locator('#lc-store').count()) === 1 && (await SL.locator('.plans, [data-act=lc_pay]').count()) === 0 && !(await SL.textContent('#app')).includes('Orange Money to'),
+    'in the Play Store app the Licence screen shows the status but no prices or payment steps');
+  await shot(SL, '53-licence-play-store');
+  await SL.evaluate(() => localStorage.removeItem('bd-store'));
+  await SL.click('nav.nav a[data-v=today]'); await SL.click('nav.nav a[data-v=licence]'); await SL.waitForSelector('.plans');
+  ok(true, 'the web app still shows the plans and how to pay');
+  { const { page: lp } = await newPage('play-files');
+    const r1 = await lp.goto(BASE + '/.well-known/assetlinks.json'); const j = JSON.parse(await r1.text());
+    const r2 = await lp.goto(BASE + '/delete-account.html');
+    ok(j[0].target.package_name === 'com.bizdesk.app' && r2.ok() && (await lp.textContent('main')).includes('Ask to delete'), 'the Play Store link file and the delete-your-account page are served'); }
+
   // ---------- 5. a stranger ----------
   const { page: st } = await newPage('stranger');
   await st.goto(BASE + '/');
   await st.click('text=Create your login');
   await st.fill('#su-email', 'someone@random.test'); await st.fill('#su-pw', 'random-pass-1'); await st.fill('#su-pw2', 'random-pass-1');
-  await st.click('[data-act=su_signup]');
+  await st.check('#su-terms'); await st.click('[data-act=su_signup]');
   await st.waitForSelector('.warnbox');
   ok((await st.textContent('.warnbox')).includes('not linked to a business'), 'a stranger who signs up gets nothing and is told to ask the supplier');
 

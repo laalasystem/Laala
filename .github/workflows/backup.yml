@@ -1,0 +1,40 @@
+# Daily encrypted backup of the whole online database, kept for 30 days.
+# Before it works, add two secrets in GitHub: Settings -> Secrets and variables -> Actions:
+#   SUPABASE_DB_URL     Supabase -> Connect -> "Session pooler" connection string (with your database password)
+#   BACKUP_PASSPHRASE   a long password you choose and keep safe (without it the backups can't be opened)
+name: Daily backup
+on:
+  schedule:
+    - cron: '30 2 * * *'   # every day at 2:30 AM Liberia time
+  workflow_dispatch:        # "Run workflow" button for a backup right now
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the secrets are set
+        env: { DB_URL: '${{ secrets.SUPABASE_DB_URL }}', BACKUP_PASSPHRASE: '${{ secrets.BACKUP_PASSPHRASE }}' }
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then echo "::error::Add the SUPABASE_DB_URL and BACKUP_PASSPHRASE secrets first (see docs/BACKUPS.md)"; exit 1; fi
+      - name: Install the database tools (version 17, same as Supabase)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
+      - name: Make the backup
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          PG_DUMP: /usr/lib/postgresql/17/bin/pg_dump
+          OUT: backup-out
+        run: sh scripts/backup.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bizdesk-backup-${{ github.run_number }}
+          path: backup-out/*.gpg
+          retention-days: 30
+          if-no-files-found: error

@@ -1,13 +1,19 @@
 {
+  "id": "./",
   "name": "BizDesk",
   "short_name": "BizDesk",
+  "description": "Run your business from your phone: sell, stock, money, staff and taxes, in US$ and L$, also without internet.",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#0f1e2e",
   "theme_color": "#0f1e2e",
+  "categories": ["business", "finance", "productivity"],
   "icons": [
-    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

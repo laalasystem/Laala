@@ -162,6 +162,30 @@ select admin_create_client('{"name":"Chain 3","type":"shop","owner_email":"chain
 select test.ok((select bool_and((c->'discount'->>'pct')::numeric = 20 and not (c->>'founding')::boolean) from jsonb_array_elements(admin_list_clients()) c where c->>'name' like 'Chain %'), 'three businesses: 20% off each');
 select admin_save_platform('{"founding_limit":50}');
 
+-- ===== terms of use, delete requests =====
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000004';
+select test.fails($$update businesses set terms_version = '2026-12'$$, 'an owner cannot fake accepting the terms');
+select test.ok(accept_terms('2026-12') is not null, 'the owner accepts the Terms of use');
+select test.ok((select terms_version = '2026-12' and terms_by = 'owner4@kid.test' from businesses), 'the business records who accepted which terms and when');
+insert into staff (id, name, role) values (gen_random_uuid(), 'Kid', 'owner');
+insert into orders (id, number, rate) values ('40000000-0000-0000-0000-000000000003', 'K-1', 190);
+insert into order_items (id, order_id, name, qty, price, currency) values (gen_random_uuid(), '40000000-0000-0000-0000-000000000003', 'Toy', 1, 5, 'USD');
+insert into payments (id, order_id, method, currency, amount, rate) values (gen_random_uuid(), '40000000-0000-0000-0000-000000000003', 'Cash', 'USD', 5, 190);
+select test.ok(request_deletion('Closing the shop') is not null, 'the owner asks for the business and its records to be deleted');
+select test.fails($$select request_deletion('again')$$, 'only one open delete request at a time');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000009';
+select test.fails($$select accept_terms('2026-12')$$, 'a stranger cannot accept terms for a business');
+select test.fails($$select admin_delete_business((select id from businesses limit 1), 'x')$$, 'a stranger cannot delete a client');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select test.ok((select count(*) from jsonb_array_elements(admin_list_requests()) r where r->>'business' = 'Kid Shop') = 1, 'Abel sees the delete request in the console');
+select test.fails($$select admin_delete_business((select (r->>'business_id')::uuid from jsonb_array_elements(admin_list_requests()) r where r->>'business' = 'Kid Shop'), 'kid shop')$$, 'deleting needs the exact business name');
+select test.ok(admin_delete_business((select (r->>'business_id')::uuid from jsonb_array_elements(admin_list_requests()) r where r->>'business' = 'Kid Shop'), 'Kid Shop') >= 4, 'Abel deletes the business and all its records');
+reset role;
+select test.ok(not exists (select 1 from businesses where name = 'Kid Shop') and not exists (select 1 from orders where number = 'K-1')
+  and not exists (select 1 from members where user_id = '00000000-0000-0000-0000-000000000004'), 'nothing of the deleted business is left');
+select test.ok((select count(*) from orders where number = 'A-1001') = 1, 'other clients'' records are untouched');
+set role authenticated;
+
 -- ===== public pages (no login) only reach the business they name =====
 reset role;
 set role anon;

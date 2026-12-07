@@ -37,7 +37,7 @@ import { vGate, vEmpties, vNightCount } from './views/bar.js';
 import { vClaims } from './views/insurance.js';
 import { vBooks } from './views/books.js';
 import { vTaxes } from './views/taxes.js';
-import { vLicence, licenceBar, allowTap } from './views/licence.js';
+import { vLicence, licenceBar, allowTap, detectStore } from './views/licence.js';
 import { APP } from './config.js';
 
 const LOCK_MIN = 10;              // lock the screen after 10 minutes without use
@@ -190,7 +190,7 @@ S.on(t => {
   later();
 });
 
-acts.sh_nav = (el, ev) => { ev && ev.preventDefault(); A.view = el.dataset.v; A.orderId = null; render(); };
+acts.sh_nav = (el, ev) => { ev && ev.preventDefault(); A.view = el.dataset.v; A.orderId = null; A.tab = el.dataset.tab || null; render(); };
 acts.sh_cur = el => { M.setCur(el.dataset.v); render(); };
 acts.sh_sync = async () => { await Y.run(); toast(Y.status.error ? 'Sync problem: ' + Y.status.error : !Y.status.online ? 'Offline. Sales are saved on this device and upload when the internet is back.' : 'Up to date'); };
 acts.sh_lock = () => lock();
@@ -217,7 +217,7 @@ async function boot() {
   try {
     await S.load();
     wire();
-    setGate(allowTap);
+    setGate(allowTap); detectStore();
     setRender(draw);
     try {
       const s = JSON.parse(localStorage.getItem('bd-user') || 'null');

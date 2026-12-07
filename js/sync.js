@@ -120,6 +120,11 @@ async function pull() {
 }
 export async function licenceInfo() {
   try { const r = await client().rpc('licence_info'); if (!r.error && r.data) await S.setMeta('licenceInfo', r.data); } catch (e) {}
+  await myRequests();
+}
+// An open request to delete the business (owner asked in Settings → Your records).
+export async function myRequests() {
+  try { const r = await client().from('data_requests').select('*').eq('status', 'open'); if (!r.error) await S.setMeta('delRequest', (r.data || [])[0] || null); } catch (e) {}
 }
 
 function startLive() {

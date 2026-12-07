@@ -8,7 +8,7 @@ const $ = s => document.querySelector(s);
 const sb = window.__MOCK_SB__ || (SUPABASE_URL && SUPABASE_KEY && window.supabase
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'bd-admin' } }) : null);
 
-const V = { step: 'signin', err: '', note: '', busy: '', email: '', clients: [], edit: null, q: '', pays: [], plat: {}, f: 'all', rules: false };
+const V = { step: 'signin', err: '', note: '', busy: '', email: '', clients: [], edit: null, q: '', pays: [], reqs: [], plat: {}, f: 'all', rules: false };
 const PLANS = ['Trial', 'Starter', 'Business', 'Pro'];
 const usd = n => '$' + Number(n || 0).toFixed(2);
 const wa = p => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '231' + d.slice(1); return d; };
@@ -79,6 +79,9 @@ function consoleHtml() {
       <table><tbody>${waiting.map(p => `<tr><td><b>${esc(p.business)}</b><br><span class="mut small">${esc(p.plan)} · ${p.billing === 'annual' ? '12 months' : '1 month'}${Number(p.discount_pct) ? ' · ' + p.discount_pct + '% off' : ''}</span></td>
         <td><b>${usd(p.amount_usd)}</b><br><span class="mut small">${esc(p.method)}</span></td><td>ID <b>${esc(p.ref)}</b><br><span class="mut small">${esc(p.payer_phone || '')} · ${esc(String(p.created_at).slice(0, 16).replace('T', ' '))}</span></td>
         <td style="text-align:right;white-space:nowrap"><button class="btn sm" data-act="reject" data-id="${p.id}">Not received</button> <button class="btn sm go" data-act="confirm" data-id="${p.id}">Confirm</button></td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${V.reqs.length ? `<div class="card" id="a-reqs" style="margin-bottom:14px"><h2 style="margin-top:0">Asked to delete their business</h2><p class="mut small" style="margin-top:0">Call or WhatsApp the owner first to be sure. Deleting removes the business and all its records and cannot be undone. Then remove their logins in Supabase → Authentication.</p>
+      <table><tbody>${V.reqs.map(r => `<tr><td><b>${esc(r.business)}</b><br><span class="mut small">${esc(r.by_email || '')} · ${esc(String(r.created_at).slice(0, 16).replace('T', ' '))}</span></td><td>${esc(r.note || '')}</td>
+        <td style="text-align:right"><button class="btn sm danger" data-act="delbiz" data-id="${r.business_id}" data-n="${esc(r.business)}">Delete for good</button></td></tr>`).join('')}</tbody></table></div>` : ''}
     <div class="chips" style="margin-bottom:10px;flex-wrap:wrap">${FILTERS.map(([k, l, f]) => `<button class="chip${V.f === k ? ' on' : ''}" data-act="filt" data-v="${k}">${l} (${V.clients.filter(f).length})</button>`).join('')}</div>
     <div class="row" style="margin-bottom:12px"><input id="a-q" placeholder="Search by name, email or phone" value="${esc(V.q)}" data-in="q"><button class="btn pri" style="flex:none" data-act="new">+ Add a client</button></div>
     <div class="card" style="padding:6px 10px;overflow-x:auto"><table><thead><tr><th>Business</th><th>Type</th><th>Plan</th><th>Paid until</th><th>Owner</th><th>Last used</th></tr></thead><tbody>
@@ -164,6 +167,11 @@ const acts = {
   },
   async out() { try { await sb.auth.signOut(); } catch (e) {} V.step = 'signin'; V.clients = []; V.edit = null; draw(); },
   reload: () => load(),
+  async delbiz(el) {
+    const n = prompt('This deletes ' + el.dataset.n + ' and ALL its records for good. Type the business name exactly to confirm:');
+    if (n == null) return;
+    try { const k = await rpc('admin_delete_business', { p_id: el.dataset.id, p_confirm: n.trim() }); toast('Deleted ' + el.dataset.n + ' (' + k + ' records)'); await load(); } catch (e) { toast(e.message); }
+  },
   nop: () => {},
   filt: el => { V.f = el.dataset.v; draw(); },
   async confirm(el) {
@@ -218,7 +226,7 @@ async function enter() {
   } catch (e) { V.busy = ''; V.step = 'signin'; V.err = e.message; draw(); }
 }
 async function load() {
-  try { [V.clients, V.pays, V.plat] = await Promise.all([rpc('admin_list_clients'), rpc('admin_list_payments'), rpc('admin_platform')]); V.clients = V.clients || []; V.pays = V.pays || []; V.plat = V.plat || {}; } catch (e) { toast(e.message); }
+  try { [V.clients, V.pays, V.plat, V.reqs] = await Promise.all([rpc('admin_list_clients'), rpc('admin_list_payments'), rpc('admin_platform'), rpc('admin_list_requests')]); V.clients = V.clients || []; V.reqs = V.reqs || []; V.pays = V.pays || []; V.plat = V.plat || {}; } catch (e) { toast(e.message); }
   draw();
 }
 

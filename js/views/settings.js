@@ -8,6 +8,7 @@ import { importPanel } from './importer.js';
 import { recipeCost } from './stock.js';
 import { productForm } from './products.js';
 import { backupCard, downloadBackup } from './backup.js';
+import { recordsCard } from './records.js';
 import { ensureStaffNo, readPhoto, showCard, cardPdf } from './idcard.js';
 import * as MOD from '../modules.js';
 import { APP } from '../config.js';
@@ -20,6 +21,7 @@ import { hasOpts, optsText, parseOpts } from './split.js';
 const TABS = () => [['business', 'Business'], ['staff', 'Staff'], ...(MOD.has('tables') ? [['tables', 'Tables']] : []), ['menu', MOD.itemsWord()], ...(MOD.has('events') ? [['bailey', 'Events brand']] : []), ...(['tabs', 'empties', 'gate', 'happyhour'].some(x => MOD.has(x)) ? [['bar', 'Bar']] : []), ...(MOD.has('agent') ? [['agent', 'Mobile money']] : []), ['device', 'Device & sync'], ['import', 'Restore backup']];
 
 export function vSettings() {
+  if (A.tab) { tab = A.tab; A.tab = null; }
   if (!TABS().some(t => t[0] === tab)) tab = 'business';
   return `<div class="page-h"><h1>Settings</h1></div>
     <div class="chips" style="margin-bottom:16px">${TABS().map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="st_tab" data-v="${k}">${l}</button>`).join('')}</div>
@@ -39,6 +41,7 @@ function business() {
     ${owner ? '<button class="btn pri" data-act="st_biz">Save business profile</button>' : ''}</div>
     ${plan()}
     ${M.isMgr(A.user) ? backupCard() : ''}
+    ${recordsCard()}
     ${owner && S.meta.ckHidden ? '<button class="btn" style="margin-top:16px" data-act="ck_show">Show the setup checklist</button>' : ''}`;
 }
 acts.st_rate = () => { const v = parseFloat($('#st-rate').value); if (!(v > 0)) return toast('Enter a valid rate'); M.setRate(v); M.log('Changed the exchange rate', 'L$' + v + ' = $1'); toast('Rate saved: L$' + v + ' = $1'); render(); };
@@ -83,7 +86,7 @@ function plan() {
   return `<div class="card" style="max-width:720px;margin-top:16px"><h2>Your plan</h2>
     <p class="mut small" style="margin-top:0">Business type: <b>${esc(MOD.type().label)}</b>${b.plan ? ' · Plan: <b>' + esc(b.plan) + '</b>' : ''}${b.licence_until ? ' · Paid until <b>' + esc(b.licence_until) + '</b>' : ''}</p>
     <p class="small" style="margin:0">Switched on: ${on.length ? on.map(m => '<span class="tag green">' + esc(MOD.MODULES[m].label) + '</span>').join(' ') : 'the basic parts only'}</p>
-    <p class="mut small">To add or remove parts, contact ${esc(APP.name)}. <a href="#" data-act="sh_nav" data-v="licence">Licence and renewal</a></p></div>`;
+    <p class="mut small">To add or remove parts, contact ${esc(APP.name)}. <a href="#" data-act="sh_nav" data-v="licence">Licence</a></p></div>`;
 }
 
 // ---------- events brand (an optional second name for events and catering) ----------

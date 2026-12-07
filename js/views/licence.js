@@ -10,21 +10,27 @@ import { A, acts, render, openModal, closeModal, mhead } from '../ui.js';
 import { APP } from '../config.js';
 
 const PLANS = ['Starter', 'Business', 'Pro'];
+// The Play Store version (the Android app) must not sell or point to other ways of paying inside the app
+// (Google Play payments policy), so there it only shows the licence status. Renewing happens outside the app.
+export const storeApp = () => { try { return localStorage.getItem('bd-store') === 'play'; } catch (e) { return false; } };
+export function detectStore() {
+  try { if (/[?&]src=play\b/.test(location.search) || document.referrer.startsWith('android-app://')) localStorage.setItem('bd-store', 'play'); } catch (e) {}
+}
 const fmtD = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '—';
 const STATE = { trial: ['Free trial', 'blue'], paid: ['Paid', 'green'], grace: ['Ended: grace days', 'gold'], readonly: ['Read-only', 'red'], suspended: ['Suspended', 'red'] };
 
 // Which taps still work when the licence is read-only: moving around, looking, printing and renewing.
-const LOOK = /^(sh_|lc_|mclose$|_askyes$|tb_order$|rm_stay$|rm_gallery$|tx_open$|hk_open$|rv_list$|od_sheet$|od_area$|od_cat$|od_back$)|_(tab|m|y|mode|per|place|pdf|open|q|back|list|rcpt|slip|print|share|sync)$/;
+const LOOK = /^(sh_|lc_|rec_|bk_|st_backup$|mclose$|_askyes$|tb_order$|rm_stay$|rm_gallery$|tx_open$|hk_open$|rv_list$|od_sheet$|od_area$|od_cat$|od_back$)|_(tab|m|y|mode|per|place|pdf|open|q|back|list|rcpt|slip|print|share|sync)$/;
 export function allowTap(act) {
   if (!A.user || !MOD.licence().readOnly || LOOK.test(act)) return true;
-  toast(MOD.licence().state === 'suspended' ? `This business is suspended. Contact ${APP.name}.` : M.isMgr(A.user) ? 'The licence has ended. You can look at your records but not change them. Open Licence to renew.' : 'The licence has ended. Ask the owner to renew it.');
+  toast(MOD.licence().state === 'suspended' ? `This business is suspended. Contact ${APP.name}.` : M.isMgr(A.user) ? 'The licence has ended. You can look at your records but not change them.' + (storeApp() ? '' : ' Open Licence to renew.') : 'The licence has ended. Ask the owner to renew it.');
   return false;
 }
 
 // The bar at the top of every screen when the licence needs attention.
 export function licenceBar() {
   const L = MOD.licence(); if (!A.user) return '';
-  const go = M.isMgr(A.user) ? ' <a href="#" data-act="sh_nav" data-v="licence">Renew now</a>' : ' Tell the owner.';
+  const go = M.isMgr(A.user) ? ` <a href="#" data-act="sh_nav" data-v="licence">${storeApp() ? 'Licence details' : 'Renew now'}</a>` : ' Tell the owner.';
   if (L.state === 'readonly') return `<div class="lcbar bad" role="alert"><b>Read-only:</b> the licence ended on ${fmtD(L.until)}. You can look at your records, but not sell or change anything.${go}</div>`;
   if (L.state === 'suspended') return `<div class="lcbar bad" role="alert">This business is suspended. Contact ${esc(APP.name)}.</div>`;
   if (L.state === 'grace') return `<div class="lcbar warn" role="alert"><b>Licence ended on ${fmtD(L.until)}.</b> ${L.graceLeft} day${L.graceLeft === 1 ? '' : 's'} left before the app becomes read-only.${go}</div>`;
@@ -45,19 +51,20 @@ export function vLicence() {
     <div class="grid2" style="gap:12px;margin-bottom:14px"><div class="card"><span class="td-lab">Status</span><div style="margin:6px 0"><span class="tag ${tone}" id="lc-state">${label}</span></div>
       <span class="mut small">${L.plan ? 'Plan: <b>' + esc(L.plan) + '</b>' + (L.plan !== 'Trial' ? ' · ' + (L.billing === 'annual' ? 'yearly' : 'monthly') : '') + ' · ' : ''}${L.until ? (L.days >= 0 ? 'until ' : 'ended ') + fmtD(L.until) : 'no end date'}</span></div>
       <div class="card"><span class="td-lab">${L.days != null && L.days >= 0 ? 'Days left' : L.state === 'grace' ? 'Days before read-only' : 'Days left'}</span><div class="num" style="font-size:28px;font-weight:800" id="lc-days">${L.days == null ? '—' : L.days >= 0 ? L.days : L.state === 'grace' ? L.graceLeft : 0}</div>
-      <span class="mut small">${d.pct ? `Your discount: ${esc(d.pct)}% (${esc(d.why)})` : 'Founding clients and owners of 3 or more businesses get a discount.'}</span></div></div>
+      <span class="mut small">${storeApp() ? '' : d.pct ? `Your discount: ${esc(d.pct)}% (${esc(d.why)})` : 'Founding clients and owners of 3 or more businesses get a discount.'}</span></div></div>
+    ${storeApp() ? `<div class="info" id="lc-store" style="margin-bottom:14px">Your licence is looked after in your ${esc(APP.name)} account, outside this app. Your records are safe whatever happens to the licence.</div>` : ''}
     ${pend.length ? `<div class="info" style="margin-bottom:14px">Payment waiting to be confirmed: ${pend.map(p => `${esc(p.method)} ${usd(p.amount_usd)} (ID ${esc(p.ref)})`).join(', ')}. ${esc(APP.name)} confirms it, usually the same day.</div>` : ''}
-    ${Object.keys(prices).length ? `<div class="plans">${PLANS.filter(k => prices[k]).map(k => plan(k, prices[k])).join('')}</div>` : '<div class="info">Connect to the internet to see the prices.</div>'}
+    ${storeApp() ? '' : Object.keys(prices).length ? `<div class="plans">${PLANS.filter(k => prices[k]).map(k => plan(k, prices[k])).join('')}</div>` : '<div class="info">Connect to the internet to see the prices.</div>'}
     <div class="grid2" style="gap:14px;margin-top:14px;align-items:start">
-      <div class="card"><h2 style="margin-top:0">Bring a friend, get a free month</h2><p>Your code: <b class="num" style="font-size:20px;letter-spacing:2px" id="lc-ref">${esc(info.ref_code || '—')}</b></p>
-        <p class="mut small">When a business you bring to ${esc(APP.name)} gives this code and pays, you get ${esc(info.referral_months || 1)} month${Number(info.referral_months) === 1 || !info.referral_months ? '' : 's'} free.</p></div>
+      ${storeApp() ? '' : `<div class="card"><h2 style="margin-top:0">Bring a friend, get a free month</h2><p>Your code: <b class="num" style="font-size:20px;letter-spacing:2px" id="lc-ref">${esc(info.ref_code || '—')}</b></p>
+        <p class="mut small">When a business you bring to ${esc(APP.name)} gives this code and pays, you get ${esc(info.referral_months || 1)} month${Number(info.referral_months) === 1 || !info.referral_months ? '' : 's'} free.</p></div>`}
       <div class="card"><h2 style="margin-top:0">Payments</h2><div class="list">${(info.payments || []).map(p => `<div class="li"><div class="grow"><b>${p.kind === 'referral' ? 'Free month (referral)' : esc(p.plan || '') + ' · ' + (p.billing === 'annual' ? '12 months' : '1 month')}</b><br><span class="mut small">${esc(String(p.created_at).slice(0, 10))}${p.method ? ' · ' + esc(p.method) + ' ' + esc(p.ref || '') : ''}${p.note ? ' · ' + esc(p.note) : ''}</span></div>
         <span style="text-align:right">${p.amount_usd ? '<b class="num">' + usd(p.amount_usd) + '</b><br>' : ''}<span class="tag ${p.status === 'confirmed' ? 'green' : p.status === 'rejected' ? 'red' : 'gold'}">${p.status === 'confirmed' ? 'confirmed' : p.status === 'rejected' ? 'not received' : 'waiting'}</span></span></div>`).join('') || '<p class="mut small">No payments yet.</p>'}</div></div></div>
-    <p class="mut small" style="margin-top:14px">After the end date you have ${L.grace} days of grace. Then the app becomes read-only until you renew: your records stay safe and you can still look at them.</p>`;
+    <p class="mut small" style="margin-top:14px">After the end date you have ${L.grace} days of grace. Then the app becomes read-only until the licence is renewed: your records stay safe and you can still look at them.</p>`;
 }
 
 let pay = null;
-acts.lc_pay = el => { pay = { plan: el.dataset.v, billing: MOD.licence().billing === 'annual' ? 'annual' : 'monthly', method: 'Orange Money' }; drawPay(); };
+acts.lc_pay = el => { if (storeApp()) return; pay = { plan: el.dataset.v, billing: MOD.licence().billing === 'annual' ? 'annual' : 'monthly', method: 'Orange Money' }; drawPay(); };
 function drawPay() {
   const info = MOD.licence().info || {}, p = (info.prices || {})[pay.plan] || {}, amt = Number(pay.billing === 'annual' ? p.annual : p.monthly) || 0, r = M.rate();
   const num = pay.method === 'Orange Money' ? info.orange : info.mtn;
