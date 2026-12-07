@@ -21,8 +21,8 @@ setInterval(() => { const el = document.getElementById('lg-clock'); if (el) { co
 function brandPanel() {
   const c = clock(), dev = (S.meta.device || {}).name || '';
   return `<aside class="lg-brand">
-    <img class="lg-logo" src="img/logo-hd.jpg" alt="${esc(M.bizName())}">
-    <div class="lg-name">${esc(M.bizName().toUpperCase())}</div>
+    ${M.settings().logo ? `<img class="lg-logo" src="${M.settings().logo}" alt="${esc(M.bizName())}">` : `<span class="lg-logo lg-mark">${esc(M.bizName().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''))}</span>`}
+    <div class="lg-name">${esc(M.bizName())}</div>
     <div class="lg-tag">${esc(M.settings().tagline || MOD.type().label)}</div>
     <div class="lg-clock" id="lg-clock"><b>${c.t}</b><small>${c.d}</small></div>
     <div class="lg-foot"><span class="lg-dev">${icon('settings')} ${esc(dev)}</span>

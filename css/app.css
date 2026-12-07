@@ -461,3 +461,31 @@ td.cal.out{background:var(--raise);color:var(--red-d)}
 .lcbar a{color:inherit;font-weight:800;text-decoration:underline}
 .plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 .plan h3{margin:0 0 6px}.plan.on{border-color:var(--pay);box-shadow:0 0 0 2px var(--pay-l)}
+
+/* ---------- look ideas (Dec 2026): uses the same placeholder colours ---------- */
+:root{--tc0:#0B7A55;--tc1:#C98A1B;--tc2:#2563A8;--tc3:#B4436C;--tc4:#6D4FC2;--tc5:#0E8A8A}
+/* sign-in and lock screen in the BizDesk navy, not the old restaurant brown */
+.lg-brand{background:radial-gradient(900px 520px at 20% 0%,#24406A 0%,var(--brand) 55%,#0A1220 100%)}
+.lg-brand:after{background:linear-gradient(90deg,var(--pay),var(--gold))}
+.lg-mark{display:grid;place-items:center;aspect-ratio:1;background:#fff;color:var(--brand);font:700 clamp(28px,7vw,96px)/1 var(--head)}
+.lg-name{font-family:var(--head);letter-spacing:-.01em;color:#fff}
+.lg-tag{color:#B9C2D0}.lg-clock small,.lg-foot{color:#B9C2D0}
+.panel a,.login a{color:var(--pay);font-weight:700;text-decoration:none}
+/* product tiles: a colour per group, so people find things fast */
+.items{padding-top:8px;padding-right:8px}
+.it{border-left:6px solid var(--tc,var(--line));background:linear-gradient(135deg,color-mix(in srgb,var(--tc,#fff) 9%,#fff),#fff 60%)}
+.it b{color:var(--tc,var(--ink))!important;filter:brightness(.8)}
+/* Today tiles get a coloured top edge */
+.td-tiles .tile{border-top:4px solid var(--tc0)}
+.td-tiles .tile:nth-child(2){border-top-color:var(--tc1)}
+.td-tiles .tile:nth-child(3){border-top-color:var(--tc2)}
+.td-tiles .tile:nth-child(4){border-top-color:var(--tc3)}
+.td-tiles .tile:nth-child(5){border-top-color:var(--tc4)}
+.td-tiles .tile.hot{border-top-color:var(--warn)}
+@media (max-width:860px){
+  .lg-mark{width:64px;font-size:26px}
+  /* pop-up messages sit near the bottom, above the bill bar and tabs, so they never cover buttons */
+  #toast{top:auto;bottom:calc(150px + env(safe-area-inset-bottom));transform:translate(-50%,20px)}
+  #toast.show{transform:translate(-50%,0)}
+  .it{min-height:78px}
+}

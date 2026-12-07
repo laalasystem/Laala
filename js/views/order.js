@@ -58,7 +58,8 @@ function itemsGrid() {
     .sort((a, b) => (a.sort || 0) - (b.sort || 0));
   if (!list.length) return '<p class="empty">No items here.</p>';
   const retail = MOD.isRetail();
-  return list.map(m => `<button class="it" data-act="it_add" data-id="${m.id}"><span>${esc(m.name)}</span>${M.priceNow(m) !== Number(m.price) ? `<b><s class="mut small" style="font-weight:600">${money(m.price, m.currency)}</s> ${money(M.priceNow(m), m.currency)}</b><i class="hh">${M.specialNow(m) != null ? 'Special' : 'Happy hour'}</i>` : `<b>${m.was_price ? `<s class="mut small" style="font-weight:600">${money(m.was_price, m.currency)}</s> ` : ''}${money(m.price, m.currency)}</b>`}${counts[m.id] ? `<i class="q">${counts[m.id]}</i>` : ''}${retail && m.stock_item_id ? (n => `<small class="left${n <= 0 ? ' none' : ''}">${n <= 0 ? 'none left' : (Math.round(n * 100) / 100) + ' left'}</small>`)(leftOf(m)) : ''}</button>`).join('');
+  const cats = S.all('categories').sort((x, y) => (x.sort || 0) - (y.sort || 0) || String(x.name).localeCompare(String(y.name))).map(c => c.id);
+  return list.map(m => `<button class="it" style="--tc:var(--tc${Math.max(0, cats.indexOf(m.category_id)) % 6})" data-act="it_add" data-id="${m.id}"><span>${esc(m.name)}</span>${M.priceNow(m) !== Number(m.price) ? `<b><s class="mut small" style="font-weight:600">${money(m.price, m.currency)}</s> ${money(M.priceNow(m), m.currency)}</b><i class="hh">${M.specialNow(m) != null ? 'Special' : 'Happy hour'}</i>` : `<b>${m.was_price ? `<s class="mut small" style="font-weight:600">${money(m.was_price, m.currency)}</s> ` : ''}${money(m.price, m.currency)}</b>`}${counts[m.id] ? `<i class="q">${counts[m.id]}</i>` : ''}${retail && m.stock_item_id ? (n => `<small class="left${n <= 0 ? ' none' : ''}">${n <= 0 ? 'none left' : (Math.round(n * 100) / 100) + ' left'}</small>`)(leftOf(m)) : ''}</button>`).join('');
 }
 
 function ticketHtml() {

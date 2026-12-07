@@ -209,7 +209,7 @@ export function showReceipt(orderId, fresh = false) {
   openModal(`${fresh ? '<div class="mh"><span></span><button class="btn sm ghost" data-act="mclose">Close</button></div>' : mhead('Receipt ' + esc(o.number))}${top}
     ${change.length ? `<div class="due" style="background:var(--pay)"><div><small>Give change</small><strong class="num">${change.map(p => money(p.amount < 0 ? -p.amount : p.change, p.currency)).join(' + ')}</strong></div></div>` : ''}
     ${fresh ? `<details style="margin:8px 0 4px"><summary class="mut small" style="font-weight:700">See the receipt</summary><pre class="rcpt" style="margin-top:8px">${esc(txt)}</pre></details>` : `<pre class="rcpt">${esc(txt)}</pre>`}
-    <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn go" data-act="rc_send">Send receipt by WhatsApp</button><button class="btn" data-act="rc_print">Print</button></div>
+    <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn go" data-act="rc_send">WhatsApp receipt</button><button class="btn" data-act="rc_print">Print</button></div>
     ${!fresh && o.status === 'paid' && MOD.isRetail() && o.place !== 'Return' && ['owner', 'manager', 'cashier'].includes(A.user.role) ? `<button class="btn block" style="margin-top:10px" data-act="ex_open" data-id="${o.id}">Exchange or return</button>` : ''}
     ${!fresh && o.status === 'paid' && ['owner', 'manager', 'cashier'].includes(A.user.role) ? '<button class="btn danger block" style="margin-top:10px" data-act="rc_void">Void this sale</button>' : ''}
     <button class="btn dark block lg" style="margin-top:10px" data-act="mclose">${fresh ? 'New sale' : 'Done'}</button>`);
