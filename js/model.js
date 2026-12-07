@@ -75,6 +75,12 @@ export function rate() {
   const r = S.all('rates').sort((a, b) => (b.day + b.updated_at).localeCompare(a.day + a.updated_at))[0];
   return r ? Number(r.rate) : Number(settings().rate) || 160;
 }
+// The rate that was in use on a past day (the newest rate entered on or before it).
+export function rateOn(day) {
+  const d = String(day || '').slice(0, 10);
+  const r = S.all('rates', x => x.day <= d).sort((a, b) => (b.day + b.updated_at).localeCompare(a.day + a.updated_at))[0];
+  return r ? Number(r.rate) : rate();
+}
 export function setRate(v) {
   const day = dayKey(Date.now(), settings().dayEnd);
   const ex = S.all('rates', r => r.day === day)[0];

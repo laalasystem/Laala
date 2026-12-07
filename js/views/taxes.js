@@ -141,7 +141,7 @@ function vRates(t) {
   const owner = (S.meta.account || {}).role === 'owner' || M.isMgr(A.user), dis = owner ? '' : 'disabled';
   const num = (k, l, step = '0.1') => `<label class="f">${l}<input id="tr-${k}" type="number" step="${step}" min="0" value="${esc(t[k])}" ${dis}></label>`;
   const chk = (k, l) => `<label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="tr-${k}" ${t[k] ? 'checked' : ''} ${dis} style="width:auto"> ${l}</label>`;
-  return `<div class="info" style="margin-bottom:12px">These are the rates from the LRA booklet (September 2026). Some news reports give a different GST rate for services, and VAT (reported 18%) replaces GST from 1 January 2027. Check with the LRA and change them here.</div>
+  return `<div class="info" style="margin-bottom:12px">These are the LRA rates: GST is 13% since 1 May 2026 (the LRA notice raised it from the old rate), and VAT (reported 18%) replaces GST from 1 January 2027. Check with the LRA and change them here.</div>
     <div class="card"><h2 style="margin-top:0">GST and VAT</h2>
       ${chk('gstOn', 'This business charges GST (or VAT)')}${chk('included', 'My prices already include the tax')}
       <div class="grid2">${num('gst', 'GST %')}${num('vat', 'VAT %')}<label class="f">VAT starts on<input id="tr-vatFrom" type="date" value="${esc(t.vatFrom)}" ${dis}></label></div>
@@ -153,7 +153,7 @@ function vRates(t) {
       <label class="f">Yearly pay bands (L$ up to, %) one per line, last line “over” <textarea id="tr-bands" rows="4" ${dis}>${t.bands.map(([a, p]) => (a == null ? 'over' : a) + ', ' + p).join('\n')}</textarea></label>
       <h2>Due dates</h2><div class="grid2">${num('dueDay', 'GST and PAYE: day of the next month', '1')}${num('presDays', 'Advance tax: days after the quarter', '1')}${num('yearMonths', 'Yearly return: months after the year', '1')}
       <label class="f">Rates checked with the LRA on<input id="tr-checked" type="date" value="${esc(t.checked || '')}" ${dis}></label></div>
-      ${owner ? '<div class="row" style="margin-top:12px"><button class="btn" data-act="tr_reset">Back to LRA booklet rates</button><button class="btn pri" data-act="tr_save">Save</button></div>' : '<p class="mut small">Only the owner can change tax rates.</p>'}</div>`;
+      ${owner ? '<div class="row" style="margin-top:12px"><button class="btn" data-act="tr_reset">Back to LRA rates</button><button class="btn pri" data-act="tr_save">Save</button></div>' : '<p class="mut small">Only the owner can change tax rates.</p>'}</div>`;
 }
 async function saveTax(tax) {
   try { await Y.saveBusinessSettings({ ...M.settings(), tax }); M.log('Changed the tax rates'); toast('Saved'); render(); }

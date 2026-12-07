@@ -1,11 +1,12 @@
 // Liberia tax rules. Every number here is only a starting value: the owner (or the product
 // owner, for all clients) changes them in Taxes → Tax rates when the LRA changes a rate.
-// Starting values from the LRA "Taxes and Fees" booklet (Sept 2026). Always check with the LRA.
+// Starting values from the LRA "Taxes and Fees" booklet (Sept 2026), with GST at 13% from 1 May 2026
+// (LRA revenue notice PSA/LRA-01/FY 2026). Always check with the LRA.
 import * as M from './model.js';
 
 export const TAX_DEFAULTS = {
   gstOn: true,          // the business charges GST (and later VAT)
-  gst: 10,              // % on goods, hotels, restaurants and most services
+  gst: 13,              // % on goods, hotels, restaurants and most services (13% since 1 May 2026)
   included: true,       // prices on the menu / shelf already include GST
   vatOn: false,         // switch on once the business is registered for VAT
   vat: 18, vatFrom: '2027-01-01',

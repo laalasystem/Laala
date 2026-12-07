@@ -47,14 +47,14 @@ export function profitLoss(D) {
     // a room deposit kept when the guest cancelled or did not come
     if (p.reservation_id) { const b = S.get('reservations', p.reservation_id); if (b && ['cancelled', 'no_show'].includes(b.status)) other['Room deposits kept'] = (other['Room deposits kept'] || 0) + M.payUsd(p); }
   }
-  const momo = S.all('momo_tx', x => inP(x.at) && Number(x.commission)).reduce((a, x) => a + toUsd(x.commission, x.currency), 0);
+  const momo = S.all('momo_tx', x => inP(x.at) && Number(x.commission)).reduce((a, x) => a + toUsd(x.commission, x.currency, M.rateOn(dayKey(x.at, st.dayEnd))), 0);
   if (momo) other['Mobile money commission'] = momo;
   const otherTot = Object.values(other).reduce((a, v) => a + v, 0);
   // costs: every expense except stock bought (already in "cost of goods") and salaries (from payroll)
   const costs = {};
   for (const e of S.all('expenses', e => set.has(e.day) && !/^Supplier/.test(e.description) && !/^Salary/.test(e.description))) {
     const k = String(e.description).split(/[:·(]/)[0].trim() || 'Other';
-    costs[k] = (costs[k] || 0) + toUsd(e.amount, e.currency);
+    costs[k] = (costs[k] || 0) + toUsd(e.amount, e.currency, M.rateOn(e.day));   // L$ costs at that day's rate, so past months do not change when the rate moves
   }
   const slips = S.all('payroll', x => months.includes(x.period) && x.status === 'paid');
   const staff = slips.reduce((a, x) => a + Number(x.base || 0) + Number(x.commission || 0) + Number(x.bonus || 0), 0);

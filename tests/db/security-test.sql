@@ -32,8 +32,13 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 select test.ok(claim_product_owner(), 'the first person to claim becomes the product owner');
 select test.ok(is_admin(), 'Abel is the product owner');
 select test.ok(admin_create_client('{"name":"Mama Shop","type":"shop","owner_email":"Owner1@shop.test","plan":"Starter","billing":"monthly","licence_until":"2027-01-06"}') is not null, 'Abel adds a shop');
-select test.ok(admin_create_client('{"name":"Sunrise Pharmacy","type":"pharmacy","owner_email":"owner2@pharmacy.test","billing":"annual"}') is not null, 'Abel adds a pharmacy');
+select test.ok(admin_create_client('{"name":"Sunrise Pharmacy","type":"pharmacy","owner_email":"owner2@pharmacy.test","billing":"annual","notes":"Met at the trade fair"}') is not null, 'Abel adds a pharmacy');
 select test.ok(admin_create_client('{"name":"Ocean Lodge","type":"lodge","owner_email":"owner3@lodge.test","modules":{"tables":true}}') is not null, 'Abel adds a lodge with tables switched on');
+select test.ok((select c->>'notes' from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Ocean Lodge') is null, 'a client added without notes has none');
+select test.ok((select c->>'notes' from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Sunrise Pharmacy') = 'Met at the trade fair', 'notes typed when adding a client are kept for Abel');
+reset role;
+select test.ok((select notes from businesses where name = 'Sunrise Pharmacy') is null, 'those notes are not on the client''s own record');
+set role authenticated;
 select test.fails($$select admin_create_client('{"name":"Bad","type":"spaceship","owner_email":"x@y.test"}')$$, 'an unknown business type is refused');
 select test.fails($$select admin_create_client('{"name":"No email","type":"shop"}')$$, 'a client without an owner email is refused');
 select test.ok(jsonb_array_length(admin_list_clients()) = 3, 'Abel sees 3 clients in the console');
@@ -98,6 +103,15 @@ select admin_update_client((select (c->>'id')::uuid from jsonb_array_elements(ad
 select test.ok((select c->>'licence_until' from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop') = '2027-12-31', 'Abel extends a licence');
 select test.ok((select (c->>'owner_joined')::boolean from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'), 'the console shows the owner has joined');
 select test.ok((select (c->>'logins')::int from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop') = 2, 'the console shows 2 logins for the shop');
+select admin_update_client((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'), '{"notes":"Slow payer, call Mama before the 5th"}');
+select test.ok((select c->>'notes' from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop') = 'Slow payer, call Mama before the 5th', 'Abel writes private notes about a client');
+select test.ok((select c->>'notes' from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Ocean Lodge') is null, 'the notes belong to that client only');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select test.ok((select count(*) from businesses) = 1 and (select notes from businesses) is null, 'the shop cannot read the notes Abel wrote about it');
+select test.fails($$select * from client_notes$$, 'the shop cannot open the notes table');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select admin_update_client((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'), '{"notes":""}');
+select test.ok((select c->>'notes' from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop') is null, 'Abel can clear the notes');
 select test.ok((select count(*) from orders) = 0, 'Abel still cannot see any client''s sales');
 
 -- ===== licences =====

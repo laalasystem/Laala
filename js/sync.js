@@ -61,8 +61,14 @@ async function hasSession() {
 
 const SCHEMA = /could not find the .*(column|table)|does not exist|schema cache|violates check constraint/i;
 let keepErr = '';
+// Asks the database whether this business may add records now (licence and suspension), once per upload.
+let writable = null;
+async function serverWritable() {
+  if (writable == null) { try { const r = await client().rpc('biz_writable'); writable = r.error ? false : r.data !== false; } catch (e) { writable = false; } }
+  return writable;
+}
 async function push() {
-  keepErr = '';
+  keepErr = ''; writable = null;
   const items = S.outboxItems(); if (!items.length) return;
   const byTable = {};
   for (const [key, o] of items) (byTable[o.t] = byTable[o.t] || []).push([key, o]);
@@ -84,8 +90,8 @@ async function push() {
         else if (SCHEMA.test(r.error.message || '') || /^(PGRST20[45]|42P01|42703)$/.test(r.error.code || '')) {
           // The database has not been updated for this version yet: keep the record and try again later.
           await S.setMeta('dbUpdate', { at: Date.now(), table: t, msg: r.error.message }); keepErr = 'Database update needed (see Settings → Device & sync)';
-        } else if (/row-level security/i.test(r.error.message || '') && MOD.licence().readOnly) {
-          // licence ended: keep what was recorded; it uploads after the renewal
+        } else if (/row-level security/i.test(r.error.message || '') && (MOD.licence().readOnly || !(await serverWritable()))) {
+          // licence ended or business paused (this device may not know yet): keep what was recorded; it uploads after the renewal
           keepErr = 'Licence ended: renew to upload';
         } else {
           const errs = S.meta.syncErrors || [];
@@ -99,18 +105,22 @@ async function push() {
 }
 
 let pullSchemaErr = false;
+// Look back a little each time: a record saved by another device just before our last check can carry
+// an earlier time than records we already have (its upload finished a moment later), and must not be missed.
+const OVERLAP_MS = 2 * 60 * 1000;
+const back = cur => { const d = Date.parse(cur); return isNaN(d) || d < OVERLAP_MS ? cur : new Date(d - OVERLAP_MS).toISOString(); };
 async function pull() {
   pullSchemaErr = false;
   for (const t of TABLES) {
     let cur = S.meta['cur_' + t] || '1970-01-01T00:00:00Z';
     for (let guard = 0; guard < 200; guard++) {
-      const { data, error } = await client().from(t).select('*').gt('updated_at', cur).order('updated_at', { ascending: true }).limit(1000);
+      const { data, error } = await client().from(t).select('*').gt('updated_at', guard === 0 ? back(cur) : cur).order('updated_at', { ascending: true }).limit(1000);
       if (error && (SCHEMA.test(error.message || '') || /^(PGRST205|42P01)$/.test(error.code || ''))) { await S.setMeta('dbUpdate', { at: Date.now(), table: t, msg: error.message }); pullSchemaErr = true; break; }
       if (error) throw error;
       if (!data || !data.length) break;
       await S.applyRemote(t, data);
       cur = data[data.length - 1].updated_at;
-      await S.setMeta('cur_' + t, cur);
+      if (!S.meta['cur_' + t] || Date.parse(cur) > Date.parse(S.meta['cur_' + t])) await S.setMeta('cur_' + t, cur);
       if (data.length < 1000) break;
     }
   }

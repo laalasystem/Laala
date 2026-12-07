@@ -57,6 +57,8 @@ export async function applyRemote(t, rows) {
     if (!r || !r.id) continue;
     const key = t + ':' + r.id;
     if (outbox.has(key)) continue;            // our own newer change is still waiting to upload
+    const had = tab(t).get(r.id);
+    if (had && had.updated_at === r.updated_at && had.deleted === r.deleted) continue;   // already have this version
     tab(t).set(r.id, r); pairs.push([key, r]); changed = true;
   }
   await db.putMany('rows', pairs);

@@ -1045,14 +1045,19 @@ try {
   // PAYE bands from the LRA booklet: L$25,000 a month = L$300,000 a year → 6,500 + 15% of 100,000 = 21,500 a year
   const paye = await local(Sh, async () => { const T = await import('/js/tax.js'); return [T.payeLrd(5000), T.payeLrd(10000), T.payeLrd(25000), T.payeLrd(100000)]; });
   ok(paye[0] === 0 && paye[1] === 208 && paye[2] === 1792 && paye[3] === 16375, 'PAYE follows the LRA bands (0, 208, 1,792, 16,375 a month): ' + paye.join(', '));
+  const rOn = await local(Sh, async () => { const S = await import('/js/store.js'); const M = await import('/js/model.js'); const U = await import('/js/util.js');
+    S.save('rates', { id: U.stableId('rate-test-a'), day: '2020-01-01', rate: 100 }); S.save('rates', { id: U.stableId('rate-test-b'), day: '2021-01-01', rate: 120 });
+    const out = [M.rateOn('2020-06-01'), M.rateOn('2021-02-01'), M.rateOn('2019-01-01') === M.rate()];
+    S.remove('rates', S.get('rates', U.stableId('rate-test-a'))); S.remove('rates', S.get('rates', U.stableId('rate-test-b'))); return out; });
+  ok(rOn[0] === 100 && rOn[1] === 120 && rOn[2], 'old L$ costs use the exchange rate of their own day ' + JSON.stringify(rOn));
   // a sale last month so last month's GST is due
   await local(Sh, async () => { const S = await import('/js/store.js'); const M = await import('/js/model.js'); const T = await import('/js/tax.js');
-    const ym = T.addMonths(M.today().slice(0, 7), -1); S.save('orders', { number: 'OLD-1', status: 'paid', place: 'Shop', total_usd: 110, total_lrd: 110 * M.rate(), rate: M.rate(), opened_at: ym + '-15T12:00:00', closed_at: ym + '-15T12:00:00' }); });
+    const ym = T.addMonths(M.today().slice(0, 7), -1); S.save('orders', { number: 'OLD-1', status: 'paid', place: 'Shop', total_usd: 113, total_lrd: 113 * M.rate(), rate: M.rate(), opened_at: ym + '-15T12:00:00', closed_at: ym + '-15T12:00:00' }); });
   await newProduct(Sh, { name: 'Mosquito net', price: 11, cost: 6, qty: 10 });
   await Sh.click('nav.nav a[data-v=sell]'); await Sh.click('.it:has-text("Mosquito net")'); await payOrange(Sh);
   await Sh.click('nav.nav a[data-v=books]'); await Sh.waitForSelector('#pl-profit');
   const pl = await local(Sh, async () => { const B = await import('/js/views/books.js'); const T = await import('/js/tax.js'); const M = await import('/js/model.js'); const p = B.profitLoss(T.monthDays(M.today().slice(0, 7)).filter(d => d <= M.today())); return { sales: p.sales, tax: p.tax, net: p.net, cogs: p.cogs, other: p.otherTot, cost: p.costTot, profit: p.profit }; });
-  ok(pl.sales > 0 && Math.abs(pl.tax - pl.sales * 10 / 110) < 0.01, 'GST inside prices is 10/110 of sales (' + pl.tax.toFixed(2) + ' of ' + pl.sales.toFixed(2) + ')');
+  ok(pl.sales > 0 && Math.abs(pl.tax - pl.sales * 13 / 113) < 0.01, 'GST inside prices is 13/113 of sales (' + pl.tax.toFixed(2) + ' of ' + pl.sales.toFixed(2) + ')');
   ok(pl.cogs > 0 && Math.abs(pl.profit - (pl.net - pl.cogs + pl.other - pl.cost)) < 0.01, 'profit = sales without tax − cost of goods + other income − costs ' + JSON.stringify(pl));
   await shot(Sh, '38-books-profit');
   // a cost paid from the bank: in the books, not in the till drawer
@@ -1091,7 +1096,7 @@ try {
   ok((await gstRow.textContent()).includes('L$') && !(await gstRow.textContent()).includes('Paid'), 'last month\'s GST is waiting to be paid');
   await gstRow.click(); await Sh.waitForSelector('#tx-amt');
   const lastGst = await local(Sh, async () => { const X = await import('/js/views/taxes.js'); const M = await import('/js/model.js'); const T = await import('/js/tax.js'); return X.taxItems().find(x => x.kind === 'gst' && x.period === T.addMonths(M.today().slice(0, 7), -1)).amountUsd; });
-  ok(Math.abs(lastGst - 10) < 0.01, 'GST on $110 of sales (prices include GST) is $10');
+  ok(Math.abs(lastGst - 13) < 0.01, 'GST on $113 of sales (prices include GST at 13%) is $13');
   await Sh.waitForTimeout(400); await shot(Sh, '41-tax-workings');
   await Sh.click('[data-act=tx_pay]'); await Sh.waitForSelector('#tp-no');
   await Sh.click('[data-act=tx_paygo]'); await Sh.waitForSelector('text=Add the bank receipt number');
@@ -1099,12 +1104,12 @@ try {
   await Sh.click('[data-act=tx_tab][data-v=paid]'); await Sh.waitForSelector('[data-act=tx_open]:has-text("Paid")');
   ok(true, 'a tax marked paid with the bank receipt number moves to Paid');
   // tax rates are settings
-  await Sh.click('[data-act=tx_tab][data-v=rates]'); await Sh.fill('#tr-gst', '13'); await Sh.click('[data-act=tr_save]'); await Sh.waitForSelector('text=Saved');
+  await Sh.click('[data-act=tx_tab][data-v=rates]'); await Sh.fill('#tr-gst', '15'); await Sh.click('[data-act=tr_save]'); await Sh.waitForSelector('text=Saved');
   const g13 = await local(Sh, async () => { const T = await import('/js/tax.js'); const M = await import('/js/model.js'); return [T.taxSet().gst, T.salesTax(M.today()).pct]; });
-  ok(g13[0] === 13 && g13[1] === 13, 'the owner can change the GST rate (now 13%) and the figures use it');
+  ok(g13[0] === 15 && g13[1] === 15, 'the owner can change the GST rate (now 15%) and the figures use it');
   await Sh.check('#tr-payeOn'); await Sh.click('[data-act=tr_save]'); await Sh.waitForSelector('text=Saved');
   await Sh.click('[data-act=tr_reset]'); await Sh.waitForSelector('text=Saved');
-  ok(await local(Sh, async () => { const T = await import('/js/tax.js'); return T.taxSet().gst === 10 && !T.taxSet().payeOn; }), '"Back to LRA booklet rates" puts the rates back');
+  ok(await local(Sh, async () => { const T = await import('/js/tax.js'); return T.taxSet().gst === 13 && !T.taxSet().payeOn; }), '"Back to LRA rates" puts the rates back');
   // customer TIN on an invoice
   const inv = await local(Sh, async () => { const P = await import('/js/print.js'); const D = await import('/js/views/docs.js');
     const d = { type: 'invoice', number: 'INV-T1', doc_date: '2026-12-01', currency: 'USD', customer: { name: 'Ministry of Health', tin: '7788990' }, event: {}, lines: [{ name: 'Gloves', qty: 2, price: 5 }] };
@@ -1268,6 +1273,16 @@ try {
   await SL.click('nav.nav a[data-v=today]'); await SL.waitForSelector('.lcbar');
   ok((await SL.textContent('.lcbar')).includes('4 days left before the app becomes read-only'), 'in the grace days the bar counts down to read-only');
   await db(`update businesses set licence_until = current_date + 365 where name = 'Mama Shop'`);
+  // a sale made while this device did not yet know the client was suspended must not be lost
+  await local(SL, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
+  await db(`update businesses set status = 'suspended' where name = 'Mama Shop'`);
+  const keptId = await local(SL, async () => { const S = await import('/js/store.js'); return S.save('expenses', { day: '2026-12-01', description: 'Offline sale test cost', amount: 1, currency: 'USD' }).id; });
+  await local(SL, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
+  const kept = await local(SL, async id => { const S = await import('/js/store.js'); return S.outboxItems().some(([k]) => k === 'expenses:' + id) && !(S.meta.syncErrors || []).some(e => e.id === id); }, keptId);
+  ok(kept, 'a record made before the device knew the client was suspended is kept, not thrown away');
+  await db(`update businesses set status = 'active' where name = 'Mama Shop'`);
+  await local(SL, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
+  ok((await db(`select count(*)::int n from expenses where id = '${keptId}'`))[0].n === 1, 'once the client is active again, the kept record uploads');
 
   // ---------- terms of use, your records, delete request ----------
   await local(SL, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
