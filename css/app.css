@@ -489,3 +489,8 @@ td.cal.out{background:var(--raise);color:var(--red-d)}
   #toast.show{transform:translate(-50%,0)}
   .it{min-height:78px}
 }
+/* product photo on the Sell tile, when the product has one */
+.it .ph{display:block;flex:none;margin:-10px -12px 2px;height:96px;border-radius:13px 13px 0 0;background:center/cover no-repeat;font-style:normal}
+.it.wph{min-height:170px;justify-content:flex-start;border-left-width:1px;border-bottom:4px solid var(--tc,var(--line))}
+@media (max-width:860px){.it .ph{height:84px}.it.wph{min-height:150px}}
+.it.wph b{margin-top:auto}
