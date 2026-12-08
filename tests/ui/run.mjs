@@ -1345,6 +1345,10 @@ try {
     S.save('menu_items', { name: 'Head tie', category_id: cat, area: 'Products', station: 'none', price: 1500, currency: 'LRD', active: true, options: [], sort: 1 });
   });
   await synced(G);
+  // the owner picks the business colour: the gift cards use it
+  await G.click('nav.nav a[data-v=settings]'); await G.click('[data-act=st_tab][data-v=business]');
+  await G.click('.swatch[data-v="#b3261e"]'); await G.click('[data-act=st_biz]'); await G.waitForSelector('text=Saved');
+  ok(await local(G, async () => (await import('/js/model.js')).settings().color) === '#b3261e', 'the owner chooses a business colour in the Business profile');
   // sell a US$25 card, paid by Orange Money
   await G.click('nav.nav a[data-v=giftcards]'); await G.waitForSelector('[data-act=gc_sell]');
   await G.click('[data-act=gc_sell]');
@@ -1356,8 +1360,9 @@ try {
   await G.fill('#gs-ref', 'MP2612.0815.GC1'); await G.click('[data-act=gs_go]');
   await G.waitForSelector('#modal .gcard');
   const code1 = (await G.textContent('#gc-code')).trim();
+  ok((await G.getAttribute('#gc-card', 'style')).includes('--gc1:#b3261e'), 'the gift card is in the business colour');
   ok(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(code1) && await G.locator('#modal .gc-qr svg').count() === 1, 'the card has a 12-character code and a QR code: ' + code1);
-  await G.setViewportSize({ width: 390, height: 844 }); await G.waitForTimeout(500); await G.evaluate(() => document.getElementById('toast')?.classList.remove('show')); await G.waitForTimeout(300); await shot(G, 'gc-1-card-ready'); await G.setViewportSize({ width: 1280, height: 800 }); await G.waitForTimeout(200);
+  await G.setViewportSize({ width: 390, height: 844 }); await G.waitForTimeout(500); await G.evaluate(() => document.getElementById('toast')?.classList.remove('show')); await G.waitForTimeout(300); await shot(G, 'gc-1-card-ready'); await G.click('#modal .gc-flip summary'); await G.locator('#gc-back').scrollIntoViewIfNeeded(); await G.waitForTimeout(300); await shot(G, 'gc-1b-card-back'); ok((await G.textContent('#gc-back')).includes('will never ask for your code'), 'the back of the card tells the customer how to keep it safe'); await G.setViewportSize({ width: 1280, height: 800 }); await G.waitForTimeout(200);
   await G.click('[data-act=gc_send]'); await G.waitForSelector('#sd-ph');
   ok((await G.inputValue('#sd-ph')).includes('0777 555 444'), 'Send fills in the WhatsApp number of the person getting the card');
   await G.click('#modal [data-act=mclose]');

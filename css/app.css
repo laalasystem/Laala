@@ -503,3 +503,32 @@ td.cal.out{background:var(--raise);color:var(--red-d)}
 .gcard .gc-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:20px;font-weight:800;letter-spacing:.08em}
 .gcard .gc-foot{font-size:12px;color:#c9d6e6;margin-top:4px}
 .gc-cam{margin:0 0 10px;display:grid;gap:6px}
+.col-pick{margin-top:12px}.swatch{width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px var(--line2);cursor:pointer;padding:0;position:relative;overflow:hidden}
+.swatch.on{box-shadow:0 0 0 3px var(--ink)}.swatch.any input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.swatch.any:after{content:'+';position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-weight:800;text-shadow:0 0 3px #000}
+/* gift card v2: the business's own colour */
+.gcard{position:relative;overflow:hidden;background:linear-gradient(120deg,var(--gc1,#0F1B2D) 0%,var(--gc2,#07101c) 100%);color:var(--gcink,#fff);min-height:214px;display:flex;flex-direction:column;justify-content:space-between;padding:16px 18px 14px}
+.gcard:before{content:'';position:absolute;inset:0;pointer-events:none;opacity:.14;background:repeating-radial-gradient(circle at 85% 110%,transparent 0 7px,currentColor 7px 8px),repeating-radial-gradient(circle at 0% -20%,transparent 0 9px,currentColor 9px 10px);-webkit-mask-image:linear-gradient(90deg,transparent 0%,#000 55%);mask-image:linear-gradient(90deg,transparent 0%,#000 55%)}
+.gcard:after{content:'';position:absolute;top:-40%;left:-30%;width:70%;height:180%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.12),transparent);transform:rotate(18deg);pointer-events:none}
+.gcard>*{position:relative;z-index:1}
+.gcard .gc-top{display:flex;align-items:center;gap:10px}
+.gcard .gc-logo{width:38px;height:38px;border-radius:10px;background:#fff;display:grid;place-items:center;overflow:hidden;flex:none;color:var(--gc2);font-weight:800;font-size:15px}
+.gcard .gc-logo img{width:100%;height:100%;object-fit:cover;border-radius:0}
+.gcard .gc-top b{font-size:16px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gcard .gc-lab{font-size:10.5px;letter-spacing:.18em;color:var(--gcacc);font-weight:800}
+.gcard .gc-mid{margin:8px 0 6px;align-items:center}
+.gcard .gc-val{font-size:34px;text-shadow:0 1px 2px rgba(0,0,0,.15)}
+.gcard .gc-to{font-size:14px}.gcard .gc-msg{font-size:12px;font-style:italic;opacity:.9;margin-top:3px}
+.gcard .gc-qr{border-radius:10px;padding:5px;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.gcard .gc-chip{width:44px;height:34px;border-radius:7px;flex:none;background:linear-gradient(135deg,#f6dc8a,#c99a2e 55%,#f3d57d);box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.gcard .gc-bot{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.gcard .gc-small{font-size:9px;letter-spacing:.14em;opacity:.75;font-weight:700}
+.gcard .gc-code{font-size:19px;letter-spacing:.07em}.gcard .gc-thru{font-weight:800;font-size:15px}
+.gcard .gc-foot{display:none}
+.gcard.gback{background:#fafaf8;color:#2a2f38;padding:0;justify-content:flex-start;aspect-ratio:auto;margin-top:10px}
+.gcard.gback:before,.gcard.gback:after{display:none}
+.gback .gc-strip{height:30px;background:var(--gc2);margin-top:14px}
+.gback .gc-bbody{padding:10px 16px 14px;font-size:12.5px}.gback ul{margin:6px 0 8px;padding-left:18px}.gback li{margin:2px 0}
+.gback .gc-terms{font-size:11px;color:#6b7280;margin:4px 0 0}
+@media (max-width:420px){.gcard .gc-val{font-size:28px}.gcard .gc-code{font-size:16px}.gcard{padding:13px 14px 12px}}
+.gcard .gc-top span.gc-lab{color:var(--gcacc);font-size:10.5px}.gcard .gc-top span.gc-logo{color:var(--gc2);font-size:15px;letter-spacing:0}

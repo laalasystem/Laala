@@ -38,6 +38,9 @@ function business() {
     <div class="card" style="max-width:760px"><h2>Business profile</h2><p class="mut small" style="margin:4px 0 0">Your logo and details print on receipts, invoices and reports.</p>${owner ? '' : '<div class="info" style="margin-top:10px">Only the owner login can change these. Sign this device in with the owner login, or change them from the owner\'s phone.</div>'}
     <div class="logo-pick"><span class="lp-img" id="bs-logo-prev" style="${s.logo ? `background-image:url('${esc(s.logo)}')` : ''}">${s.logo ? '' : 'Logo'}</span>
       ${owner ? `<div><label class="btn sm" style="cursor:pointer">Choose logo<input id="bs-logo-file" type="file" accept="image/*" data-in="bs_logo" hidden></label>${s.logo ? ' <button class="btn sm ghost" data-act="bs_logo_rm">Remove</button>' : ''}<p class="mut small" style="margin:6px 0 0">A square picture works best.</p></div>` : ''}</div>
+    <div class="col-pick"><span class="mut small" style="font-weight:700">Your colour</span><div class="chips" style="margin:6px 0 0">${BRAND_COLS.map(c => `<button class="swatch${(s.color || '').toLowerCase() === c ? ' on' : ''}" style="background:${c}" data-act="bs_col" data-v="${c}" aria-label="Colour ${c}" ${owner ? '' : 'disabled'}></button>`).join('')}
+      <label class="swatch any" title="Any colour" style="background:${esc(s.color || '#0F1B2D')}"><input id="bs-color" type="color" value="${esc(s.color || '#0F1B2D')}" data-in="bs_colin" ${owner ? '' : 'disabled'}></label></div>
+      <p class="mut small" style="margin:6px 0 0">Used on your gift cards. ${s.logo ? '' : 'When you add a logo, its colour is picked for you.'}</p></div>
     ${PROFILE.map(([h, rows]) => `<h3 style="margin:16px 0 8px">${h}</h3><div class="grid2">${rows.map(([k, l, ph]) => `<label class="f">${l}<input id="bs-${k}" value="${esc((k === 'name' ? M.bizName() : s[k]) ?? '')}" placeholder="${esc(ph || '')}" ${owner ? '' : 'disabled'}></label>`).join('')}</div>`).join('')}
     ${owner ? '<button class="btn pri" data-act="st_biz">Save business profile</button>' : ''}</div>
     ${plan()}
@@ -60,11 +63,27 @@ acts.st_biz = async () => {
   for (const [, rows] of PROFILE) for (const [k] of rows) { if (k === 'name') continue; const v = $('#bs-' + k).value.trim(); s[k] = k in NUMS ? Math.max(0, parseFloat(v) || NUMS[k]) : v; }
   s.dayEnd = Math.min(12, Math.max(0, parseInt($('#bs-dayEnd').value) || 0));
   if (logoDraft !== undefined) s.logo = logoDraft || null;
+  const col = ($('#bs-color') || {}).value; if (col && /^#[0-9a-f]{6}$/i.test(col)) s.color = col.toLowerCase();
   try { await Y.saveBusinessSettings(s); logoDraft = undefined; M.log('Changed the business profile'); toast('Saved'); render(); }
   catch (e) { toast(navigator.onLine ? e.message : 'Connect to the internet to save the business profile'); }
 };
 // The logo is made small (256 px) so it stays light for slow internet and receipt printers.
 let logoDraft;
+const BRAND_COLS = ['#0f1b2d', '#0b7a55', '#b3261e', '#c98a1b', '#6d4fc2', '#2563a8', '#b4436c', '#1f1f1f'];
+const pickCol = v => { const i = $('#bs-color'); if (i) { i.value = v; i.parentElement.style.background = v; } document.querySelectorAll('.swatch[data-v]').forEach(x => x.classList.toggle('on', x.dataset.v === v)); };
+acts.bs_col = el => pickCol(el.dataset.v);
+inputs.bs_colin = el => pickCol(el.value.toLowerCase());
+// The strongest colour in the logo (ignores white, black and greys).
+function logoColour(c) {
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, bins = {};
+  for (let i = 0; i < d.length; i += 16) {
+    const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mx - mn < 40 || mx < 50 || mn > 225) continue;
+    const k = (r >> 5) + ',' + (g >> 5) + ',' + (b >> 5); (bins[k] = bins[k] || [0, 0, 0, 0]); bins[k][0]++; bins[k][1] += r; bins[k][2] += g; bins[k][3] += b;
+  }
+  const best = Object.values(bins).sort((a, b) => b[0] - a[0])[0]; if (!best) return null;
+  return '#' + [1, 2, 3].map(j => Math.round(best[j] / best[0]).toString(16).padStart(2, '0')).join('');
+}
 inputs.bs_logo = el => {
   const f = el.files && el.files[0]; if (!f) return;
   const img = new Image(), url = URL.createObjectURL(f);
@@ -73,6 +92,7 @@ inputs.bs_logo = el => {
     c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
     logoDraft = c.toDataURL('image/jpeg', 0.85); URL.revokeObjectURL(url);
+    if (!M.settings().color) { const lc = logoColour(c); if (lc) pickCol(lc); }
     const p = $('#bs-logo-prev'); if (p) { p.style.backgroundImage = `url('${logoDraft}')`; p.textContent = ''; }
     toast('Logo ready. Tap "Save business profile".');
   };

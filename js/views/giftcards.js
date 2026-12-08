@@ -181,16 +181,48 @@ acts.gs_go = () => {
 };
 
 // ---------- one card ----------
+// ---------- the card's look: the business's own colour, logo and details ----------
+const hexRgb = h => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); const n = m ? parseInt(m[1], 16) : 0x0f1b2d; return [n >> 16, (n >> 8) & 255, n & 255]; };
+const rgbHex = c => '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+const mix = (c, t, k) => c.map((v, i) => v + (t[i] - v) * k);
+// c1 = the business colour, c2 = a deeper shade for the gradient, ink = text that reads well on it
+export function cardLook() {
+  const st = M.settings(), c = hexRgb(st.color || '#0f1b2d');
+  const lum = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255, light = lum > 0.62;
+  const c2 = mix(c, [0, 0, 0], light ? 0.18 : 0.45), c3 = mix(c, [255, 255, 255], 0.16);
+  return { c, c2, c3, light, ink: light ? [20, 24, 32] : [255, 255, 255], sub: light ? [70, 76, 88] : [225, 232, 242], accent: light ? mix(c, [0, 0, 0], 0.55) : [255, 214, 120],
+    hex: rgbHex(c), hex2: rgbHex(c2), hex3: rgbHex(c3), logo: st.logo || '', name: M.bizName(),
+    contact: [st.phone && 'Tel ' + st.phone, st.whatsapp && 'WhatsApp ' + st.whatsapp].filter(Boolean).join(' · '), address: st.address || '', hours: st.hours || '', social: st.social || '' };
+}
+const initialsOf = t => String(t || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'GC';
+const validThru = g => { const e = expOf(g); return e ? e.slice(5, 7) + '/' + e.slice(2, 4) : '--/--'; };
+// The safety and use notes printed on the back of every card.
+export const SAFETY = name => [
+  'Treat this code like money. Anyone who has it can spend the card.',
+  'Do not post a photo of the code on Facebook, WhatsApp status or anywhere public.',
+  `${name} staff will never ask for your code by phone, SMS or WhatsApp.`,
+  `Lost it? Tell ${name} quickly. With the receipt or the buyer's phone number, what is left can be moved to a new card.`,
+  'Spend it a bit at a time. What is left is printed on every receipt.',
+];
 const cardText = g => [`🎁 *Gift card · ${M.bizName()}*`, g.to_name ? `For: ${g.to_name}` : '', g.buyer && g.to_name ? `From: ${g.buyer}` : '', g.message ? `"${g.message}"` : '',
-  `Value: *${money(g.value, g.currency)}*`, `Code: *${fmtCode(g.code)}*`, expOf(g) ? `Use it before ${expOf(g)}.` : '', 'Show this code at the till. It can be spent a bit at a time. Keep it private: anyone with the code can spend it.',
-  M.settings().address ? M.settings().address : ''].filter(Boolean).join('\n');
+  `Value: *${money(g.value, g.currency)}*`, `Code: *${fmtCode(g.code)}*`, expOf(g) ? `Use it before ${expOf(g)}.` : '', '',
+  '*Keep your card safe*', ...SAFETY(M.bizName()).map(x => '• ' + x), 'Not exchanged for cash.', '',
+  [M.settings().address, cardLook().contact].filter(Boolean).join(' · ')].filter((x, i, a) => x !== '' || (a[i - 1] && a[i - 1] !== '')).join('\n').trim();
 function cardHtml(g, showCode) {
-  const logo = M.settings().logo;
-  return `<div class="gcard" id="gc-card"><div class="gc-top">${logo ? `<img src="${esc(logo)}" alt="">` : ''}<b>${esc(M.bizName())}</b><span>GIFT CARD</span></div>
-    <div class="gc-mid"><div><div class="gc-val num">${money(g.value, g.currency)}</div>${g.to_name ? `<div>For <b>${esc(g.to_name)}</b></div>` : ''}${g.buyer && g.to_name ? `<div class="small">From ${esc(g.buyer)}</div>` : ''}${g.message ? `<div class="small" style="margin-top:4px">“${esc(g.message)}”</div>` : ''}</div>
-      ${showCode ? `<div class="gc-qr">${qrSvg(fmtCode(g.code), 104)}</div>` : ''}</div>
-    <div class="gc-code num" id="gc-code">${showCode ? esc(fmtCode(g.code)) : esc(masked(g.code))}</div>
-    <div class="gc-foot">${expOf(g) ? 'Use before ' + esc(expOf(g)) : 'No end date'}</div></div>`;
+  const L = cardLook(), ink = `rgb(${L.ink.join(',')})`;
+  return `<div class="gcard${L.light ? ' light' : ''}" id="gc-card" style="--gc1:${L.hex};--gc2:${L.hex2};--gc3:${L.hex3};--gcink:${ink};--gcacc:rgb(${L.accent.map(Math.round).join(',')})">
+    <div class="gc-top"><span class="gc-logo">${L.logo ? `<img src="${esc(L.logo)}" alt="">` : esc(initialsOf(L.name))}</span><b>${esc(L.name)}</b><span class="gc-lab">GIFT CARD</span></div>
+    <div class="gc-mid"><div class="grow"><div class="gc-val num">${money(g.value, g.currency)}</div>${g.to_name ? `<div class="gc-to">For <b>${esc(g.to_name)}</b></div>` : ''}${g.buyer && g.to_name ? `<div class="small">From ${esc(g.buyer)}</div>` : ''}${g.message ? `<div class="gc-msg">“${esc(g.message)}”</div>` : ''}</div>
+      ${showCode ? `<div class="gc-qr">${qrSvg(fmtCode(g.code), 96)}</div>` : '<span class="gc-chip" aria-hidden="true"></span>'}</div>
+    <div class="gc-bot"><div><span class="gc-small">CARD CODE</span><div class="gc-code num" id="gc-code">${showCode ? esc(fmtCode(g.code)) : esc(masked(g.code))}</div></div>
+      <div style="text-align:right"><span class="gc-small">VALID THRU</span><div class="gc-thru num">${validThru(g)}</div></div></div></div>`;
+}
+function backHtml(g) {
+  const L = cardLook();
+  return `<div class="gcard gback" id="gc-back" style="--gc1:${L.hex};--gc2:${L.hex2}"><div class="gc-strip"></div>
+    <div class="gc-bbody"><b>Keep your card safe</b><ul>${SAFETY(L.name).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    <p class="gc-terms">Use only at ${esc(L.name)}. Not exchanged for cash. ${expOf(g) ? 'Valid until ' + esc(expOf(g)) + '.' : 'No end date.'} Card ${esc(masked(g.code))}.</p>
+    <p class="gc-terms">${[L.address, L.contact, L.hours, L.social].filter(Boolean).map(esc).join(' · ')}</p></div></div>`;
 }
 let revealed = null;
 export function showCard(id, fresh = false) {
@@ -200,6 +232,7 @@ export function showCard(id, fresh = false) {
   openModal(`${mhead(fresh ? 'Gift card ready' : 'Gift card ' + esc(masked(g.code)))}
     ${fresh ? `<div class="info">Give the code to the buyer: print it or send it by WhatsApp. ${navigator.onLine ? '' : 'Saved on this device; it uploads when the internet is back.'}</div>` : ''}
     ${cardHtml(g, show)}
+    <details class="gc-flip"><summary class="mut small" style="font-weight:700;text-align:center;margin-top:8px">See the back of the card (safety tips)</summary>${backHtml(g)}</details>
     <div class="row" style="margin:12px 0;flex-wrap:wrap"><span class="tag ${t[0]}">${t[1]}</span><b class="num" style="flex:none">Left: ${money(leftOn(g), g.currency)}</b>${pay ? `<span class="mut small">Paid ${money(pay.amount, pay.currency)} · ${esc(pay.method)}${pay.ref ? ' · ' + esc(pay.ref) : ''} · ${esc(g.sold_by || '')}</span>` : ''}</div>
     ${show || st === 'active' && mgr ? `<div class="row" style="flex-wrap:wrap">${show ? '<button class="btn go" data-act="gc_send">Send or print</button>' : `<button class="btn" data-act="gc_reveal" data-id="${id}">Show the code</button>`}</div>` : ''}
     ${uses.length ? `<h3 style="margin:16px 0 8px">Used</h3><div class="list">${uses.map(u => { const o = u.order_id && S.get('orders', u.order_id); return `<div class="li"><div class="grow">${u.kind === 'moved' ? 'Moved to a new card' : 'Sale ' + esc((o && o.number) || '')}<br><span class="mut small">${esc(String(u.at).slice(0, 16).replace('T', ' '))} · ${esc(u.by_name || '')}${u.void ? ' · given back: ' + esc(u.void_reason || '') : ''}</span></div><b class="num"${u.void ? ' style="text-decoration:line-through"' : ''}>${money(u.amount, u.currency)}</b></div>`; }).join('')}</div>` : ''}
@@ -274,27 +307,69 @@ acts.gc_cam = async el => {
 };
 acts.gc_camstop = el => { stopCam(); el.closest('.gc-cam').remove(); };
 
-// ---------- the card as a PDF (A4 with a card to cut out) ----------
+// ---------- the card as a PDF: a gift certificate and a wallet card (front and back) to cut out ----------
+function pdfFace(P, g, L, logo, x, y, w, h) {
+  const k = w / 160;                                  // sizes are drawn for a 160 mm card and scaled
+  // everything on the face stays inside the card's rounded shape
+  P.saveGraphicsState(); P.roundedRect(x, y, w, h, 6 * k, 6 * k, null); P.clip(); P.discardPath();
+  // gradient from the business colour to its deeper shade
+  const steps = 60; for (let i = 0; i < steps; i++) { const c = mix(L.c, L.c2, i / (steps - 1)); P.setFillColor(...c.map(Math.round)); P.rect(x + w * i / steps, y, w / steps + 0.3, h, 'F'); }
+  // fine rings, like the security pattern on bank cards
+  P.setDrawColor(...mix(L.c2, L.light ? [0, 0, 0] : [255, 255, 255], 0.13).map(Math.round)); P.setLineWidth(0.3 * k);
+  for (let r = 20; r < 110; r += 6) P.circle(x + w * 1.0, y + h * 1.1, r * k, 'S');
+  const ink = L.ink, sub = L.sub;
+  // logo badge
+  const bs = 18 * k; P.setFillColor(255, 255, 255); P.roundedRect(x + 8 * k, y + 7 * k, bs, bs, 3 * k, 3 * k, 'F');
+  if (logo) { try { P.addImage(logo, 'JPEG', x + 9 * k, y + 8 * k, bs - 2 * k, bs - 2 * k); } catch (e) {} }
+  else { P.setTextColor(...L.c2.map(Math.round)); P.setFont('helvetica', 'bold'); P.setFontSize(20 * k); P.text(initialsOf(L.name), x + 8 * k + bs / 2, y + 7 * k + bs * 0.68, { align: 'center' }); }
+  P.setTextColor(...ink); P.setFont('helvetica', 'bold'); P.setFontSize(15 * k); P.text(P.splitTextToSize(L.name, 80 * k)[0], x + 31 * k, y + 15 * k);
+  P.setFontSize(8 * k); P.setTextColor(...L.accent.map(Math.round)); P.setCharSpace && P.setCharSpace(1.2 * k); P.text('GIFT CARD', x + 31 * k, y + 21 * k); P.setCharSpace && P.setCharSpace(0);
+  P.setTextColor(...ink); P.setFontSize(32 * k); P.text(money(g.value, g.currency).replace('L$', 'L$ '), x + 8 * k, y + 46 * k);
+  P.setFont('helvetica', 'normal'); P.setFontSize(11 * k);
+  let ty = y + 55 * k; if (g.to_name) { P.text('For ' + g.to_name, x + 8 * k, ty); ty += 5.5 * k; }
+  P.setTextColor(...sub); if (g.buyer && g.to_name) { P.setFontSize(9 * k); P.text('From ' + g.buyer, x + 8 * k, ty); ty += 5 * k; }
+  if (g.message) { P.setFont('helvetica', 'italic'); P.setFontSize(9 * k); P.text(P.splitTextToSize('"' + g.message + '"', 92 * k).slice(0, 2), x + 8 * k, ty); }
+  // QR on a white tile
+  const qs = 34 * k; P.setFillColor(255, 255, 255); P.roundedRect(x + w - qs - 12 * k, y + 26 * k, qs + 6 * k, qs + 6 * k, 3 * k, 3 * k, 'F');
+  drawQr(P, fmtCode(g.code), x + w - qs - 9 * k, y + 29 * k, qs);
+  P.setFont('helvetica', 'normal'); P.setFontSize(6 * k); P.setTextColor(...sub); P.text('CARD CODE', x + 8 * k, y + h - 16 * k); P.text('VALID THRU', x + w - 8 * k, y + h - 16 * k, { align: 'right' });
+  P.setFont('courier', 'bold'); P.setFontSize(16 * k); P.setTextColor(...ink); P.text(fmtCode(g.code), x + 8 * k, y + h - 9 * k);
+  P.setFont('helvetica', 'bold'); P.setFontSize(11 * k); P.text(validThru(g), x + w - 8 * k, y + h - 9 * k, { align: 'right' });
+  P.restoreGraphicsState();
+}
+function pdfBack(P, g, L, x, y, w, h) {
+  const big = w > 120, f = big ? 1 : 0.8, lh = big ? 4.2 : 2.9;    // the wallet card gets small but readable print
+  P.setFillColor(250, 250, 248); P.roundedRect(x, y, w, h, 4, 4, 'F');
+  P.setFillColor(...L.c2.map(Math.round)); P.rect(x, y + 5, w, 7, 'F');
+  P.setTextColor(30); P.setFont('helvetica', 'bold'); P.setFontSize(8.5 * f + 1); P.text('Keep your card safe', x + 5, y + 18);
+  P.setFont('helvetica', 'normal'); P.setFontSize(7 * f); P.setTextColor(55);
+  let ty = y + 22.5;
+  const foot = `Use only at ${L.name}. Not for cash. ${expOf(g) ? 'Valid until ' + expOf(g) + '.' : ''} ${L.contact || L.address || ''}`.trim();
+  for (const t of SAFETY(L.name).slice(0, 4)) { const lines = P.splitTextToSize(t, w - 12); if (ty + lines.length * lh > y + h - 6) break; P.setFillColor(...L.c.map(Math.round)); P.circle(x + 5.8, ty - 0.9, 0.7, 'F'); P.text(lines, x + 8, ty); ty += lines.length * lh + 0.6; }
+  P.setFontSize(5.8 * f); P.setTextColor(110); P.text(P.splitTextToSize(foot, w - 10).slice(0, 2), x + 5, y + h - 5);
+}
+const cutMarks = (P, x, y, w, h) => { P.setDrawColor(160); P.setLineWidth(0.2); P.setLineDashPattern([1.5, 1.5], 0); P.roundedRect(x - 2.5, y - 2.5, w + 5, h + 5, 4, 4, 'S'); P.setLineDashPattern([], 0); };
 export async function cardPdf(g) {
   await loadPdf();
-  const P = plainPdf(new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' })), st = M.settings();
-  const x = 25, y = 25, w = 160, h = 92;
-  P.setFillColor(15, 27, 45); P.roundedRect(x, y, w, h, 5, 5, 'F');
-  const logo = st.logo ? await logoData(st.logo) : null;
-  if (logo) { try { P.addImage(logo, 'JPEG', x + 8, y + 7, 16, 16); } catch (e) {} }
-  P.setTextColor(255); P.setFont('helvetica', 'bold'); P.setFontSize(15); P.text(M.bizName(), x + (logo ? 28 : 8), y + 14);
-  P.setFontSize(9); P.setTextColor(150, 220, 190); P.text('GIFT CARD', x + (logo ? 28 : 8), y + 20);
-  P.setTextColor(255); P.setFontSize(30); P.text(money(g.value, g.currency).replace('L$', 'L$ '), x + 8, y + 44);
-  P.setFont('helvetica', 'normal'); P.setFontSize(11);
-  let ty = y + 53; if (g.to_name) { P.text('For ' + g.to_name, x + 8, ty); ty += 6; } if (g.buyer && g.to_name) { P.setFontSize(9); P.text('From ' + g.buyer, x + 8, ty); ty += 5; }
-  if (g.message) { P.setFont('helvetica', 'italic'); P.setFontSize(9); P.text(P.splitTextToSize('"' + g.message + '"', 95), x + 8, ty); }
-  drawQr(P, fmtCode(g.code), x + w - 46, y + 28, 36);
-  P.setFont('courier', 'bold'); P.setFontSize(17); P.setTextColor(255); P.text(fmtCode(g.code), x + 8, y + h - 10);
-  P.setFont('helvetica', 'normal'); P.setFontSize(8.5); P.setTextColor(200); P.text(expOf(g) ? 'Use before ' + expOf(g) : 'No end date', x + w - 8, y + h - 10, { align: 'right' });
-  P.setDrawColor(170); P.setLineDashPattern([2, 2], 0); P.roundedRect(x - 4, y - 4, w + 8, h + 8, 6, 6, 'S'); P.setLineDashPattern([], 0);
-  P.setTextColor(60); P.setFontSize(10);
-  P.text(P.splitTextToSize(`How to use: show this card or the code at ${M.bizName()}. It can be spent a bit at a time; what is left stays on the card. Keep the code private: anyone with the code can spend it. Not exchanged for cash.`, 160), 25, y + h + 16);
-  if (st.address || st.phone) P.text([st.address, st.phone && 'Tel ' + st.phone].filter(Boolean).join(' · '), 25, y + h + 32);
+  const P = plainPdf(new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' })), L = cardLook(), logo = L.logo ? await logoData(L.logo) : null;
+  // 1. the big gift certificate
+  P.setFont('helvetica', 'bold'); P.setFontSize(9); P.setTextColor(140); P.text('GIFT CARD  ·  ' + L.name.toUpperCase(), 105, 14, { align: 'center' });
+  pdfFace(P, g, L, logo, 25, 20, 160, 100);
+  // 2. a wallet card: front and back side by side. Cut around both, fold in the middle, glue.
+  P.setFont('helvetica', 'normal'); P.setFontSize(9); P.setTextColor(110);
+  P.text('Wallet card: cut around the dotted line, fold on the middle line and glue the two sides together.', 105, 136, { align: 'center' });
+  const cw = 88, ch = 55, cx = 105 - cw, cy = 142;
+  pdfFace(P, g, L, logo, cx, cy, cw, ch);
+  pdfBack(P, g, L, 105, cy, cw, ch);
+  P.setDrawColor(160); P.setLineWidth(0.2); P.setLineDashPattern([1.5, 1.5], 0); P.rect(cx - 2.5, cy - 2.5, cw * 2 + 5, ch + 5, 'S'); P.setLineDashPattern([4, 1, 1, 1], 0); P.line(105, cy - 6, 105, cy + ch + 6); P.setLineDashPattern([], 0);
+  P.setFontSize(7); P.text('fold', 105, cy + ch + 9, { align: 'center' });
+  // 3. how to use, for the person giving it
+  let y = cy + ch + 20;
+  P.setFont('helvetica', 'bold'); P.setFontSize(11); P.setTextColor(30); P.text('How to use your gift card', 25, y); y += 6;
+  P.setFont('helvetica', 'normal'); P.setFontSize(9.5); P.setTextColor(70);
+  for (const t of [`Show this card, the QR code or the code at ${L.name}.`, 'Spend it all at once or a bit at a time. What is left stays on the card and is printed on your receipt.', ...SAFETY(L.name).slice(0, 3)]) { const ln = P.splitTextToSize('•  ' + t, 160); P.text(ln, 25, y); y += ln.length * 4.6 + 1; }
+  if (L.address || L.contact) { y += 3; P.setTextColor(110); P.text([L.address, L.contact].filter(Boolean).join(' · '), 25, y); }
+  cutMarks(P, 25, 20, 160, 100);
   await saveBlob(P.output('blob'), `Gift card ${normCode(g.code).slice(-4)}.pdf`, 'application/pdf');
 }
 
