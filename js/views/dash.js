@@ -179,6 +179,7 @@ export async function reportPdf(D) {
     { label: 'Open bills now', value: usd(openB.reduce((a, o) => a + Number(o.total_usd || 0), 0)), sub: openB.length + ' not paid yet' },
     { label: 'Voids', value: String(s.voided.length + s.voidItems), sub: `${s.voided.length} sale(s) · ${s.voidItems} item(s)`, tone: s.voided.length + s.voidItems ? 'bad' : undefined },
     ...(MOD.has('rewards') ? [{ label: 'Loyalty points used', value: usd(ptsU), sub: 'paid with points, not cash' }] : []),
+    ...(MOD.has('giftcards') ? [{ label: 'Paid with gift cards', value: usd(S.all('payments', p => !p.void && p.method === 'Gift card' && D.includes(dayKey(p.received_at, st.dayEnd))).reduce((a, p) => a + M.payUsd(p), 0)), sub: 'cards were paid for when sold' }] : []),
     ...(MOD.has('events') ? [{ label: M.brand('bailey').name, value: usd(ev.reduce((a, m) => a + m.income, 0)), sub: `${ev.length} event(s) · profit ${usd(ev.reduce((a, m) => a + m.profit, 0))}` }] : [])]);
   // ----- how customers paid -----
   K.heading(P, 'How customers paid', 'after change given back');

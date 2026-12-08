@@ -12,6 +12,7 @@ import { addPoints, custDatalist, fromLabel } from './customers.js';
 import { shiftId, canCharge, shiftGate } from './shifts.js';
 import * as MOD from '../modules.js';
 import { insurers } from './insurance.js';
+import { findCard, canTake, leftOn, stateOf, masked, spendCards, giveBackUses, camBtn, expOf, maskedPlain } from './giftcards.js';
 
 const METHODS = [
   { k: 'cash_usd', label: 'Cash US$', method: 'Cash', cur: 'USD' },
@@ -22,6 +23,7 @@ const METHODS = [
   { k: 'bank', label: 'Bank', method: 'Bank transfer' },
   { k: 'account', label: 'On account', method: 'Account', cur: 'USD' },
   { k: 'ins', label: 'Insurance card', method: 'Insurance', cur: 'USD' },
+  { k: 'gift', label: 'Gift card', method: 'Gift card' },
 ];
 let P = null;   // { orderId, m, cur, list: [...] }
 
@@ -62,8 +64,8 @@ function draw() {
     ${P.chg || s.done || !MOD.has('rewards') ? '' : `<div class="row" style="margin-bottom:10px"><input id="py-code" placeholder="🎁 Reward code (e.g. 9CCMV6)" style="text-transform:uppercase" data-enter="py_code"><button class="btn sm" style="flex:none" data-act="py_code">Use code</button></div>`}
     ${P.list.length ? `<table style="margin-bottom:12px"><tbody>${P.list.map((p, i) => `<tr><td>${p.amount < 0 ? 'Change given' : esc(p.method) + (p.method === 'Cash' ? ' ' + (p.currency === 'LRD' ? 'L$' : 'US$') : '') + (p.ref ? ' · ' + esc(p.ref) : '')}</td><td class="n">${p.amount < 0 ? '−' + money(-p.amount, p.currency) : money(p.amount, p.currency)}</td><td class="n"><button class="btn sm ghost" data-act="py_rm" data-i="${i}">Remove</button></td></tr>`).join('')}</tbody></table>` : ''}
     ${P.chg ? changeBox(s) : s.done ? `<button class="btn go block lg" data-act="py_finish">Complete sale</button>` : `
-    <div class="methods">${METHODS.filter(x => (x.k !== 'account' || MOD.has('credit')) && (x.k !== 'ins' || MOD.has('insurance'))).map(x => `<button class="${P.m === x.k ? 'on' : ''}" data-act="py_m" data-v="${x.k}">${x.label}</button>`).join('')}</div>
-    ${m.cur ? '' : `<div class="chips" style="margin-bottom:10px"><button class="chip${cur === 'LRD' ? ' on' : ''}" data-act="py_cur" data-v="LRD">Paid in L$</button><button class="chip${cur === 'USD' ? ' on' : ''}" data-act="py_cur" data-v="USD">Paid in US$</button></div>`}
+    <div class="methods">${METHODS.filter(x => (x.k !== 'account' || MOD.has('credit')) && (x.k !== 'ins' || MOD.has('insurance')) && (x.k !== 'gift' || MOD.has('giftcards'))).map(x => `<button class="${P.m === x.k ? 'on' : ''}" data-act="py_m" data-v="${x.k}">${x.label}</button>`).join('')}</div>
+    ${m.method === 'Gift card' ? giftPanel(s) : `${m.cur ? '' : `<div class="chips" style="margin-bottom:10px"><button class="chip${cur === 'LRD' ? ' on' : ''}" data-act="py_cur" data-v="LRD">Paid in L$</button><button class="chip${cur === 'USD' ? ' on' : ''}" data-act="py_cur" data-v="USD">Paid in US$</button></div>`}
     ${m.method === 'Orange Money' ? `<div class="info">Merchant code <b>${esc(st.om)}</b> · guest dials <b>*144*253#</b> (L$) or <b>*144*164#</b> (US$), or scans the QR.</div>` : ''}
     ${m.method === 'Insurance' ? `<div class="info">The insurance company pays this part later (Insurance claims). The patient pays any rest now.</div>
       <div class="grid2"><label class="f">Insurance company<input id="py-ins" list="py-insl" autocomplete="off" value="${esc(P.ins || '')}"><datalist id="py-insl">${insurers().map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
@@ -74,7 +76,7 @@ function draw() {
     <div class="chips" style="margin:-4px 0 12px">${quick.map((v, i) => `<button class="chip" data-act="py_q" data-v="${v}">${i === 0 ? 'Exact ' : ''}${money(v, cur)}</button>`).join('')}</div>
     ${needRef ? '<label class="f">Transaction ID (from the payment SMS)<input id="py-ref" autocomplete="off" data-enter="py_add"></label>' : m.method === 'Card' ? '<label class="f">Card slip number (optional)<input id="py-ref" autocomplete="off"></label>' : ''}
     <p id="py-msg" style="color:var(--warn);font-weight:700;min-height:20px;margin:0 0 6px"></p>
-    <button class="btn go block lg" data-act="py_add">Take ${m.label}</button>`}`, { wide: false });
+    <button class="btn go block lg" data-act="py_add">Take ${m.label}</button>`}`}`, { wide: false });
 }
 acts.py_m = el => { P.m = el.dataset.v; draw(); };
 acts.py_cur = el => { P.cur = el.dataset.v; draw(); };
@@ -118,6 +120,42 @@ acts.py_add = () => {
   }
   P.list.push({ method: m.method, currency: cur, amount: a, ref });
   if (state().done) finish(); else draw();
+};
+// ---------- gift cards ----------
+const giftUsed = id => P.list.filter(p => p.card_id === id).reduce((a, p) => a + Number(p.amount), 0);
+function giftPanel(s) {
+  const g = P.gc && S.get('gift_cards', P.gc);
+  const msgP = '<p id="py-msg" style="color:var(--warn);font-weight:700;min-height:20px;margin:0 0 6px"></p>';
+  const k = canTake();
+  if (!k.ok) return `<div class="warnbox" id="py-gcno">${esc(k.why)}</div>`;
+  if (!g) return `<div class="info">Type the code on the gift card, or scan its QR code.</div>
+    <div class="row" style="margin-bottom:6px"><input id="py-gc" placeholder="Gift card code" style="text-transform:uppercase" data-enter="py_gc" autocomplete="off" autofocus>${camBtn('py-gc', 'py_gc')}<button class="btn pri" style="flex:none" data-act="py_gc">Check card</button></div>${msgP}`;
+  const left = Math.round((leftOn(g) - giftUsed(g.id)) * 100) / 100, due = dueIn(s, g.currency), use = Math.min(left, due);
+  return `<div class="due" style="background:var(--pay)"><div><small>On gift card ${esc(masked(g.code))}${g.to_name ? ' · ' + esc(g.to_name) : ''}</small><strong class="num" id="py-gcleft">${money(left, g.currency)}</strong></div><div style="text-align:right"><small>${expOf(g) ? 'Use before ' + esc(expOf(g)) : 'No end date'}</small></div></div>
+    <label class="f">Take from the card (${g.currency === 'LRD' ? 'L$' : 'US$'})<input id="py-gamt" type="number" inputmode="decimal" min="0" step="${g.currency === 'LRD' ? 1 : 0.01}" value="${use}" data-enter="py_gcuse"></label>
+    ${left < due - 0.004 ? `<p class="mut small" style="margin:-4px 0 8px">The card does not cover the whole bill. The customer pays the rest another way.</p>` : ''}${msgP}
+    <div class="row"><button class="btn" style="flex:none" data-act="py_gcx">Other card</button><button class="btn go lg" data-act="py_gcuse">Use gift card</button></div>`;
+}
+acts.py_gc = async () => {
+  const el = $('#py-gc'), msg = t => { const m = $('#py-msg'); if (m) m.textContent = t; };
+  msg('Checking…');
+  const r = await findCard(el ? el.value : ''); if (!P) return;
+  if (r.err) return msg(r.err);
+  const g = r.g, st = stateOf(g);
+  if (st !== 'active') return msg(st === 'used' ? 'Nothing is left on this gift card.' : st === 'expired' ? 'This gift card expired on ' + expOf(g) + '.' : st === 'blocked' ? 'This gift card was stopped (lost or stolen). Ask the owner.' : 'This gift card was cancelled.');
+  if (leftOn(g) - giftUsed(g.id) < 0.005) return msg('This card is already used on this bill.');
+  P.gc = g.id; draw();
+};
+acts.py_gcx = () => { P.gc = null; draw(); };
+acts.py_gcuse = () => {
+  const s = state(), g = S.get('gift_cards', P.gc), msg = t => { $('#py-msg').textContent = t; }; if (!g) return;
+  const a = Math.round(parseFloat($('#py-gamt').value) * 100) / 100, left = leftOn(g) - giftUsed(g.id), due = dueIn(s, g.currency);
+  if (!(a > 0)) return msg('Enter the amount to take from the card');
+  if (a > left + 0.004) return msg('Only ' + money(left, g.currency) + ' is left on the card.');
+  if (a > due + 0.004) return msg('That is more than the bill.');
+  P.list.push({ method: 'Gift card', currency: g.currency, amount: a, ref: maskedPlain(g.code) + ' · left ' + money(left - a, g.currency), card_id: g.id });
+  P.gc = null;
+  if (state().done) finish(); else { P.m = 'cash_usd'; draw(); }
 };
 // ---------- change: in US$, in L$, or some of each ----------
 const r2 = v => Math.round(v * 100) / 100;
@@ -183,9 +221,17 @@ acts.py_pts = () => {
   P.list.push({ method: 'Loyalty points', currency: 'USD', amount, ref: blocks * 100 + ' points' }); draw();
 };
 
-function finish() {
-  const s = state(), o = s.o, now = nowIso();
-  if (!s.done) return;
+async function finish() {
+  const s = state(), o = s.o;
+  if (!s.done || P.busy) return;
+  // gift cards are spent first: if a card cannot be used, the sale is not finished
+  const gifts = P.list.filter(p => p.method === 'Gift card');
+  if (gifts.length) {
+    P.busy = true;
+    try { await spendCards(gifts.map(p => ({ card_id: p.card_id, amount: p.amount })), o.id); }
+    catch (e) { P.busy = false; P.list = P.list.filter(p => p.method !== 'Gift card'); P.m = 'gift'; P.gc = null; draw(); const m = $('#py-msg'); if (m) m.textContent = e.message; toast(e.message); return; }
+  }
+  const now = nowIso();
   for (const p of P.list) S.save('payments', { order_id: o.id, method: p.method, currency: p.currency, amount: p.amount, tendered: p.tendered, change: p.change, ref: p.ref || null, rate: s.t.rate, received_by: A.user.name, received_at: now, receipt_no: o.number, shift_id: shiftId(), customer_id: p.method === 'Account' ? o.customer_id : null, insurer: p.insurer || null, patient: p.patient || null });
   o.status = 'paid'; o.closed_at = now; o.rate = s.t.rate; o.total_usd = s.t.usd; o.total_lrd = s.t.lrd;
   S.save('orders', o);
@@ -201,7 +247,7 @@ export function showReceipt(orderId, fresh = false) {
   const pays = S.all('payments', p => p.order_id === o.id);
   const txt = M.receiptText(o, M.orderLines(o.id), pays.filter(p => !p.void), { cashier: (pays[0] || {}).received_by });
   const change = pays.filter(p => !p.void && (p.amount < 0 || (p.change && p.amount > 0)));
-  const real = pays.filter(p => !p.void && p.amount > 0 && M.isMoney(p)), how = [...new Set(real.map(p => p.method))].join(' + ') || 'Pay later';
+  const real = pays.filter(p => !p.void && p.amount > 0 && (M.isMoney(p) || p.method === 'Gift card')), how = [...new Set(real.map(p => p.method))].join(' + ') || 'Pay later';
   const top = fresh ? `<div class="paid"><div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
       <h2>Paid ${o.total_usd && !(o.total_lrd && M.orderLines(o.id).every(l => l.currency === 'LRD')) ? usd(o.total_usd) : lrd(o.total_lrd)}</h2>
       <p>${M.orderLines(o.id).every(l => l.currency === 'LRD') ? usd(o.total_usd) : lrd(o.total_lrd)} · ${esc(how)} · Receipt ${esc(o.number)}</p>
@@ -220,6 +266,7 @@ export function showReceipt(orderId, fresh = false) {
     const ok = await approve(`Void sale ${o.number} (${usd(o.total_usd)}). The money must be given back.`, true); if (!ok) return;
     o.status = 'void'; o.void_reason = ok.reason; o.void_by = ok.by; S.save('orders', o);
     stockForOrder(o, 1); addPoints(o, -1); unredeem(o);
+    giveBackUses(o.id, 'Sale ' + o.number + ' voided: ' + ok.reason);
     for (const p of pays) if (!p.void) { p.void = true; p.void_reason = ok.reason; S.save('payments', p); }
     M.log('Voided a sale', `${o.number} · ${usd(o.total_usd)} · ${ok.reason} · approved by ${ok.by}`);
     closeModal(); toast('Sale ' + o.number + ' voided'); render();

@@ -494,3 +494,12 @@ td.cal.out{background:var(--raise);color:var(--red-d)}
 .it.wph{min-height:170px;justify-content:flex-start;border-left-width:1px;border-bottom:4px solid var(--tc,var(--line))}
 @media (max-width:860px){.it .ph{height:84px}.it.wph{min-height:150px}}
 .it.wph b{margin-top:auto}
+/* gift cards */
+.gcard{background:linear-gradient(135deg,#0F1B2D 0%,#183454 60%,#0B7A55 140%);color:#fff;border-radius:18px;padding:16px 18px;box-shadow:0 8px 24px rgba(15,27,45,.25);max-width:440px;margin:0 auto}
+.gcard .gc-top{display:flex;align-items:center;gap:10px}.gcard .gc-top img{width:34px;height:34px;border-radius:8px;object-fit:cover;background:#fff}
+.gcard .gc-top b{font-size:16px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gcard .gc-top span{font-size:11px;letter-spacing:.14em;color:#8fe0bf;font-weight:800}
+.gcard .gc-mid{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:14px 0 10px}.gcard .gc-val{font-size:34px;font-weight:800;line-height:1.1;margin-bottom:4px}
+.gcard .gc-qr{background:#fff;border-radius:10px;padding:4px;flex:none;line-height:0}
+.gcard .gc-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:20px;font-weight:800;letter-spacing:.08em}
+.gcard .gc-foot{font-size:12px;color:#c9d6e6;margin-top:4px}
+.gc-cam{margin:0 0 10px;display:grid;gap:6px}

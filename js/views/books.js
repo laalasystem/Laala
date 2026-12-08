@@ -3,6 +3,7 @@
 // Everything here is worked out from what the till already records.
 import * as S from '../store.js';
 import * as M from '../model.js';
+import * as MOD from '../modules.js';
 import * as Y from '../sync.js';
 import * as K from '../pdfkit.js';
 import { $, esc, usd, lrd, money, nowIso, toast, dayKey, dtm } from '../util.js';
@@ -14,6 +15,7 @@ import { insuranceOwed } from './insurance.js';
 import { saveBlob } from '../print.js';
 import { taxSet, salesTax, taxPart, monthDays, monthName, addMonths } from '../tax.js';
 import { taxItems } from './taxes.js';
+import { owedOnCards, expiredLeft, masked as gcMasked } from './giftcards.js';
 
 const r2 = v => Math.round(v * 100) / 100;
 const toUsd = (a, c, r = M.rate()) => Number(a) / (c === 'LRD' ? r : 1);
@@ -49,6 +51,9 @@ export function profitLoss(D) {
   }
   const momo = S.all('momo_tx', x => inP(x.at) && Number(x.commission)).reduce((a, x) => a + toUsd(x.commission, x.currency, M.rateOn(dayKey(x.at, st.dayEnd))), 0);
   if (momo) other['Mobile money commission'] = momo;
+  // gift cards that ended with money still on them: the business keeps that money
+  const gcGone = MOD.has('giftcards') ? expiredLeft(D) : 0;
+  if (gcGone > 0.004) other['Gift cards ended, not spent'] = gcGone;
   const otherTot = Object.values(other).reduce((a, v) => a + v, 0);
   // costs: every expense except stock bought (already in "cost of goods") and salaries (from payroll)
   const costs = {};
@@ -87,6 +92,7 @@ export function cashBook(ym) {
 function inWhat(p) {
   if (p.order_id) { const o = S.get('orders', p.order_id); return 'Sale ' + ((o && o.number) || p.receipt_no || ''); }
   if (p.gift_type) return p.gift_type + (p.giver ? ' · ' + p.giver : '');
+  if (p.gift_card_id) { const g = S.get('gift_cards', p.gift_card_id); return 'Gift card sold' + (g ? ' · ' + gcMasked(g.code) + (g.to_name ? ' · for ' + g.to_name : '') : ''); }
   if (p.customer_id) { const c = S.get('customers', p.customer_id); return 'Paid on account · ' + ((c && c.name) || ''); }
   return p.ref || p.receipt_no || 'Money in';
 }
@@ -109,7 +115,7 @@ export function ownOwe() {
   const sup = S.all('purchases', p => p.status !== 'cancelled').reduce((a, p) => a + owedUsd(p), 0);
   const bills = openBills().reduce((a, x) => a + toUsd(x.amount, x.currency, r), 0);
   const taxes = taxItems().filter(x => !x.paid && x.amountUsd > 0.004 && x.due <= addMonths(thisMonth(), 1) + '-28').reduce((a, x) => a + x.amountUsd, 0);
-  const owe = [['Suppliers', sup], ['Bills not paid yet', bills], ['Taxes worked out, not paid yet', taxes], ['Loans', toUsd(b.loans || 0, b.loansCur || 'USD', r)]];
+  const owe = [['Suppliers', sup], ['Bills not paid yet', bills], ['Taxes worked out, not paid yet', taxes], ...(MOD.has('giftcards') || S.all('gift_cards').length ? [['Gift cards not spent yet', owedOnCards()]] : []), ['Loans', toUsd(b.loans || 0, b.loansCur || 'USD', r)]];
   const ownTot = own.reduce((a, x) => a + x[1], 0), oweTot = owe.reduce((a, x) => a + x[1], 0);
   return { own, owe, ownTot, oweTot, worth: ownTot - oweTot, asOf: b.at || null };
 }

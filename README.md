@@ -6,6 +6,7 @@ its own data. The parts a client gets switch on by business type.
 
 - Works offline: every device keeps its own copy and uploads when the internet is back.
 - US$ and L$, with the day's exchange rate. Cash, Orange Money, MTN MoMo, card, bank, pay later.
+- Gift cards in US$ or L$ (Settings → Gift cards chooses how tills take them, so no card is spent twice offline).
 - Product owner console (`admin.html`): add clients, choose type and parts, plan, paid-until date.
 
 ## Folders

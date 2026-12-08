@@ -1335,6 +1335,133 @@ try {
     const r2 = await lp.goto(BASE + '/delete-account.html');
     ok(j[0].target.package_name === 'com.bizdesk.app' && r2.ok() && (await lp.textContent('main')).includes('Ask to delete'), 'the Play Store link file and the delete-your-account page are served'); }
 
+  // ---------- gift cards ----------
+  await addClient('Kula Fashion', 'boutique', 'owner9@gift.test', {});
+  const gf = await setupOwner('Kula', 'owner9@gift.test', '4321'), G = gf.page;
+  ok((await navOf(G)).includes('Gift cards'), 'a boutique gets Gift cards switched on by its business type');
+  await local(G, async () => {
+    const S = await import('/js/store.js'), cat = S.all('categories')[0].id;
+    S.save('menu_items', { name: 'Lappa skirt', category_id: cat, area: 'Products', station: 'none', price: 40, currency: 'USD', active: true, options: [], sort: 0 });
+    S.save('menu_items', { name: 'Head tie', category_id: cat, area: 'Products', station: 'none', price: 1500, currency: 'LRD', active: true, options: [], sort: 1 });
+  });
+  await synced(G);
+  // sell a US$25 card, paid by Orange Money
+  await G.click('nav.nav a[data-v=giftcards]'); await G.waitForSelector('[data-act=gc_sell]');
+  await G.click('[data-act=gc_sell]');
+  await G.click('[data-act=gs_cur][data-v=USD]'); await G.click('[data-act=gs_amt][data-v="25"]');
+  await G.fill('#gs-buyer', 'Mamie Doe'); await G.fill('#gs-to', 'Comfort'); await G.fill('#gs-tph', '0777 555 444'); await G.fill('#gs-msg', 'Happy birthday, my sister!');
+  await G.click('[data-act=gs_pay][data-v=om]');
+  await G.click('[data-act=gs_go]');
+  ok((await G.textContent('#gs-msg2')).includes('transaction ID'), 'selling a card by Orange Money needs the transaction ID');
+  await G.fill('#gs-ref', 'MP2612.0815.GC1'); await G.click('[data-act=gs_go]');
+  await G.waitForSelector('#modal .gcard');
+  const code1 = (await G.textContent('#gc-code')).trim();
+  ok(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(code1) && await G.locator('#modal .gc-qr svg').count() === 1, 'the card has a 12-character code and a QR code: ' + code1);
+  await G.setViewportSize({ width: 390, height: 844 }); await G.waitForTimeout(500); await G.evaluate(() => document.getElementById('toast')?.classList.remove('show')); await G.waitForTimeout(300); await shot(G, 'gc-1-card-ready'); await G.setViewportSize({ width: 1280, height: 800 }); await G.waitForTimeout(200);
+  await G.click('[data-act=gc_send]'); await G.waitForSelector('#sd-ph');
+  ok((await G.inputValue('#sd-ph')).includes('0777 555 444'), 'Send fills in the WhatsApp number of the person getting the card');
+  await G.click('#modal [data-act=mclose]');
+  const gcPdf = await local(G, async () => { const C = await import('/js/views/giftcards.js'), P = await import('/js/print.js'), S = await import('/js/store.js');
+    const r = await P.capturePdf(() => C.cardPdf(S.all('gift_cards')[0])); const b = new Uint8Array(await r.blob.arrayBuffer()); let t = ''; for (const x of b) t += String.fromCharCode(x); return { name: r.filename, b64: btoa(t) }; });
+  fs.writeFileSync(path.join(SHOTS, 'gc-card.pdf'), Buffer.from(gcPdf.b64, 'base64'));
+  ok(/^Gift card [A-Z2-9]{4}\.pdf$/.test(gcPdf.name) && gcPdf.b64.length > 4000, 'the card makes a PDF to print or send: ' + gcPdf.name);
+  await synced(G);
+  const gcDb = await db(`select g.value, g.currency, g.to_name, p.method, p.amount, p.ref from gift_cards g join payments p on p.gift_card_id = g.id join businesses b on b.id = g.business_id where b.name = 'Kula Fashion'`);
+  ok(gcDb.length === 1 && Number(gcDb[0].value) === 25 && gcDb[0].method === 'Orange Money' && Number(gcDb[0].amount) === 25, 'the card and its Orange Money payment are saved online');
+  // the books: no sale yet, but the business owes US$25 on the card
+  const gbk = await local(G, async () => { const B = await import('/js/views/books.js'), M = await import('/js/model.js'); const pl = B.profitLoss([M.today()]), oo = B.ownOwe(); return { sales: pl.sales, other: pl.otherTot, owe: (oo.owe.find(x => x[0] === 'Gift cards not spent yet') || [])[1] }; });
+  ok(gbk.sales === 0 && gbk.other === 0 && Math.abs(gbk.owe - 25) < 0.001, 'selling a card is not a sale: Books shows US$25 owed on gift cards');
+  const gcb = await local(G, async () => { const B = await import('/js/views/books.js'), M = await import('/js/model.js'); return B.cashBook(M.today().slice(0, 7)).rows.map(r => r.what).join('|'); });
+  ok(gcb.includes('Gift card sold'), 'the cash book shows the money from the card sale');
+
+  // spend it with the internet OFF: the only device is the gift card till
+  await gf.ctx.setOffline(true); await G.evaluate(() => window.dispatchEvent(new Event('offline'))); await G.waitForSelector('.sync.off');
+  await G.click('nav.nav a[data-v=sell]'); await G.click('.it:has-text("Lappa skirt")'); await G.waitForSelector('.ln:has-text("Lappa skirt")');
+  await G.click('[data-act=od_pay]');
+  if (await G.locator('#sh-fu').count()) { await G.fill('#sh-fu', '20'); await G.fill('#sh-fl', '1000'); await G.click('[data-act=sh_opengo]'); }
+  await G.waitForSelector('#py-amt');
+  await G.click('[data-act=py_m][data-v=gift]');
+  await G.fill('#py-gc', 'XXXX-XXXX-XXXX'); await G.click('[data-act=py_gc]');
+  await G.waitForFunction(() => /not found|No gift card/.test(document.querySelector('#py-msg')?.textContent || ''));
+  ok(true, 'a wrong code is refused');
+  await G.fill('#py-gc', code1.toLowerCase().replace(/-/g, ' ')); await G.click('[data-act=py_gc]');
+  await G.waitForSelector('#py-gamt');
+  ok((await G.textContent('#py-gcleft')).includes('$25.00') && await G.inputValue('#py-gamt') === '25', 'the till finds the card (typed in small letters with spaces) and offers its US$25');
+  await G.setViewportSize({ width: 390, height: 844 }); await G.waitForTimeout(500); await G.evaluate(() => document.getElementById('toast')?.classList.remove('show')); await G.waitForTimeout(300); await shot(G, 'gc-2-till-gift-card'); await G.setViewportSize({ width: 1280, height: 800 }); await G.waitForTimeout(200);
+  await G.click('[data-act=py_gcuse]');
+  await G.waitForSelector('[data-act=py_m][data-v=cash_usd].on');
+  ok((await G.textContent('#modal .due')).includes('$15.00'), 'the card pays US$25 of the US$40 skirt: US$15 still to pay');
+  await G.click('.chip:has-text("Exact")');
+  await G.waitForSelector('#modal .paid');
+  await G.click('#modal summary');
+  const grc = await G.textContent('#modal pre.rcpt');
+  ok(grc.includes('Gift card') && grc.includes('left $0.00') && !grc.includes(code1), 'the receipt shows the gift card (last 4 only) and what is left on it');
+  ok((await G.textContent('#modal .paid')).includes('Gift card'), 'the paid screen says Gift card, not Pay later');
+  await G.setViewportSize({ width: 390, height: 844 }); await G.waitForTimeout(500); await G.evaluate(() => document.getElementById('toast')?.classList.remove('show')); await G.waitForTimeout(300); await shot(G, 'gc-3-paid-with-card'); await G.setViewportSize({ width: 1280, height: 800 }); await G.waitForTimeout(200);
+  await G.click('#modal button:has-text("New sale")');
+  // the same card again, still offline: refused
+  await G.click('.it:has-text("Head tie")'); await G.click('[data-act=od_pay]'); await G.waitForSelector('#py-amt');
+  await G.click('[data-act=py_m][data-v=gift]'); await G.fill('#py-gc', code1); await G.click('[data-act=py_gc]');
+  await G.waitForFunction(() => /Nothing is left/.test(document.querySelector('#py-msg')?.textContent || ''));
+  ok(true, 'offline, the same card cannot be spent a second time');
+  await G.click('[data-act=py_m][data-v=cash_lrd]'); await G.click('.chip:has-text("Exact")'); await G.waitForSelector('#modal .paid'); await G.click('#modal button:has-text("New sale")');
+  await gf.ctx.setOffline(false); await G.evaluate(() => window.dispatchEvent(new Event('online')));
+  await synced(G);
+  const useDb = await db(`select u.amount, u.currency, o.status from gift_card_uses u join orders o on o.id = u.order_id join businesses b on b.id = u.business_id where b.name = 'Kula Fashion'`);
+  ok(useDb.length === 1 && Number(useDb[0].amount) === 25 && useDb[0].status === 'paid', 'back online, the US$25 spent offline uploads and the database accepts it');
+  const bk2 = await local(G, async () => { const B = await import('/js/views/books.js'), M = await import('/js/model.js'); const pl = B.profitLoss([M.today()]), oo = B.ownOwe(); return { sales: pl.sales, r: M.rate(), owe: (oo.owe.find(x => x[0] === 'Gift cards not spent yet') || [])[1]}; });
+  ok(Math.abs(bk2.sales - 40 - Math.round(1500 / bk2.r * 100) / 100) < 0.011 && Math.abs(bk2.owe) < 0.001, 'after the card is spent, the US$40 skirt counts as a sale (with the L$1,500 head tie paid in cash) and nothing is owed on cards');
+
+  // void the sale: the US$25 goes back on the card
+  const oid = (await db(`select o.id from orders o join businesses b on b.id = o.business_id where b.name = 'Kula Fashion' and o.status = 'paid'`))[0].id;
+  await local(G, async id => (await import('/js/views/pay.js')).showReceipt(id), oid);
+  await G.click('[data-act=rc_void]'); await G.fill('#ap-why', 'Customer changed her mind'); await G.click('[data-act=_apok]');
+  await G.waitForFunction(() => !document.querySelector('#modal .ov'));
+  const left1 = await local(G, async () => { const C = await import('/js/views/giftcards.js'), S = await import('/js/store.js'); return C.leftOn(S.all('gift_cards')[0]); });
+  ok(left1 === 25, 'voiding the sale puts the US$25 back on the card');
+
+  // a L$ card, spent a bit at a time
+  await G.click('nav.nav a[data-v=giftcards]'); await G.click('[data-act=gc_sell]');
+  await G.click('[data-act=gs_cur][data-v=LRD]'); await G.click('[data-act=gs_amt][data-v="5000"]');
+  await G.fill('#gs-buyer', 'Church choir'); await G.click('[data-act=gs_pay][data-v=cash_lrd]');
+  ok((await G.textContent('#gs-go')).includes('L$5,000'), 'a L$5,000 card paid in cash L$');
+  await G.click('[data-act=gs_go]'); await G.waitForSelector('#modal .gcard');
+  const code2 = (await G.textContent('#gc-code')).trim(); await G.click('#modal [data-act=mclose]');
+  await G.click('nav.nav a[data-v=sell]'); await G.click('.it:has-text("Head tie")'); await G.click('[data-act=od_pay]'); await G.waitForSelector('#py-amt');
+  await G.click('[data-act=py_m][data-v=gift]'); await G.fill('#py-gc', code2); await G.press('#py-gc', 'Enter');
+  await G.waitForSelector('#py-gamt');
+  ok(await G.inputValue('#py-gamt') === '1500', 'a L$ card pays the L$1,500 head tie in full');
+  await G.click('[data-act=py_gcuse]'); await G.waitForSelector('#modal .paid'); await G.click('#modal button:has-text("New sale")');
+  await synced(G);
+  // the owner's list of cards
+  await G.click('nav.nav a[data-v=giftcards]'); await G.waitForSelector('#gc-list');
+  const lst = await G.textContent('#gc-list');
+  ok(lst.includes('L$3,500') && lst.includes('of L$5,000') && lst.includes('Comfort') && lst.includes('$25.00') && !lst.includes(code1), 'the list shows each card with what is left (L$3,500 of L$5,000; US$25), without the full codes');
+  await G.waitForTimeout(500); await G.evaluate(() => document.getElementById('toast')?.classList.remove('show')); await G.waitForTimeout(300); await shot(G, 'gc-4-owner-list');
+
+  // Any till: the database locks the card, so two tills spending at the same moment cannot both win
+  await G.click('nav.nav a[data-v=settings]'); await G.click('[data-act=st_tab][data-v=gift]');
+  await G.click('[data-act=gt_mode][data-v=any]'); await G.click('[data-act=gt_save]'); await G.waitForSelector('text=Saved');
+  await G.waitForTimeout(500); await shot(G, 'gc-5-settings');
+  const race = await local(G, async () => {
+    const Y = await import('/js/sync.js'), S = await import('/js/store.js'), g = S.all('gift_cards', x => x.currency === 'USD')[0];
+    const r = await Promise.allSettled([1, 2].map(() => Y.rpc('gift_spend', { p: { card_id: g.id, amount: 20 } })));
+    return r.map(x => x.status + ':' + (x.reason ? x.reason.message : ''));
+  });
+  ok(race.filter(x => x.startsWith('fulfilled')).length === 1 && race.some(x => /Not enough/.test(x)), 'two tills spend US$20 from the US$25 card at the same moment: only one wins (' + race.join(' / ') + ')');
+  await gf.ctx.setOffline(true); await G.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await G.click('nav.nav a[data-v=sell]'); await G.click('.it:has-text("Head tie")'); await G.click('[data-act=od_pay]'); await G.waitForSelector('#py-amt');
+  await G.click('[data-act=py_m][data-v=gift]');
+  ok((await G.textContent('#py-gcno')).includes('need the internet'), 'in Any till mode a till with no internet is told to take another payment');
+  await G.click('#modal [data-act=mclose]');
+  await gf.ctx.setOffline(false); await G.evaluate(() => window.dispatchEvent(new Event('online')));
+  // One till chosen as another device: this device cannot take cards
+  await local(G, async () => { const S = await import('/js/store.js'); const b = S.meta.business; await S.setMeta('business', { ...b, settings: { ...b.settings, gift: { mode: 'one', till: '00000000-0000-0000-0000-0000000000ff', tillName: 'Front till' } } }); });
+  await G.click('nav.nav a[data-v=giftcards]'); await G.click('nav.nav a[data-v=sell]'); await G.click('.it:has-text("Head tie")'); await G.click('[data-act=od_pay]'); await G.waitForSelector('#py-amt');
+  await G.click('[data-act=py_m][data-v=gift]');
+  ok((await G.textContent('#py-gcno')).includes('only at Front till'), 'with One till, another device is told cards are taken only at the gift card till');
+  await G.click('#modal [data-act=mclose]');
+
   // ---------- 5. a stranger ----------
   const { page: st } = await newPage('stranger');
   await st.goto(BASE + '/');

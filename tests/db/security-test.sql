@@ -200,6 +200,44 @@ select test.ok(not exists (select 1 from businesses where name = 'Kid Shop') and
 select test.ok((select count(*) from orders where number = 'A-1001') = 1, 'other clients'' records are untouched');
 set role authenticated;
 
+
+-- ===== gift cards: never spent twice, never below zero =====
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+insert into devices (id, name, code) values ('60000000-0000-0000-0000-00000000000a', 'Front till', 'G'), ('60000000-0000-0000-0000-00000000000b', 'Owner phone', 'H');
+insert into gift_cards (id, code, value, currency, to_name) values ('60000000-0000-0000-0000-000000000001', 'ABCDEFGHJKLM', 20, 'USD', 'Musu');
+select test.fails($$insert into gift_card_uses (card_id, amount, till) values ('60000000-0000-0000-0000-000000000001', 5, '60000000-0000-0000-0000-00000000000a')$$, 'with several devices, no gift card is spent until the owner chooses the gift card till');
+update businesses set settings = settings || '{"gift":{"mode":"one","till":"60000000-0000-0000-0000-00000000000a"}}';
+insert into gift_card_uses (id, card_id, amount, till) values ('60000000-0000-0000-0000-000000000011', '60000000-0000-0000-0000-000000000001', 5, '60000000-0000-0000-0000-00000000000a');
+select test.ok((select currency from gift_card_uses where id = '60000000-0000-0000-0000-000000000011') = 'USD', 'the gift card till spends US$5 from a US$20 card');
+select test.fails($$insert into gift_card_uses (card_id, amount, till) values ('60000000-0000-0000-0000-000000000001', 5, '60000000-0000-0000-0000-00000000000b')$$, 'another device cannot spend a card in One till mode');
+select test.fails($$select gift_spend('{"card_id":"60000000-0000-0000-0000-000000000001","amount":5,"till":"60000000-0000-0000-0000-00000000000b"}')$$, 'another device cannot spend it online either in One till mode');
+select test.fails($$insert into gift_card_uses (card_id, amount, till) values ('60000000-0000-0000-0000-000000000001', 15.01, '60000000-0000-0000-0000-00000000000a')$$, 'a card cannot go below zero (US$15 left, US$15.01 asked)');
+update gift_card_uses set amount = 1, void = false where id = '60000000-0000-0000-0000-000000000011';
+select test.ok((select amount from gift_card_uses where id = '60000000-0000-0000-0000-000000000011') = 5, 'a use cannot be made smaller afterwards');
+update gift_cards set value = 500, code = 'ZZZZZZZZZZZZ' where id = '60000000-0000-0000-0000-000000000001';
+select test.ok((select value = 20 and code = 'ABCDEFGHJKLM' from gift_cards where id = '60000000-0000-0000-0000-000000000001'), 'a card''s value and code cannot be changed after it is sold');
+select test.fails($$update gift_cards set status = 'cancelled' where id = '60000000-0000-0000-0000-000000000001'$$, 'a card that was used cannot be cancelled');
+update businesses set settings = settings || '{"gift":{"mode":"any"}}';
+select test.fails($$insert into gift_card_uses (card_id, amount, till) values ('60000000-0000-0000-0000-000000000001', 1, '60000000-0000-0000-0000-00000000000a')$$, 'Any till mode: a use saved offline is refused (it must go through the internet)');
+select test.ok((gift_spend('{"card_id":"60000000-0000-0000-0000-000000000001","amount":15,"till":"60000000-0000-0000-0000-00000000000b"}')->>'amount')::numeric = 15, 'Any till mode: any till spends the last US$15 online');
+select test.fails($$select gift_spend('{"card_id":"60000000-0000-0000-0000-000000000001","amount":0.01}')$$, 'the same money cannot be spent again: the card is empty');
+update gift_card_uses set void = true, void_reason = 'Sale voided' where id = '60000000-0000-0000-0000-000000000011';
+select test.ok((gift_spend('{"card_id":"60000000-0000-0000-0000-000000000001","amount":5}')->>'amount')::numeric = 5, 'a voided sale puts the money back on the card');
+update gift_card_uses set void = false where id = '60000000-0000-0000-0000-000000000011';
+select test.ok((select void from gift_card_uses where id = '60000000-0000-0000-0000-000000000011'), 'a voided use cannot be brought back');
+update gift_cards set status = 'blocked' where id = '60000000-0000-0000-0000-000000000001';
+insert into gift_cards (id, code, value, currency) values ('60000000-0000-0000-0000-000000000002', 'MNPQRSTUVWXY', 1000, 'LRD');
+select test.fails($$select gift_spend('{"card_id":"60000000-0000-0000-0000-000000000002","amount":1001}')$$, 'a L$1,000 card cannot pay L$1,001');
+update gift_cards set status = 'blocked' where id = '60000000-0000-0000-0000-000000000002';
+select test.fails($$select gift_spend('{"card_id":"60000000-0000-0000-0000-000000000002","amount":10}')$$, 'a stopped (lost) card cannot be spent');
+select test.fails($$insert into gift_cards (code, value, currency) values ('ABCDEFGHJKLM', 5, 'USD')$$, 'two cards cannot have the same code');
+update businesses set settings = settings - 'gift';
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
+select test.ok((select count(*) from gift_cards) = 0, 'another business cannot see the shop''s gift cards');
+select test.fails($$select gift_spend('{"card_id":"60000000-0000-0000-0000-000000000002","amount":1}')$$, 'another business cannot spend the shop''s gift card');
+reset role;
+
 -- ===== public pages (no login) only reach the business they name =====
 reset role;
 set role anon;

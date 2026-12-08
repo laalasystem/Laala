@@ -12,7 +12,7 @@ import { debounce } from './util.js';
 export const TABLES = ['staff', 'devices', 'customers', 'suppliers', 'categories', 'menu_items', 'floor_tables',
   'orders', 'order_items', 'payments', 'kitchen_tickets', 'reservations', 'rooms', 'stays', 'documents',
   'expenses', 'cash_counts', 'rates', 'stock_items', 'stock_moves', 'attendance', 'activity_log', 'events', 'rewards', 'club_messages', 'feedback', 'promos',
-  'shifts', 'purchases', 'payroll', 'staff_money', 'rota', 'tailoring_jobs', 'claims', 'empties', 'night_counts', 'appointments', 'serials', 'repairs', 'momo_tx', 'deliveries', 'production_runs', 'rental_items', 'rentals', 'church_members', 'pledges', 'services', 'expense_requests', 'bills', 'tax_payments'];
+  'shifts', 'purchases', 'payroll', 'staff_money', 'rota', 'tailoring_jobs', 'claims', 'empties', 'night_counts', 'appointments', 'serials', 'repairs', 'momo_tx', 'deliveries', 'production_runs', 'rental_items', 'rentals', 'church_members', 'pledges', 'services', 'expense_requests', 'bills', 'tax_payments', 'gift_cards', 'gift_card_uses'];
 
 export const status = { syncing: false, last: 0, error: '', online: navigator.onLine };
 let sb = null, live = null, timer = null;
@@ -72,7 +72,9 @@ async function push() {
   const items = S.outboxItems(); if (!items.length) return;
   const byTable = {};
   for (const [key, o] of items) (byTable[o.t] = byTable[o.t] || []).push([key, o]);
-  for (const t of Object.keys(byTable)) {
+  // in a fixed order, so a record arrives after the one it belongs to (a gift card before its uses)
+  const order = t => { const i = TABLES.indexOf(t); return i < 0 ? 999 : i; };
+  for (const t of Object.keys(byTable).sort((a, b) => order(a) - order(b))) {
     const list = byTable[t];
     for (let i = 0; i < list.length; i += 200) {
       const chunk = list.slice(i, i + 200);
