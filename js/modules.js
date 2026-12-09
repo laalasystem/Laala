@@ -100,6 +100,8 @@ export const ALWAYS = ['Sell, stock and customers', 'Staff with PINs', 'Money in
 export const plans = () => (S.meta.licenceInfo || {}).plans || PLANS_START;
 export const addonList = () => (S.meta.licenceInfo || {}).addons || ADDONS_START;
 export const myAddons = (b = business()) => b.addons || (S.meta.licenceInfo || {}).my_addons || {};
+// Add-ons the product owner gave free: never charged.
+export const giftAddons = (b = business()) => b.gift_addons || (S.meta.licenceInfo || {}).gift_addons || {};
 // The plan whose parts this business gets: a free trial (or no plan) gets everything in Pro.
 export function planOf(b = business()) {
   const P = plans(), k = b.plan && b.plan !== 'Trial' && P[b.plan] ? b.plan : null;
@@ -153,7 +155,8 @@ export function switched(mod, b = business()) {
   const t = TYPES[b.type] || TYPES[DEFAULT_TYPE];
   const o = b.modules || {};
   if (Object.prototype.hasOwnProperty.call(o, mod)) return !!o[mod];
-  return t.modules.includes(mod);
+  // an add-on the business has (bought or given) switches its parts on, even if the type does not use them
+  return t.modules.includes(mod) || addonList().some(a => (myAddons(b) || {})[a.key] && (a.features || []).includes(mod));
 }
 // Can this business use this part now: switched on, and in its plan or an add-on it paid for?
 export const has = (mod, b = business()) => switched(mod, b) && planAllows(mod, b);

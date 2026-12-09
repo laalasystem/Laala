@@ -295,6 +295,7 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000011';
 select test.ok((licence_info()->>'devices')::int = 1 and licence_info()->'my_addons' = '{}'::jsonb, 'the Starter shop may use 1 device and has no add-ons');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
 select test.fails($$update businesses set addons = '{"online":1}'$$, 'the owner cannot give itself an add-on');
+select test.fails($$update businesses set gift_addons = '{"online":1}'$$, 'the owner cannot mark an add-on as a free gift');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000011';
 reset role;
 delete from devices where business_id = (select id from businesses where name = 'Mama Shop');
@@ -325,8 +326,18 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000011';
 select test.ok((request_renewal('Business', 'monthly', 'Orange Money', 'OM-OLD-APP-01', '')->'addons') = '{"books":1,"device":2}'::jsonb, 'an older app that sends no add-ons keeps the ones the shop has');
 select test.fails($$select admin_save_plans('{}', '[]')$$, 'a client cannot change the plans');
 select test.fails($$select admin_set_addons(my_business(), '{"online":1}')$$, 'a client cannot use the console to give itself add-ons');
+select test.fails($$select admin_set_addons(my_business(), '{}', '{"online":1}')$$, 'a client cannot give itself a free add-on');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 select admin_reject_payment((select (p->>'id')::uuid from jsonb_array_elements(admin_list_payments()) p where p->>'ref' = 'OM-OLD-APP-01'), 'test');
+-- gifts: Abel gives one of the 2 extra devices free; it is never charged, also after a renewal
+select admin_set_addons((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'), '{"books":1,"device":2}', '{"device":1}');
+select test.ok((select (c->>'price_monthly')::numeric = 23.1 and (c->>'devices')::int = 5 and c->'gift_addons' = '{"device":1}'::jsonb from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'),
+  'with 1 of the 2 extra devices free, the shop pays (25 + 5 + 3) less 30% = $23.10 and may still use 5 devices');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000011';
+select test.ok((request_renewal('Business', 'monthly', 'MTN MoMo', 'MP-GIFT-0003', null, '{"books":1}')->>'amount_usd')::numeric = 21, 'renewing with Books only costs (25 + 5) less 30% = $21: the gift is not charged');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select admin_confirm_payment((select (p->>'id')::uuid from jsonb_array_elements(admin_list_payments()) p where p->>'ref' = 'MP-GIFT-0003'));
+select test.ok((select c->'addons' = '{"books":1,"device":1}'::jsonb and (c->>'devices')::int = 4 from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'), 'after the renewal the free device is still there (4 devices allowed)');
 select test.ok(admin_set_addons((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Chain 2'), '{"online":true,"device":"3"}') = '{"online":1,"device":3}'::jsonb, 'Abel gives a client add-ons by hand');
 select test.fails($$select admin_save_plans('{"Starter":{"devices":0,"features":[]}}', '[]')$$, 'a plan needs at least 1 device');
 select admin_save_plans(jsonb_set(admin_platform()->'plans', '{Starter,devices}', '2'), admin_platform()->'addons');

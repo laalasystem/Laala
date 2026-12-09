@@ -86,7 +86,7 @@ function consoleHtml() {
     <div class="row" style="margin-bottom:12px"><input id="a-q" placeholder="Search by name, email or phone" value="${esc(V.q)}" data-in="q"><button class="btn pri" style="flex:none" data-act="new">+ Add a client</button></div>
     <div class="card" style="padding:6px 10px;overflow-x:auto"><table><thead><tr><th>Business</th><th>Type</th><th>Plan</th><th>Paid until</th><th>Owner</th><th>Last used</th></tr></thead><tbody>
     ${L.length ? L.map(c => `<tr class="click" data-act="open" data-id="${c.id}"><td><b>${esc(c.name)}</b>${c.contact_phone ? '<br><span class="mut small">' + esc(c.contact_phone) + '</span>' : ''}</td>
-      <td>${esc((TYPES[c.type] || {}).label || c.type)}</td><td>${esc(c.plan || '—')}${c.billing && c.plan !== 'Trial' ? '<br><span class="mut small">' + (c.billing === 'annual' ? 'Annual' : 'Monthly') + (c.price_monthly != null ? ' · ' + usd(c.price_monthly) + '/mo' : '') + '</span>' : ''}${c.addons && Object.keys(c.addons).length ? '<br><span class="mut small">+ ' + esc(addonText(c.addons)) + '</span>' : ''}${c.devices != null && c.devices_used > c.devices ? `<br><span class="tag red">${c.devices_used} devices, plan allows ${c.devices}</span>` : ''}${c.founding ? '<br><span class="tag blue">Founding</span>' : ''}${c.discount && Number(c.discount.pct) && !c.founding ? '<br><span class="tag">' + c.discount.pct + '% off</span>' : ''}${c.pending ? '<br><span class="tag gold">payment to check</span>' : ''}</td>
+      <td>${esc((TYPES[c.type] || {}).label || c.type)}</td><td>${esc(c.plan || '—')}${c.billing && c.plan !== 'Trial' ? '<br><span class="mut small">' + (c.billing === 'annual' ? 'Annual' : 'Monthly') + (c.price_monthly != null ? ' · ' + usd(c.price_monthly) + '/mo' : '') + '</span>' : ''}${c.addons && Object.keys(c.addons).length ? '<br><span class="mut small">+ ' + esc(addonText(c.addons, c.gift_addons)) + '</span>' : ''}${c.devices != null && c.devices_used > c.devices ? `<br><span class="tag red">${c.devices_used} devices, plan allows ${c.devices}</span>` : ''}${c.founding ? '<br><span class="tag blue">Founding</span>' : ''}${c.discount && Number(c.discount.pct) && !c.founding ? '<br><span class="tag">' + c.discount.pct + '% off</span>' : ''}${c.pending ? '<br><span class="tag gold">payment to check</span>' : ''}</td>
       <td>${esc(c.licence_until || '—')}<br>${statusTag(c)}${c.contact_phone && (soonOf(c) || c.state === 'grace' || c.state === 'readonly') ? `<br><a class="small" target="_blank" rel="noopener" href="https://wa.me/${wa(c.contact_phone)}?text=${encodeURIComponent(reminder(c))}" data-act="nop">WhatsApp reminder</a>` : ''}</td>
       <td>${esc(c.owner_email || '')}<br>${c.owner_joined ? `<span class="tag green">Joined · ${c.logins} login${c.logins === 1 ? '' : 's'}</span>` : '<span class="tag gold">Not signed up yet</span>'}</td>
       <td class="small">${c.last_used ? esc(new Date(c.last_used).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })) : '<span class="mut">never</span>'}</td></tr>`).join('')
@@ -131,7 +131,7 @@ function rulesHtml() {
     <h3>Where clients pay you</h3><div class="grid2">${f('om', 'Your Orange Money number', s.orange_number, 'tel')}${f('mtn', 'Your MTN MoMo number', s.mtn_number, 'tel')}${f('name', 'Name on the account', s.pay_name, 'text')}${f('sup', 'Support WhatsApp number', s.support_phone, 'tel')}</div>
     <button class="btn pri block lg" data-act="rsave">Save</button></div></div>`;
 }
-const modsHtml = b => Object.entries(MODULES).map(([k, m]) => `<label><input type="checkbox" data-mod="${k}" ${switched(k, b) ? 'checked' : ''}><span>${esc(m.label)}${notInPlan(k, b) ? ' <em class="tag gold" style="font-style:normal">not in plan</em>' : ''}<small>${esc(m.note)}</small></span></label>`).join('');
+const modsHtml = b => Object.entries(MODULES).map(([k, m]) => `<label><input type="checkbox" data-mod="${k}" ${switched(k, { type: b.type, modules: b.modules, addons: {} }) ? 'checked' : ''}><span>${esc(m.label)}${notInPlan(k, b) ? ' <em class="tag gold" style="font-style:normal">not in plan</em>' : ''}<small>${esc(m.note)}</small></span></label>`).join('');
 // ---------- plans and add-ons ----------
 const plansOf = () => V.plat.plans || PLANS_START, addonsOf = () => V.plat.addons || ADDONS_START;
 // A part switched on but not in the client's plan or add-ons: the client sees it locked, with an offer to add it.
@@ -140,15 +140,22 @@ function notInPlan(k, b) {
   if ((plansOf()[b.plan].features || []).includes(k) || !Object.values(plansOf()).some(p => (p.features || []).includes(k))) return false;
   return !addonsOf().some(a => (b.addons || {})[a.key] && (a.features || []).includes(k));
 }
-const addonText = ad => addonsOf().filter(a => (ad || {})[a.key]).map(a => a.qty && ad[a.key] > 1 ? ad[a.key] + ' × ' + a.label : a.label).join(', ');
+const addonText = (ad, g = {}) => addonsOf().filter(a => (ad || {})[a.key]).map(a => (a.qty && ad[a.key] > 1 ? ad[a.key] + ' × ' + a.label : a.label) + ((g || {})[a.key] ? ' (free)' : '')).join(', ');
 function clientAddonsHtml(c) {
-  const ad = c.addons || {};
-  return `<h3>Add-ons</h3><p class="mut small" style="margin:2px 0 6px">Clients buy these in the app (Licence). You can also give one here, for example a free extra till.${c.id ? ` Devices: <b>${c.devices_used || 0}</b> in use of <b>${c.devices == null ? 'no limit' : c.devices}</b>.` : ''}</p>
+  const ad = c.addons || {}, g = c.gift_addons || {};
+  const free = a => `<label class="small" style="display:inline-flex;gap:4px;align-items:center;margin-left:6px"><input type="checkbox" data-gift="${esc(a.key)}" ${g[a.key] ? 'checked' : ''} style="width:auto"> free</label>`;
+  return `<h3>Add-ons</h3><p class="mut small" style="margin:2px 0 6px">Clients buy these in the app (Licence). You can switch any of them on here for any client. Tick <b>free</b> to give it as a gift: it is never charged, also at renewal.${c.id ? ` Devices: <b>${c.devices_used || 0}</b> in use of <b>${c.devices == null ? 'no limit' : c.devices}</b>.` : ''}</p>
     <div class="mods" id="c-adds">${addonsOf().map(a => a.qty
-      ? `<label><span>${esc(a.label)} <input type="number" min="0" max="50" data-add="${esc(a.key)}" value="${Number(ad[a.key]) || 0}" style="width:70px;display:inline-block"><small>${usd(a.price)} a month each</small></span></label>`
-      : `<label><input type="checkbox" data-add="${esc(a.key)}" ${ad[a.key] ? 'checked' : ''}><span>${esc(a.label)}<small>${usd(a.price)} a month${a.on === false ? ' · not offered now' : ''}</small></span></label>`).join('')}</div>`;
+      ? `<label><span>${esc(a.label)} <input type="number" min="0" max="50" data-add="${esc(a.key)}" value="${Number(ad[a.key]) || 0}" style="width:70px;display:inline-block">${free(a)}<small>${usd(a.price)} a month each${g[a.key] ? ' · ' + g[a.key] + ' free' : ''}</small></span></label>`
+      : `<label><input type="checkbox" data-add="${esc(a.key)}" ${ad[a.key] ? 'checked' : ''}><span>${esc(a.label)}${free(a)}<small>${usd(a.price)} a month${a.on === false ? ' · not offered now' : ''}</small></span></label>`).join('')}</div>`;
 }
-const readAddons = () => { const ad = {}; for (const el of document.querySelectorAll('[data-add]')) { const v = el.type === 'checkbox' ? (el.checked ? 1 : 0) : Math.max(0, Math.floor(Number(el.value) || 0)); if (v) ad[el.dataset.add] = v; } return ad; };
+// Ticked boxes and numbers → { ad: add-ons on, gifts: the free ones }. A gift with no number counts 1.
+const readAddons = () => {
+  const ad = {}, gifts = {};
+  for (const el of document.querySelectorAll('[data-add]')) { const v = el.type === 'checkbox' ? (el.checked ? 1 : 0) : Math.max(0, Math.floor(Number(el.value) || 0)); if (v) ad[el.dataset.add] = v; }
+  for (const el of document.querySelectorAll('[data-gift]')) if (el.checked) { const k = el.dataset.gift; gifts[k] = ad[k] || 1; ad[k] = ad[k] || 1; }
+  return { ad, gifts };
+};
 function plansRulesHtml() {
   const P = plansOf(), A = addonsOf(), feats = Object.entries(MODULES);
   return `<h3>Plans: what each one includes</h3><p class="mut small" style="margin:2px 0 8px">Selling, stock, customers, staff, money in US$ and L$, all payment methods, working offline, receipts, reports, the day summary and backups are in every plan. A free trial gets everything in Pro. Leave devices empty for no limit.</p>
@@ -250,10 +257,10 @@ const acts = {
     if (!p.name) return toast('Enter the business name');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.owner_email)) return toast("Enter the owner's email");
     try {
-      const ad = readAddons();
+      const { ad, gifts } = readAddons(), same = (x, y) => JSON.stringify(Object.entries(x).sort()) === JSON.stringify(Object.entries(y || {}).sort());
       if (V.edit.id) await rpc('admin_update_client', { p_id: V.edit.id, p });
       const id = V.edit.id || await rpc('admin_create_client', { p });
-      if (V.edit.id ? JSON.stringify(ad) !== JSON.stringify(V.edit.addons || {}) : Object.keys(ad).length) await rpc('admin_set_addons', { p_id: id, p_addons: ad });
+      if (V.edit.id ? !same(ad, V.edit.addons) || !same(gifts, V.edit.gift_addons) : Object.keys(ad).length) await rpc('admin_set_addons', { p_id: id, p_addons: ad, p_gifts: gifts });
       toast(V.edit.id ? 'Saved' : 'Client added. Tell the owner to create their login with ' + p.owner_email);
       V.edit = null; await load();
     } catch (e) { toast(e.message); }

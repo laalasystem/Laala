@@ -1791,8 +1791,13 @@ try {
   await adm.click('[data-act=reload]'); await adm.waitForTimeout(500);
   await adm.click(`tr:has-text("Kula Fashion")`); await adm.waitForSelector('#c-adds');
   ok((await adm.textContent('#c-adds')).includes('Extra till') && (await adm.textContent('.box')).includes('2</b> in use of <b>4'.replace(/<\/?b>/g, '')) , 'the console shows Kula uses 2 of 4 devices');
-  await adm.check('[data-add=online]'); await adm.click('[data-act=save]'); await adm.waitForSelector('text=Saved');
-  ok((await db(`select addons from businesses where name = 'Kula Fashion'`))[0].addons.online === 1, 'Abel gives Kula online orders by hand');
+  const priceBefore = (await db(`select licence_quote(id, plan, 'monthly', addons)::float p from businesses where name = 'Kula Fashion'`))[0].p;
+  await adm.check('[data-gift=online]'); await adm.click('[data-act=save]'); await adm.waitForSelector('text=Saved');
+  const kg = (await db(`select addons, gift_addons, licence_quote(id, plan, 'monthly', addons)::float p from businesses where name = 'Kula Fashion'`))[0];
+  ok(kg.addons.online === 1 && kg.gift_addons.online === 1 && kg.p === priceBefore, 'Abel gives Kula online orders free, as a gift: it is on and the monthly price does not change ($' + kg.p + ')');
+  await local(G, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
+  await G.click('nav.nav a[data-v=today]'); await G.click('nav.nav a[data-v=licence]'); await G.waitForSelector('#lc-mine');
+  ok((await G.textContent('.addon[data-addon=online]')).includes('Free gift') && await G.locator('nav.nav a[data-v=online]:not(.locked)').count() === 1, 'the owner sees Online orders as a free gift, and it opens');
   await shot(adm, 'pl-8-console-client');
 
   // ---------- 5. a stranger ----------

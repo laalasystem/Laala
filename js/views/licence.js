@@ -54,10 +54,11 @@ const devWord = n => n == null ? 'Tills and phones: no limit' : n === 1 ? '1 til
 // Parts this business type can use (the rest would not mean anything to it).
 const mine = fs => (fs || []).filter(f => MOD.switched(f));
 // Add-ons that matter to this business: extra devices, and those for parts its type uses.
-const usefulAddons = () => MOD.addonList().filter(a => a.on !== false && (Number(a.devices) > 0 || mine(a.features).length));
+const usefulAddons = () => MOD.addonList().filter(a => (a.on !== false && (Number(a.devices) > 0 || mine(a.features).length)) || MOD.myAddons()[a.key]);
 // An add-on is "in" a plan when the plan has all the parts it gives (for this business).
 const inPlan = (a, planKey) => { const f = mine(a.features); return !Number(a.devices) && f.length > 0 && f.every(x => (((MOD.plans()[planKey] || {}).features) || []).includes(x)); };
-const monthOf = ad => MOD.addonList().reduce((t, a) => t + (Number(a.price) || 0) * (Number(ad[a.key]) || 0), 0);
+// Only what is not a gift is paid for (same as addons_minus in the database).
+const monthOf = ad => { const g = MOD.giftAddons(); return MOD.addonList().reduce((t, a) => t + (Number(a.price) || 0) * Math.max(0, (Number(ad[a.key]) || 0) - (Number(g[a.key]) || 0)), 0); };
 const pctOf = () => Number(((MOD.licence().info || {}).discount || {}).pct) || 0;
 // Same sums as the database (licence_quote and addon_quote), so the client sees the right amount before paying.
 function quote(planKey, billing, ad) {
@@ -71,7 +72,8 @@ function addonQuote(ad) {
 // Extra devices needed so every device in use keeps working on this plan.
 function devicesNeeded(planKey) {
   const p = MOD.plans()[planKey] || {}; if (p.devices == null) return 0;
-  return Math.max(0, S.all('devices').length - Number(p.devices));
+  const g = MOD.giftAddons(), free = MOD.addonList().reduce((t, a) => t + (Number(a.devices) || 0) * (Number(g[a.key]) || 0), 0);
+  return Math.max(0, S.all('devices').length - Number(p.devices) - free);
 }
 
 function plansHtml(L, prices, d) {
@@ -97,7 +99,8 @@ function addonsHtml(L) {
     <div class="list">${list.map(a => {
       const f = mine(a.features), want = wanted() && f.includes(wanted()), inc = L.plan && inPlan(a, L.plan), n = Number(have[a.key]) || 0;
       const note = Number(a.devices) ? 'One more device can sell, each with its own receipt numbers.' : f.map(x => (MOD.MODULES[x] || {}).note || '').join(' ');
-      const st = inc ? '<span class="tag green">In your plan</span>' : n ? `<span class="tag green">${a.qty ? n + ' added' : 'Added'}</span>` : '';
+      const gift = Number(MOD.giftAddons()[a.key]) || 0;
+      const st = inc ? '<span class="tag green">In your plan</span>' : gift ? `<span class="tag blue">🎁 Free gift${a.qty && gift > 1 ? ' × ' + gift : ''}</span>${n > gift ? ` <span class="tag green">${n - gift} added</span>` : ''}` : n ? `<span class="tag green">${a.qty ? n + ' added' : 'Added'}</span>` : '';
       return `<div class="li addon${want ? ' want' : ''}" data-addon="${esc(a.key)}"><div class="grow"><b>${esc(a.label)}</b> ${st}<br><span class="mut small">${esc(note)}</span></div>
         <span style="text-align:right;white-space:nowrap"><b class="num">${usd(a.price)}</b><span class="mut small"> /month${a.qty ? ' each' : ''}</span><br>
         ${storeApp() || inc || (n && !a.qty) ? '' : `<button class="btn sm ${want ? 'go' : ''}" data-act="lc_addon" data-v="${esc(a.key)}">${trial ? 'Choose when paying' : a.qty && n ? 'Add another' : 'Add'}</button>`}</span></div>`;
@@ -145,9 +148,11 @@ acts.lc_pay = el => {
   if (storeApp()) return;
   const k = el.dataset.v, have = MOD.myAddons(), ad = {};
   // keep the add-ons the client has (unless the new plan already includes them), and enough extra devices for the devices in use
-  for (const a of usefulAddons()) if (have[a.key] && !inPlan(a, k) && !Number(a.devices)) ad[a.key] = 1;
+  const gift = MOD.giftAddons();
+  for (const a of usefulAddons()) if (have[a.key] && !gift[a.key] && !inPlan(a, k) && !Number(a.devices)) ad[a.key] = 1;
+  // extra devices: gifts are kept by themselves, so only the paid ones are counted here (plus the gifts, to show the full number)
   const dev = usefulAddons().find(a => Number(a.devices) > 0);
-  if (dev) { const n = Math.ceil(devicesNeeded(k) / Number(dev.devices)); if (n) ad[dev.key] = n; }
+  if (dev) { const n = Math.ceil(devicesNeeded(k) / Number(dev.devices)) + (Number(gift[dev.key]) || 0); if (n) ad[dev.key] = n; }
   pay = { kind: 'renewal', plan: k, billing: MOD.licence().billing === 'annual' ? 'annual' : 'monthly', method: 'Orange Money', ad };
   drawPay();
 };
@@ -165,13 +170,13 @@ function amountNow() {
 function drawPay() {
   const info = MOD.licence().info || {}, amt = amountNow(), r = M.rate(), L = MOD.licence();
   const num = pay.method === 'Orange Money' ? info.orange : info.mtn;
-  const extra = usefulAddons().filter(a => !inPlan(a, pay.plan) && (pay.kind === 'renewal' || pay.ad[a.key] !== undefined));
+  const extra = usefulAddons().filter(a => !inPlan(a, pay.plan) && !(MOD.giftAddons()[a.key] && !a.qty) && (pay.kind === 'renewal' || pay.ad[a.key] !== undefined));
   const need = pay.kind === 'renewal' ? devicesNeeded(pay.plan) : 0, base = Number(((info.prices || {})[pay.plan] || {}).base) || 0;
   const aq = pay.kind === 'addon' ? addonQuote(pay.ad) : null;
   openModal(`${mhead(pay.kind === 'addon' ? 'Add to your plan' : 'Renew · ' + esc(pay.plan))}
     ${pay.kind === 'renewal' ? `<div class="seg" style="margin-bottom:12px">${[['monthly', '1 month'], ['annual', '12 months (pay 10)']].map(([k, l]) => `<button class="${pay.billing === k ? 'on' : ''}" data-act="lc_bill" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
     ${extra.length ? `<div class="lc-ads" id="lc-ads">${pay.kind === 'renewal' ? '<p class="mut small" style="margin:0 0 6px">Add-ons (optional)</p>' : ''}${extra.map(a => a.qty
-      ? `<div class="li"><div class="grow"><b>${esc(a.label)}</b><br><span class="mut small">${usd(a.price)} a month each${need && Number(a.devices) ? ` · you use ${S.all('devices').length} devices, ${esc(pay.plan)} has ${(MOD.plans()[pay.plan] || {}).devices}` : ''}</span></div>
+      ? `<div class="li"><div class="grow"><b>${esc(a.label)}</b><br><span class="mut small">${usd(a.price)} a month each${Number(MOD.giftAddons()[a.key]) ? ' · ' + MOD.giftAddons()[a.key] + ' free (gift)' : ''}${need && Number(a.devices) ? ` · you use ${S.all('devices').length} devices, ${esc(pay.plan)} has ${(MOD.plans()[pay.plan] || {}).devices}` : ''}</span></div>
           <span class="qty"><button class="btn sm" data-act="lc_q" data-v="${esc(a.key)}" data-d="-1" aria-label="One less">−</button><b class="num" data-q="${esc(a.key)}">${Number(pay.ad[a.key]) || 0}</b><button class="btn sm" data-act="lc_q" data-v="${esc(a.key)}" data-d="1" aria-label="One more">+</button></span></div>`
       : `<label class="li" style="cursor:pointer"><input type="checkbox" data-act="lc_tick" data-v="${esc(a.key)}" ${pay.ad[a.key] ? 'checked' : ''} style="width:auto;margin-right:10px"><div class="grow"><b>${esc(a.label)}</b></div><span class="num">${usd(a.price)}<span class="mut small"> /month</span></span></label>`).join('')}</div>` : ''}
     ${pay.kind === 'renewal' && need && (Number(pay.ad.device) || 0) < need ? `<div class="warnbox">You use ${S.all('devices').length} tills or phones. With fewer, the newest ones stop selling until you remove some in Settings → Device & sync.</div>` : ''}
@@ -187,7 +192,7 @@ acts.lc_bill = el => { pay.billing = el.dataset.v; redraw(); };
 acts.lc_meth = el => { pay.method = el.dataset.v; redraw(); };
 acts.lc_tick = el => { if (el.checked) pay.ad[el.dataset.v] = 1; else delete pay.ad[el.dataset.v]; redraw(); };
 acts.lc_q = el => {
-  const k = el.dataset.v, n = Math.max(pay.kind === 'addon' ? 1 : 0, Math.min(50, (Number(pay.ad[k]) || 0) + Number(el.dataset.d)));
+  const k = el.dataset.v, n = Math.max(pay.kind === 'addon' ? 1 : Number(MOD.giftAddons()[k]) || 0, Math.min(50, (Number(pay.ad[k]) || 0) + Number(el.dataset.d)));
   if (n) pay.ad[k] = n; else delete pay.ad[k];
   redraw();
 };

@@ -30,11 +30,13 @@ alter table platform_settings
 
 -- Each client's add-ons: {"books": 1, "device": 2} (key → how many; most add-ons are 1).
 alter table businesses add column if not exists addons jsonb not null default '{}'::jsonb;
+-- Add-ons the product owner gives free (a gift): {"device": 1}. They are always in addons too, and never charged.
+alter table businesses add column if not exists gift_addons jsonb not null default '{}'::jsonb;
 
 -- Only the product owner can change a client's add-ons (the main guard already covers plan and licence).
 create or replace function guard_business_addons() returns trigger language plpgsql set search_path = public as $$
 begin
-  if current_user in ('authenticated', 'anon') and not is_admin() and new.addons is distinct from old.addons then
+  if current_user in ('authenticated', 'anon') and not is_admin() and (new.addons is distinct from old.addons or new.gift_addons is distinct from old.gift_addons) then
     raise exception 'Only % can change the business type, parts, plan or licence', 'the product owner';
   end if;
   return new;
@@ -51,6 +53,17 @@ create or replace function clean_addons(p jsonb) returns jsonb language sql stab
   from x where case when q then coalesce(v, '') ~ '^[0-9]+(\.[0-9]+)?$' and v::numeric >= 1 else coalesce(v, '') not in ('', '0', 'false') end
 $$;
 
+-- What is left to pay for after the gifts: {"device": 3} less a gift of {"device": 1} = {"device": 2}.
+create or replace function addons_minus(p jsonb, g jsonb) returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_object_agg(k, (clean_addons(p)->>k)::int - coalesce((clean_addons(g)->>k)::int, 0)), '{}'::jsonb)
+  from jsonb_object_keys(clean_addons(p)) k where (clean_addons(p)->>k)::int > coalesce((clean_addons(g)->>k)::int, 0)
+$$;
+-- Add-ons wanted plus gifts (the bigger number of each).
+create or replace function addons_plus(p jsonb, g jsonb) returns jsonb language sql stable security definer set search_path = public as $$
+  select clean_addons(coalesce(jsonb_object_agg(k, greatest(coalesce((clean_addons(p)->>k)::int, 0), coalesce((clean_addons(g)->>k)::int, 0))), '{}'::jsonb))
+  from (select jsonb_object_keys(clean_addons(p)) k union select jsonb_object_keys(clean_addons(g))) x
+$$;
+
 -- US$ a month for a set of add-ons, before any discount.
 create or replace function addons_month(p jsonb) returns numeric language sql stable security definer set search_path = public as $$
   select coalesce(sum((a->>'price')::numeric * (clean_addons(p)->>(a->>'key'))::int), 0)
@@ -59,7 +72,7 @@ $$;
 
 -- Price of one renewal with add-ons: (plan + add-ons) a month, x 10 for a year, less the client's discount.
 create or replace function licence_quote(b_id uuid, p_plan text, p_billing text, p_addons jsonb) returns numeric language sql stable security definer set search_path = public as $$
-  select round((((select (prices->>p_plan)::numeric from platform_settings where id = 1) + addons_month(p_addons)) * case when p_billing = 'annual' then 10 else 1 end)
+  select round((((select (prices->>p_plan)::numeric from platform_settings where id = 1) + addons_month(addons_minus(p_addons, (select gift_addons from businesses where id = b_id)))) * case when p_billing = 'annual' then 10 else 1 end)
     * (100 - (licence_discount(b_id)->>'pct')::numeric) / 100, 2)
 $$;
 
@@ -81,7 +94,7 @@ create or replace function device_limit(b_id uuid) returns int language sql stab
     else (select (j->>'devices')::int from p) + coalesce((select sum(coalesce((a->>'devices')::int, 0) * (clean_addons((select addons from b))->>(a->>'key'))::int)
          from s, jsonb_array_elements(s.addons) a where clean_addons((select addons from b)) ? (a->>'key')), 0)::int end
 $$;
-revoke all on function clean_addons(jsonb), addons_month(jsonb), licence_quote(uuid, text, text, jsonb), addon_quote(uuid, jsonb), device_limit(uuid) from public, anon, authenticated;
+revoke all on function clean_addons(jsonb), addons_minus(jsonb, jsonb), addons_plus(jsonb, jsonb), addons_month(jsonb), licence_quote(uuid, text, text, jsonb), addon_quote(uuid, jsonb), device_limit(uuid) from public, anon, authenticated;
 
 -- A new till or phone cannot be set up once the plan's devices are all used (remove an old one, or buy an extra device).
 create or replace function check_device_limit() returns trigger language plpgsql set search_path = public as $$
@@ -120,7 +133,7 @@ begin
     'prices', (select jsonb_object_agg(k, jsonb_build_object('base', v::numeric, 'monthly', licence_price(b.id, k, 'monthly'), 'annual', licence_price(b.id, k, 'annual')))
                from jsonb_each_text(s.prices) e(k, v)),
     'plans', s.plans, 'addons', (select coalesce(jsonb_agg(a), '[]'::jsonb) from jsonb_array_elements(s.addons) a where coalesce((a->>'on')::boolean, true) or b.addons ? (a->>'key')),
-    'my_addons', clean_addons(b.addons), 'addons_month', addons_month(b.addons), 'devices', device_limit(b.id),
+    'my_addons', clean_addons(b.addons), 'gift_addons', clean_addons(b.gift_addons), 'addons_month', addons_month(addons_minus(b.addons, b.gift_addons)), 'devices', device_limit(b.id),
     'devices_used', (select count(*) from devices d where d.business_id = b.id and not d.deleted),
     'addon_days', greatest(coalesce(b.licence_until, current_date) - current_date, 0),
     'orange', s.orange_number, 'mtn', s.mtn_number, 'pay_name', s.pay_name, 'support', s.support_phone,
@@ -196,7 +209,7 @@ begin
   end if;
   first := not exists (select 1 from licence_payments where business_id = p.business_id and kind = 'renewal' and status = 'confirmed');
   update businesses set plan = coalesce(p.plan, plan), billing = coalesce(p.billing, billing),
-    addons = case when p.addons is not null then clean_addons(p.addons) else addons end where id = p.business_id;
+    addons = case when p.addons is not null then addons_plus(p.addons, gift_addons) else addons end where id = p.business_id;
   d := add_licence_months(p.business_id, p.months);
   update licence_payments set status = 'confirmed', decided_at = now(), until_after = d where id = p_id;
   select * into b from businesses where id = p.business_id;
@@ -225,12 +238,15 @@ begin
 end $$;
 
 -- The product owner gives or removes add-ons by hand (for example a free extra till for a good client).
-create or replace function admin_set_addons(p_id uuid, p_addons jsonb) returns jsonb language plpgsql security definer set search_path = public as $$
-declare ad jsonb;
+-- Gifts (p_gifts) are free for as long as the product owner leaves them; renewals never charge for them.
+drop function if exists admin_set_addons(uuid, jsonb);
+create or replace function admin_set_addons(p_id uuid, p_addons jsonb, p_gifts jsonb default null) returns jsonb language plpgsql security definer set search_path = public as $$
+declare g jsonb; ad jsonb;
 begin
   perform admin_check();
-  ad := clean_addons(p_addons);
-  update businesses set addons = ad where id = p_id;
+  g := case when p_gifts is null then (select gift_addons from businesses where id = p_id) else clean_addons(p_gifts) end;
+  ad := addons_plus(p_addons, g);
+  update businesses set addons = ad, gift_addons = clean_addons(g) where id = p_id;
   if not found then raise exception 'No such client'; end if;
   return ad;
 end $$;
@@ -247,7 +263,7 @@ begin
       'notes', (select n.notes from client_notes n where n.business_id = b.id), 'created_at', b.created_at, 'state', licence_state(b), 'founding', b.founding, 'ref_code', b.ref_code,
       'referred_by', (select r.ref_code from businesses r where r.id = b.referred_by), 'discount', licence_discount(b.id),
       'price_monthly', case when b.plan is not null and b.plan <> 'Trial' and (select prices ? b.plan from platform_settings where id = 1) then licence_quote(b.id, b.plan, 'monthly', b.addons) end,
-      'addons', clean_addons(b.addons), 'devices', device_limit(b.id), 'devices_used', (select count(*) from devices d where d.business_id = b.id and not d.deleted),
+      'addons', clean_addons(b.addons), 'gift_addons', clean_addons(b.gift_addons), 'devices', device_limit(b.id), 'devices_used', (select count(*) from devices d where d.business_id = b.id and not d.deleted),
       'pending', (select count(*) from licence_payments p where p.business_id = b.id and p.status = 'pending'),
       'logins', (select count(*) from members m where m.business_id = b.id),
       'owner_joined', exists (select 1 from members m where m.business_id = b.id and m.role = 'owner'),
@@ -256,8 +272,8 @@ begin
 end $$;
 
 revoke all on function licence_info(), request_renewal(text, text, text, text, text, jsonb), request_addon(jsonb, text, text, text), admin_confirm_payment(uuid),
-  admin_save_plans(jsonb, jsonb), admin_set_addons(uuid, jsonb), admin_list_clients() from public, anon;
+  admin_save_plans(jsonb, jsonb), admin_set_addons(uuid, jsonb, jsonb), admin_list_clients() from public, anon;
 grant execute on function licence_info(), request_renewal(text, text, text, text, text, jsonb), request_addon(jsonb, text, text, text), admin_confirm_payment(uuid),
-  admin_save_plans(jsonb, jsonb), admin_set_addons(uuid, jsonb), admin_list_clients() to authenticated;
+  admin_save_plans(jsonb, jsonb), admin_set_addons(uuid, jsonb, jsonb), admin_list_clients() to authenticated;
 
 select 'Part 27 done' as result;
