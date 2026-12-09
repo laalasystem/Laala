@@ -19,42 +19,55 @@ export function needsSetup() {
 
 export function vSetup() {
   if (S.meta.device && !S.all('staff').length) step = 'owner';
-  const wrap = inner => `<div class="login"><img src="img/logo.jpg" alt="${esc(APP.name)}"><h1>${esc(APP.name)}</h1>${inner}</div>`;
-  if (!Y.configured()) return wrap(`<div class="panel"><h2>Not connected yet</h2><p class="mut">This copy of ${esc(APP.name)} is not connected to its online database yet. Fill in the database address in <b>js/config.js</b>.</p></div>`);
-  if (busy) return wrap(`<p class="sub">${esc(busy)}</p>`);
-  const e = err ? `<div class="warnbox">${esc(err)}</div>` : '', n = note ? `<div class="info">${esc(note)}</div>` : '';
+  // Laptop: the product on the left, the form on the right. Phone: logo on top, form below.
+  const STEPS = ['Sign in', 'Device', ...((S.meta.account || {}).role && S.meta.account.role !== 'owner' ? [] : ['Owner PIN'])], at = { signin: 0, signup: 0, terms: 0, device: 1, owner: 2 }[step] || 0;
+  const wrap = inner => `<div class="login su"><aside class="su-side">
+      <div class="su-brand"><img src="img/logo.jpg" alt=""><span>${esc(APP.name)}</span></div>
+      <h1 class="su-big">Run your business from one place.</h1>
+      <ul class="su-why">
+        <li><span aria-hidden="true">📶</span><div><b>Keeps working with no internet</b><br>Sales are saved on the device and send by themselves later.</div></li>
+        <li><span aria-hidden="true">💵</span><div><b>US$ and L$, cash and mobile money</b><br>Orange Money and MTN MoMo, on the same bill.</div></li>
+        <li><span aria-hidden="true">🔒</span><div><b>Your records are private</b><br>Only your business sees them. Staff open the app with their own PIN.</div></li>
+      </ul></aside>
+    <main class="su-main"><div class="su-top"><img src="img/logo.jpg" alt=""><b>${esc(APP.name)}</b></div>
+      <div class="su-card">${Y.configured() && !busy ? `<ol class="su-steps" aria-label="Setting up this device">${STEPS.map((t, i) => `<li class="${i < at ? 'done' : i === at ? 'on' : ''}"${i === at ? ' aria-current="step"' : ''}><i aria-hidden="true">${i < at ? '✓' : i + 1}</i><span>${t}</span></li>`).join('')}</ol>` : ''}${inner}</div>
+      <p class="su-help">Need help? ${APP.support ? `WhatsApp <a href="https://wa.me/${esc(APP.support.replace(/\D/g, ''))}">${esc(APP.support)}</a>` : `Contact ${esc(APP.name)}.`} · <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p></main></div>`;
+  const eye = id => `<button type="button" class="su-eye" data-act="su_eye" data-id="${id}" aria-label="Show password" aria-pressed="false">Show</button>`;
+  const offNote = !navigator.onLine && (step === 'signin' || step === 'signup') ? `<div class="su-off" role="status"><b>No internet right now.</b> Setting up a device needs internet once. After that, the app works without it.</div>` : '';
+  if (!Y.configured()) return wrap(`<h2>Not connected yet</h2><p class="mut">This copy of ${esc(APP.name)} is not connected to its online database yet. Fill in the database address in <b>js/config.js</b>.</p>`);
+  if (busy) return wrap(`<div class="su-busy" role="status"><span class="su-spin" aria-hidden="true"></span><p>${esc(busy)}</p></div>`);
+  const e = err ? `<div class="warnbox" role="alert">${esc(err)}</div>` : '', n = note ? `<div class="info">${esc(note)}</div>` : '';
   if (step === 'signin' || step === 'signup') {
     const up = step === 'signup';
-    return wrap(`<p class="sub">Set up this device</p><div class="panel">
-    <h2 style="margin-bottom:6px">${up ? 'Create your login' : 'Sign in'}</h2>
-    <p class="mut small" style="margin-top:0">${up ? 'Use the email your business was registered with. Choose a password only you know.' : 'Use your business owner login, or the staff devices login. This is done once on each phone, tablet or computer.'}</p>${e}${n}
-    <label class="f">Email<input id="su-email" type="email" autocomplete="username" value="${esc(email)}" autofocus></label>
-    <label class="f">Password${up ? ' (at least 8 characters)' : ''}<input id="su-pw" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" data-enter="${up ? 'su_signup' : 'su_signin'}"></label>
+    return wrap(`<h2>${up ? 'Create your login' : 'Welcome. Sign in to set up this device'}</h2>
+    <p class="mut su-lead">${up ? 'Use the email your business was registered with. Choose a password only you know.' : 'Use your business owner login, or the staff devices login. You do this once on each phone, tablet or computer.'}</p>${offNote}${e}${n}
+    <label class="f">Email<input id="su-email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(email)}" autofocus></label>
+    <label class="f">Password${up ? ' (at least 8 characters)' : ''}<span class="su-pw"><input id="su-pw" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" data-enter="${up ? 'su_signup' : 'su_signin'}">${eye('su-pw')}</span></label>
     ${up ? '<label class="f">Type the password again<input id="su-pw2" type="password" autocomplete="new-password" data-enter="su_signup"></label>' : ''}
-    ${up ? `<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:4px 0 14px"><input id="su-terms" type="checkbox" style="width:auto;height:auto;margin:3px 0 0;flex:none;display:inline-block" ${agreed ? 'checked' : ''}> <span>I have read and accept the ${legal}.</span></label>` : ''}
+    ${up ? `<label class="small su-agree"><input id="su-terms" type="checkbox" ${agreed ? 'checked' : ''}> <span>I have read and accept the ${legal}.</span></label>` : ''}
     <button class="btn pri block lg" data-act="${up ? 'su_signup' : 'su_signin'}">${up ? 'Create login' : 'Sign in'}</button>
-    <p class="small" style="text-align:center;margin:14px 0 0">${up ? 'Already have a login? <a href="#" data-act="su_mode" data-v="signin">Sign in</a>' : 'First time here? <a href="#" data-act="su_mode" data-v="signup">Create your login</a>'}</p></div>`);
+    <p class="small su-switch">${up ? 'Already have a login? <a href="#" data-act="su_mode" data-v="signin">Sign in</a>' : 'First time here? <a href="#" data-act="su_mode" data-v="signup">Create your login</a>'}</p>`);
   }
-  if (step === 'terms') return wrap(`<p class="sub">One more step</p><div class="panel">
-    <h2 style="margin-bottom:6px">Terms of use</h2>
+  if (step === 'terms') return wrap(`<h2>Terms of use</h2>
     <p class="mut small" style="margin-top:0">Before you start, please read the ${legal}. They explain your licence, and that your records belong to you.</p>${e}
-    <label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:4px 0 14px"><input id="su-terms" type="checkbox" style="width:auto;height:auto;margin:3px 0 0;flex:none;display:inline-block"> <span>I have read and accept the ${legal}.</span></label>
-    <button class="btn pri block lg" data-act="su_terms">Continue</button></div>`);
-  if (step === 'device') return wrap(`<p class="sub">Almost done</p><div class="panel">
-    <h2 style="margin-bottom:6px">Name this device</h2>
+    <label class="small su-agree"><input id="su-terms" type="checkbox"> <span>I have read and accept the ${legal}.</span></label>
+    <button class="btn pri block lg" data-act="su_terms">Continue</button>`);
+  if (step === 'device') return wrap(`<h2>Name this device</h2>
     <p class="mut small" style="margin-top:0">So you know which device took each sale.</p>${e}
     <label class="f">Device name<input id="su-dev" placeholder="Front till, Counter 2, Owner phone…" autofocus data-enter="su_device"></label>
-    <button class="btn pri block lg" data-act="su_device">Continue</button></div>`);
-  if (step === 'owner') return wrap(`<p class="sub">Create the owner profile</p><div class="panel">
-    <h2 style="margin-bottom:6px">Owner</h2>
+    <div class="chips su-names">${['Front till', 'Counter 2', 'Owner phone', 'Bar till', 'Office laptop'].map(x => `<button class="chip" data-act="su_devname" data-v="${x}">${x}</button>`).join('')}</div>
+    <button class="btn pri block lg" data-act="su_device">Continue</button>`);
+  if (step === 'owner') return wrap(`<h2>Your owner PIN</h2>
     <p class="mut small" style="margin-top:0">The owner uses this name and PIN to open the app on any device. Staff are added later in Settings.</p>${e}
     <label class="f">Owner name<input id="su-name" autofocus></label>
-    <label class="f">PIN (4 to 6 numbers)<input id="su-pin" type="password" inputmode="numeric" maxlength="6"></label>
-    <label class="f">Type the PIN again<input id="su-pin2" type="password" inputmode="numeric" maxlength="6" data-enter="su_owner"></label>
-    <button class="btn pri block lg" data-act="su_owner">Create owner profile</button></div>`);
+    <label class="f">PIN (4 to 6 numbers)<input id="su-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6"></label>
+    <label class="f">Type the PIN again<input id="su-pin2" type="password" inputmode="numeric" autocomplete="off" maxlength="6" data-enter="su_owner"></label>
+    <button class="btn pri block lg" data-act="su_owner">Create owner profile</button>`);
   return wrap('');
 }
 
+acts.su_eye = el => { const i = document.getElementById(el.dataset.id); if (!i) return; const show = i.type === 'password'; i.type = show ? 'text' : 'password'; el.textContent = show ? 'Hide' : 'Show'; el.setAttribute('aria-pressed', show); el.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); i.focus(); };
+acts.su_devname = el => { const i = $('#su-dev'); if (i) { i.value = el.dataset.v; i.focus(); } };
 acts.su_mode = (el, ev) => { ev && ev.preventDefault(); step = el.dataset.v; err = ''; note = ''; email = ($('#su-email') || {}).value || email; render(); };
 
 acts.su_signup = async () => {

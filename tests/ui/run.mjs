@@ -90,7 +90,10 @@ try {
     await page.click('text=Create your login');
     await page.fill('#su-email', email); await page.fill('#su-pw', 'owner-pass-1'); await page.fill('#su-pw2', 'owner-pass-1');
     if (!termsChecked) { await page.click('[data-act=su_signup]'); await page.waitForSelector('.warnbox'); ok((await page.textContent('.warnbox')).includes('accept the Terms of use'), 'a login cannot be created without accepting the Terms of use'); termsChecked = true;
-      await page.fill('#su-pw', 'owner-pass-1'); await page.fill('#su-pw2', 'owner-pass-1'); }
+      await page.fill('#su-pw', 'owner-pass-1'); await page.fill('#su-pw2', 'owner-pass-1');
+      ok(await page.locator('.su-steps [aria-current=step]').count() === 1 && await page.getAttribute('.warnbox', 'role') === 'alert', 'device sign-in shows the step you are on, and problems are read out by screen readers');
+      await page.click('[data-act=su_eye]'); ok(await page.getAttribute('#su-pw', 'type') === 'text', 'the password can be shown to check it');
+      await page.click('[data-act=su_eye]'); ok(await page.getAttribute('#su-pw', 'type') === 'password', 'and hidden again'); }
     await page.check('#su-terms'); await page.click('[data-act=su_signup]');
     await page.waitForSelector('#su-dev', { timeout: 20000 });
     await page.fill('#su-dev', 'Front counter'); await page.click('[data-act=su_device]');
@@ -1460,6 +1463,7 @@ try {
   ok((await G.textContent('#py-gcno')).includes('need the internet'), 'in Any till mode a till with no internet is told to take another payment');
   await G.click('#modal [data-act=mclose]');
   await gf.ctx.setOffline(false); await G.evaluate(() => window.dispatchEvent(new Event('online')));
+  await synced(G); await G.waitForFunction(() => import('/js/sync.js').then(Y => (window.__sy = !Y.status.syncing)) && window.__sy);   // the download after going online must not undo the next step
   // One till chosen as another device: this device cannot take cards
   await local(G, async () => { const S = await import('/js/store.js'); const b = S.meta.business; await S.setMeta('business', { ...b, settings: { ...b.settings, gift: { mode: 'one', till: '00000000-0000-0000-0000-0000000000ff', tillName: 'Front till' } } }); });
   await G.click('nav.nav a[data-v=giftcards]'); await G.click('nav.nav a[data-v=sell]'); await G.click('.it:has-text("Head tie")'); await G.click('[data-act=od_pay]'); await G.waitForSelector('#py-amt');
@@ -1486,8 +1490,22 @@ try {
   await G.click('[data-act=lg_go]'); await G.waitForSelector('nav.nav');
   ok((await G.textContent('.who')).includes('Hawa Kamara'), 'with no internet, Hawa taps her name, types her 4-digit PIN and is in');
   ok(!(await navOf(G)).includes('Settings'), 'a cashier does not see Settings');
+  // sign-in v2: the PIN opens by itself the second time, offline status, wrong-PIN wait survives a reload
+  await G.click('[data-act=sh_lock]'); await G.waitForSelector('#lg-net.off');
+  ok((await G.textContent('#lg-net')).includes('No internet') && (await G.getAttribute('.lg', 'style')).includes('--lb:'), 'the locked screen says plainly there is no internet (sign-in still works) and uses the business colour');
+  await G.click('.lg-person:has-text("Hawa Kamara")'); await G.waitForSelector('.keypad');
+  ok((await G.textContent('#lg-msg')).includes('opens by itself'), 'the second time, the PIN pad says the PIN opens by itself');
+  await pinIn(G, '2580'); await G.waitForSelector('nav.nav');
+  ok((await G.textContent('.who')).includes('Hawa Kamara'), 'Hawa is in after her 4th number, without pressing Enter');
   await gf.ctx.setOffline(false); await G.evaluate(() => window.dispatchEvent(new Event('online')));
-  await G.click('[data-act=sh_lock]'); await G.click('.lg-person:has-text("Kula")'); await pinIn(G, '4321'); await G.click('[data-act=lg_go]'); await G.waitForSelector('nav.nav');
+  await G.click('[data-act=sh_lock]'); await G.click('.lg-person:has-text("Hawa Kamara")');
+  for (let i = 0; i < 5; i++) { await pinIn(G, '9999'); await G.waitForSelector('#lg-msg.err'); }
+  await G.waitForSelector('.keypad.wait');
+  ok((await G.textContent('#lg-msg')).includes('Try again in') && await G.locator('.keypad [data-k="1"]').isDisabled(), '5 wrong PINs: the keypad stops for a minute and shows the seconds left');
+  await G.reload(); await G.waitForSelector('.lg .lg-grid'); await G.click('.lg-person:has-text("Hawa Kamara")');
+  ok(await G.locator('.keypad [data-k="1"]').isDisabled(), 'reloading the page does not skip the wait');
+  await G.evaluate(() => localStorage.removeItem('bd-pinlock')); await G.reload(); await G.waitForSelector('.lg .lg-grid');
+  await G.click('.lg-person:has-text("Kula")'); await pinIn(G, '4321'); if (await G.locator('.keypad').count()) await G.click('[data-act=lg_go]'); await G.waitForSelector('nav.nav');
 
   // ---------- loyalty points ----------
   await G.click('nav.nav a[data-v=settings]'); await G.click('[data-act=st_tab][data-v=points]');
