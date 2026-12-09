@@ -210,7 +210,7 @@ export async function receiptA4(order, opts = {}) {
   if (!isBill && pays.length) {
     heading(P, 'Payment');
     table(P, [{ h: 'Method', w: 80 }, { h: 'Reference', w: 60 }, { h: 'Amount', w: 40, a: 'right' }],
-      pays.map(p => [p.amount < 0 ? 'Change given' : p.method + (p.method === 'Cash' ? (p.currency === 'LRD' ? ' (L$)' : ' (US$)') : ''), p.amount < 0 ? '' : (p.ref || ''), p.amount < 0 ? '-' + m(-p.amount, p.currency) : m(p.amount, p.currency)]));
+      pays.map(p => [p.amount < 0 ? (p.method === 'Cash' ? 'Change given' : 'Change sent by ' + p.method) : p.method + (p.method === 'Cash' ? (p.currency === 'LRD' ? ' (L$)' : ' (US$)') : ''), p.amount < 0 ? '' : (p.ref || ''), p.amount < 0 ? '-' + m(-p.amount, p.currency) : m(p.amount, p.currency)]));
     stamp(P, 'PAID', [17, 134, 90], 58, totY + 12);
   }
   if (isBill) {

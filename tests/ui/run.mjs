@@ -1602,6 +1602,114 @@ try {
   await BP.fill('#code', 'ABCD-EFGH-JKLM'); await BP.click('#go'); await BP.waitForFunction(() => /No gift card/.test(document.querySelector('#err').textContent));
   ok(true, 'a wrong code gets "No gift card with this code"');
 
+  {
+  // ---------- mixed payments: US$ + L$, change in a mix, cash + Orange + MTN + gift card, change by mobile money ----------
+  await G.click('nav.nav a[data-v=sell]');
+  const R = await local(G, async () => (await import('/js/model.js')).rate());
+  const payRows = async n => db(`select p.method, p.currency, p.amount::float a, p.rate::float r from payments p join orders o on o.id = p.order_id where o.number = '${n}' and not p.void order by p.received_at, p.amount desc`);
+  const usdSum = L => L.reduce((a, p) => a + (p.currency === 'LRD' ? p.a / p.r : p.a), 0);
+  const lastNo = async () => local(G, async () => { const S = await import('/js/store.js'); return S.all('orders', o => o.status === 'paid').sort((a, b) => b.closed_at.localeCompare(a.closed_at))[0].number; });
+  // A. US$40 skirt: L$2,000 cash, then a US$50 note; change in US$ notes and the cents in L$
+  await G.click('.it:has-text("Lappa skirt")'); await G.click('[data-act=od_pay]'); await G.waitForSelector('#py-amt');
+  await G.click('[data-act=py_m][data-v=cash_lrd]'); await G.fill('#py-amt', '2000'); await G.click('[data-act=py_add]');
+  await G.waitForSelector('#py-other');
+  const remA = 40 - 2000 / R;
+  ok(/or \$[0-9]/.test(await G.textContent('#py-other')), 'after L$2,000 the till shows what is still to pay in both US$ and L$: ' + (await G.textContent('#modal .due')));
+  await G.click('[data-act=py_m][data-v=cash_usd]'); await G.fill('#py-amt', '50'); await G.click('[data-act=py_add]');
+  await G.waitForSelector('#py-give');
+  const chA = 50 - remA, wantA = Math.abs(chA - Math.round(chA)) < 0.005 ? '$' + chA.toFixed(2) : '$' + Math.floor(chA) + '.00 + L$' + Math.round((chA - Math.floor(chA)) * R).toLocaleString('en-US');
+  ok((await G.textContent('#py-give')).replace(/US/g, '').replace(/\s/g, '') === wantA.replace(/\s/g, ''), 'change is given in US$ notes with the cents in L$ (no US$ coins): ' + (await G.textContent('#py-give')));
+  await G.click('[data-act=py_chm][data-v=BOTH]'); await G.fill('#py-cu', '20');
+  const lA = Math.round((chA - 20) * R);
+  ok((await G.textContent('#py-give')).includes('L$' + lA.toLocaleString('en-US')), 'the cashier can choose US$20 and the rest in L$: L$' + lA);
+  await phoneShot(G, 'mx-1-change-mix');
+  await G.click('[data-act=py_chok]'); await G.waitForSelector('#modal .paid');
+  ok((await G.textContent('#modal .due')).includes('L$' + lA.toLocaleString('en-US')), 'the paid screen tells the cashier the change to give in both monies');
+  await phoneShot(G, 'mx-2-paid-change');
+  const noA = await lastNo(); await G.click('#modal button:has-text("New sale")');
+  await synced(G);
+  const pA = await payRows(noA);
+  ok(pA.length === 4 && Math.abs(usdSum(pA) - 40) < 0.01, `bill ${noA}: L$2,000 + US$50 − US$20 − L$${lA} change adds up to exactly US$40 online`);
+
+  // B. skirt + head tie: gift card L$500 + Orange Money L$1,000 + MTN MoMo US$10 + cash for the rest
+  await G.click('.it:has-text("Lappa skirt")'); await G.click('.it:has-text("Head tie")'); await G.click('[data-act=od_pay]'); await G.waitForSelector('#py-amt');
+  await G.click('[data-act=py_m][data-v=gift]'); await G.fill('#py-gc', code2); await G.click('[data-act=py_gc]'); await G.waitForSelector('#py-gamt');
+  await G.fill('#py-gamt', '500'); await G.click('[data-act=py_gcuse]'); await G.waitForSelector('#modal td:has-text("Gift card")');
+  await G.click('[data-act=py_m][data-v=om]'); await G.click('[data-act=py_cur][data-v=LRD]'); await G.fill('#py-amt', '1000'); await G.fill('#py-ref', 'MP2612.0900.OM1'); await G.click('[data-act=py_add]');
+  await G.click('[data-act=py_m][data-v=momo]'); await G.click('[data-act=py_cur][data-v=USD]'); await G.fill('#py-amt', '10'); await G.fill('#py-ref', '1234567890'); await G.click('[data-act=py_add]');
+  await G.click('[data-act=py_m][data-v=cash_usd]'); await G.waitForSelector('#modal td:has-text("MTN MoMo")');
+  await phoneShot(G, 'mx-3-split-four-ways');
+  await G.click('.chip:has-text("Exact")'); await G.waitForSelector('#modal .paid');
+  ok((await G.textContent('#modal .paid')).includes('Gift card') && (await G.textContent('#modal .paid')).includes('Orange Money') && (await G.textContent('#modal .paid')).includes('MTN MoMo') && (await G.textContent('#modal .paid')).includes('Cash'), 'one bill paid four ways: gift card, Orange Money, MTN MoMo and cash');
+  const noB = await lastNo(); await G.click('#modal button:has-text("New sale")'); await synced(G);
+  const pB = await payRows(noB), billB = 40 + 1500 / R;
+  ok(pB.length === 4 && Math.abs(usdSum(pB) - billB) < 0.01, `bill ${noB}: the four parts add up to the bill (US$${billB.toFixed(2)})`);
+  { const left = await local(G, async c => { const C = await import('/js/views/giftcards.js'), S = await import('/js/store.js'); return C.leftOn(S.all('gift_cards', g => g.code.replace(/-/g, '') === c.replace(/-/g, ''))[0]); }, code2);
+    ok(left === 3000, 'the gift card went from L$3,500 to L$3,000 left (L$500 on this bill): ' + left); }
+
+  // C. offline: L$1,500 head tie, the customer sends L$2,000 by MTN MoMo; L$500 change sent back by Orange Money
+  await G.context().setOffline(true); await G.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await G.click('.it:has-text("Head tie")'); await G.click('[data-act=od_pay]'); await G.waitForSelector('#py-amt');
+  await G.click('[data-act=py_m][data-v=momo]'); await G.click('[data-act=py_cur][data-v=LRD]'); await G.fill('#py-amt', '2000'); await G.fill('#py-ref', '9988776655'); await G.click('[data-act=py_add]');
+  await G.waitForSelector('#py-give');
+  ok((await G.textContent('#modal .info')).includes('sent by MTN MoMo'), 'a customer who sends too much by MoMo is not refused: the till offers change');
+  await G.click('[data-act=py_chm][data-v=OM]'); await G.fill('#py-chref', 'CI2612.1.OM');
+  ok((await G.textContent('#py-give')).includes('L$500') && (await G.locator('#modal .due').last().textContent()).includes('by Orange Money'), 'no small notes in the drawer: the L$500 change is sent by Orange Money');
+  await phoneShot(G, 'mx-4-change-by-orange');
+  await G.click('[data-act=py_chok]'); await G.waitForSelector('#modal .paid'); await G.click('#modal summary');
+  ok(/Change by Orange Money\s+L\$500/.test(await G.textContent('#modal pre.rcpt')), 'the receipt says "Change by Orange Money L$500"');
+  const noC = await lastNo(); await G.click('#modal button:has-text("New sale")');
+  await G.context().setOffline(false); await G.evaluate(() => window.dispatchEvent(new Event('online'))); await synced(G);
+  const pC = await payRows(noC);
+  ok(pC.length === 2 && pC.some(p => p.method === 'MTN MoMo' && p.a === 2000) && pC.some(p => p.method === 'Orange Money' && p.a === -500) && Math.abs(usdSum(pC) - 1500 / R) < 0.01, `made offline, uploaded later: MTN MoMo +L$2,000 and Orange Money −L$500 = the L$1,500 bill`);
+
+  // D. change under US$1 is all in L$
+  await G.click('.it:has-text("Head tie")'); await G.click('[data-act=od_pay]'); await G.waitForSelector('#py-amt');
+  await G.click('[data-act=py_m][data-v=cash_usd]'); const nD = Math.ceil(1500 / R); await G.fill('#py-amt', String(nD)); await G.click('[data-act=py_add]');
+  await G.waitForSelector('#py-give');
+  const chD = nD - 1500 / R;
+  if (chD < 1) ok(await G.locator('[data-act=py_chm][data-v=USD]').count() === 0 && (await G.textContent('#py-give')).trim() === 'L$' + Math.round(chD * R).toLocaleString('en-US'), `change of ${chD.toFixed(2)} US$ is given as L$${Math.round(chD * R)} (no US$ coins)`);
+  await G.click('[data-act=py_chok]'); await G.waitForSelector('#modal .paid'); await G.click('#modal button:has-text("New sale")'); await synced(G);
+
+  // the books: sales, money by method and the cash book all agree
+  const bk = await local(G, async () => { const B = await import('/js/views/books.js'), M = await import('/js/model.js'), Mo = await import('/js/views/money.js'), S = await import('/js/store.js');
+    const d = M.today(), pl = B.profitLoss([d]), dm = Mo.dayMoney(d), ids = new Set(pl.paid.map(o => o.id));
+    const by = {}; for (const p of S.all('payments', p => !p.void && ids.has(p.order_id))) by[p.method] = (by[p.method] || 0) + M.payUsd(p);
+    return { sales: pl.sales, by, cb: B.cashBook(d.slice(0, 7)).rows.map(r => r.what).join('|'), om: dm.by['Orange Money'] }; });
+  const taken = Object.values(bk.by).reduce((a, v) => a + v, 0);
+  ok(Math.abs(bk.sales - taken) < 0.05, `Books: sales today US$${bk.sales.toFixed(2)} = everything taken on those bills US$${taken.toFixed(2)} (${Object.entries(bk.by).map(([k, v]) => k + ' ' + v.toFixed(2)).join(', ')})`);
+  ok(bk.cb.includes('Change · sale ' + noC) && bk.om.LRD === 500, 'the cash book shows the change sent, and Orange Money today is L$1,000 in − L$500 change = L$500');
+
+  // ---------- happy moments: best day, milestones, tell a friend, help on WhatsApp ----------
+  await local(G, async () => { const S = await import('/js/store.js'); const d0 = new Date();
+    for (let i = 1; i <= 8; i++) { const d = new Date(d0); d.setDate(d.getDate() - i); d.setHours(12, 0, 0, 0);
+      S.save('orders', { number: 'PAST-' + i, place: 'Counter', status: 'paid', opened_at: d.toISOString(), closed_at: d.toISOString(), total_usd: 5 + i, total_lrd: 0, rate: 160 }); } });
+  await synced(G);
+  ok(await local(G, async () => !!(await import('/js/views/delight.js')).refCode()), 'the business has its referral code on the device (works offline)');
+  await G.click('nav.nav a[data-v=today]'); await G.waitForSelector('#cheer');
+  ok((await G.textContent('#cheer')).includes('Best day in 30 days'), 'Today cheers the owner on the best day in 30 days');
+  ok((await G.textContent('#cheer')).includes(await local(G, async () => (await import('/js/views/delight.js')).refCode())), 'the cheer offers the referral code for a free month');
+  await phoneShot(G, 'mx-5-best-day');
+  await G.evaluate(() => { window.open = u => { window.__wa = u; return null; }; });
+  await G.click('[data-act=dl_share]');
+  const waR = decodeURIComponent(await G.evaluate(() => window.__wa));
+  ok(waR.startsWith('https://wa.me/?text=') && waR.includes('internet is off') && waR.includes(await local(G, async () => (await import('/js/views/delight.js')).refCode())), 'Tell a friend opens WhatsApp with a short message and the code');
+  await G.click('[data-act=dl_ok]');
+  const next = await G.locator('#cheer').count() ? await G.textContent('#cheer') : '';
+  ok(!next.includes('Best day'), 'Thanks hides the cheer' + (next ? ' (next: ' + next.trim().split('\n')[0] + ')' : ''));
+  if (next.includes('sale with')) { await phoneShot(G, 'mx-6-milestone'); await G.click('[data-act=dl_ok]'); }
+  ok(await local(G, async () => { const D = await import('/js/views/delight.js'); return D.cheers().filter(c => c.happy).length; }) === 0, 'each cheer shows once');
+  // help on WhatsApp (when the support number is set in config.js)
+  ok(await G.locator('[data-act=dl_help]').count() === 0, 'no Help button until the support number is set');
+  await local(G, async () => { (await import('/js/config.js')).APP.support = '0770 123 456'; (await import('/js/ui.js')).render(); });
+  await G.click('[data-act=dl_help]');
+  const waH = decodeURIComponent(await G.evaluate(() => window.__wa));
+  ok(waH.startsWith('https://wa.me/231770123456') && waH.includes('Kula Fashion') && waH.includes('waiting to upload'), 'Help on WhatsApp writes to support with the business name and the sync state');
+  await G.click('nav.nav a[data-v=licence]'); await G.waitForSelector('#lc-ref');
+  ok(await G.locator('#main [data-act=dl_share], .main [data-act=dl_share], [data-act=dl_share]').count() >= 1, 'the Licence page has "Send my code on WhatsApp"');
+  await local(G, async () => { (await import('/js/config.js')).APP.support = ''; });
+
+  }
   // ---------- 5. a stranger ----------
   const { page: st } = await newPage('stranger');
   await st.goto(BASE + '/');

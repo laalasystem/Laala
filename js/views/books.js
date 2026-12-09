@@ -90,7 +90,7 @@ export function cashBook(ym) {
   return { rows, tot };
 }
 function inWhat(p) {
-  if (p.order_id) { const o = S.get('orders', p.order_id); return 'Sale ' + ((o && o.number) || p.receipt_no || ''); }
+  if (p.order_id) { const o = S.get('orders', p.order_id); return (Number(p.amount) < 0 ? 'Change · sale ' : 'Sale ') + ((o && o.number) || p.receipt_no || ''); }
   if (p.gift_type) return p.gift_type + (p.giver ? ' · ' + p.giver : '');
   if (p.gift_card_id) { const g = S.get('gift_cards', p.gift_card_id); return 'Gift card sold' + (g ? ' · ' + gcMasked(g.code) + (g.to_name ? ' · for ' + g.to_name : '') : ''); }
   if (p.customer_id) { const c = S.get('customers', p.customer_id); return 'Paid on account · ' + ((c && c.name) || ''); }

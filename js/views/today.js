@@ -8,6 +8,7 @@ import { A, acts, render } from '../ui.js';
 import { summary } from './dash.js';
 import { dayMoney, closeDay } from './money.js';
 import { lowStock, expiringSoon, lowSizes } from './stock.js';
+import { cheerCard, helpBtn } from './delight.js';
 import { accountOf } from './shifts.js';
 import { insuranceOwed } from './insurance.js';
 import { bookingsLeft } from './salon.js';
@@ -85,6 +86,7 @@ export function vToday() {
   const first = String(A.user.name || '').split(' ')[0];
   return `<div class="today">
     <div class="hello"><div><span class="mut small">${esc(new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))}</span><h1>${greet()}, ${esc(first)}</h1></div></div>
+    ${cheerCard()}
     <div class="td-grid">
     <section class="card td-sales">
       <div class="td-row"><span class="td-lab">Sales today</span>${trend == null ? '' : `<span class="pill ${trend >= 0 ? 'up' : 'down'}">${trend >= 0 ? '▲' : '▼'} ${Math.abs(trend)}% vs yesterday</span>`}</div>
@@ -112,6 +114,7 @@ export function vToday() {
     <div class="list">${al.map(a => `<button class="li alert ${a.kind}" data-act="sh_nav" data-v="${a.go}"${a.tab ? ` data-tab="${a.tab}"` : ''}><span class="ai">!</span><div class="grow"><b>${esc(a.title)}</b><br><span class="mut small">${esc(a.body)}</span></div></button>`).join('') || '<div class="li"><span class="ai ok">✓</span><div class="grow"><b>All good</b><br><span class="mut small">Nothing needs you right now.</span></div></div>'}</div>
     ${closed ? `<div class="info" style="margin-top:16px">✓ Today was closed by ${esc(closed.closed_by || '')}. <button class="btn sm" data-act="td_report">Send the report again</button></div>`
       : `<button class="btn dark lg block" style="margin-top:18px" data-act="td_close">Close the day and send report</button>`}
+    ${helpBtn('btn ghost block') ? `<div style="margin-top:12px">${helpBtn('btn ghost block')}</div>` : ''}
   </div>`;
 }
 

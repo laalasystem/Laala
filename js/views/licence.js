@@ -20,7 +20,7 @@ const fmtD = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { da
 const STATE = { trial: ['Free trial', 'blue'], paid: ['Paid', 'green'], grace: ['Ended: grace days', 'gold'], readonly: ['Read-only', 'red'], suspended: ['Suspended', 'red'] };
 
 // Which taps still work when the licence is read-only: moving around, looking, printing and renewing.
-const LOOK = /^(sh_|lc_|rec_|bk_|st_backup$|mclose$|_askyes$|tb_order$|rm_stay$|rm_gallery$|tx_open$|hk_open$|rv_list$|od_sheet$|od_area$|od_cat$|od_back$)|_(tab|m|y|mode|per|place|pdf|open|q|back|list|rcpt|slip|print|share|sync)$/;
+const LOOK = /^(sh_|lc_|dl_|rec_|bk_|st_backup$|mclose$|_askyes$|tb_order$|rm_stay$|rm_gallery$|tx_open$|hk_open$|rv_list$|od_sheet$|od_area$|od_cat$|od_back$)|_(tab|m|y|mode|per|place|pdf|open|q|back|list|rcpt|slip|print|share|sync)$/;
 export function allowTap(act) {
   if (!A.user || !MOD.licence().readOnly || LOOK.test(act)) return true;
   toast(MOD.licence().state === 'suspended' ? `This business is suspended. Contact ${APP.name}.` : M.isMgr(A.user) ? 'The licence has ended. You can look at your records but not change them.' + (storeApp() ? '' : ' Open Licence to renew.') : 'The licence has ended. Ask the owner to renew it.');
@@ -57,7 +57,8 @@ export function vLicence() {
     ${storeApp() ? '' : Object.keys(prices).length ? `<div class="plans">${PLANS.filter(k => prices[k]).map(k => plan(k, prices[k])).join('')}</div>` : '<div class="info">Connect to the internet to see the prices.</div>'}
     <div class="grid2" style="gap:14px;margin-top:14px;align-items:start">
       ${storeApp() ? '' : `<div class="card"><h2 style="margin-top:0">Bring a friend, get a free month</h2><p>Your code: <b class="num" style="font-size:20px;letter-spacing:2px" id="lc-ref">${esc(info.ref_code || '—')}</b></p>
-        <p class="mut small">When a business you bring to ${esc(APP.name)} gives this code and pays, you get ${esc(info.referral_months || 1)} month${Number(info.referral_months) === 1 || !info.referral_months ? '' : 's'} free.</p></div>`}
+        <p class="mut small">When a business you bring to ${esc(APP.name)} gives this code and pays, you get ${esc(info.referral_months || 1)} month${Number(info.referral_months) === 1 || !info.referral_months ? '' : 's'} free.</p>
+        ${info.ref_code ? '<button class="btn go" data-act="dl_share">Send my code on WhatsApp</button>' : ''}</div>`}
       <div class="card"><h2 style="margin-top:0">Payments</h2><div class="list">${(info.payments || []).map(p => `<div class="li"><div class="grow"><b>${p.kind === 'referral' ? 'Free month (referral)' : esc(p.plan || '') + ' · ' + (p.billing === 'annual' ? '12 months' : '1 month')}</b><br><span class="mut small">${esc(String(p.created_at).slice(0, 10))}${p.method ? ' · ' + esc(p.method) + ' ' + esc(p.ref || '') : ''}${p.note ? ' · ' + esc(p.note) : ''}</span></div>
         <span style="text-align:right">${p.amount_usd ? '<b class="num">' + usd(p.amount_usd) + '</b><br>' : ''}<span class="tag ${p.status === 'confirmed' ? 'green' : p.status === 'rejected' ? 'red' : 'gold'}">${p.status === 'confirmed' ? 'confirmed' : p.status === 'rejected' ? 'not received' : 'waiting'}</span></span></div>`).join('') || '<p class="mut small">No payments yet.</p>'}</div></div></div>
     <p class="mut small" style="margin-top:14px">After the end date you have ${L.grace} days of grace. Then the app becomes read-only until the licence is renewed: your records stay safe and you can still look at them.</p>`;

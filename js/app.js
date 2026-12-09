@@ -41,6 +41,7 @@ import { vTaxes } from './views/taxes.js';
 import { vLicence, licenceBar, allowTap, detectStore } from './views/licence.js';
 import { APP } from './config.js';
 import { nightBar } from './views/nightly.js';
+import { helpBtn } from './views/delight.js';
 
 const LOCK_MIN = 10;              // lock the screen after 10 minutes without use
 let started = false, lastUse = Date.now();
@@ -146,7 +147,8 @@ function vMore() {
     <div class="list" style="margin-bottom:20px">${atWork.map(a => { const st = S.get('staff', a.staff_id) || {}; return `<div class="li"><span class="av2">${esc(initials(a.staff_name))}</span><div class="grow"><b>${esc(a.staff_name)}</b><br><span class="mut small">${esc(M.ROLES[st.role] || '')}</span></div><span class="tag green">In since ${new Date(a.clock_in).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></div>`; }).join('') || '<p class="empty">Nobody is clocked in.</p>'}</div>
     <h2 style="margin:0 2px 10px">Everything else</h2>
     <div class="mgrid">${rest.map(([v, l, ic]) => `<button class="mtile" data-act="sh_nav" data-v="${v}">${icon(ic)}<span>${esc(label(v, l))}</span></button>`).join('')}</div>
-    <div class="row" style="margin-top:20px"><button class="btn" data-act="sh_lock">Lock the screen</button><button class="btn" data-act="sh_out">Clock out</button></div>`;
+    <div class="row" style="margin-top:20px"><button class="btn" data-act="sh_lock">Lock the screen</button><button class="btn" data-act="sh_out">Clock out</button></div>
+    ${helpBtn('btn ghost block') ? `<div style="margin-top:12px">${helpBtn('btn ghost block')}</div>` : ''}`;
 }
 
 function screen() {

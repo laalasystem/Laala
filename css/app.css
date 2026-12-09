@@ -650,3 +650,6 @@ div.lg{grid-template-columns:minmax(340px,40%) 1fr}
   .su-steps span{display:none}.su-steps .on span{display:inline}
 }
 @media (prefers-reduced-motion:reduce){.su-spin{animation-duration:2.4s}}
+/* good news on Today: best day, milestones, tell a friend */
+.cheer{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px;background:linear-gradient(135deg,#FFF7E0,#E8F6EF);border-color:#F1D58A}
+.cheer .grow{flex:1 1 260px}.cheer-b{gap:8px;flex:1 1 220px;max-width:360px}.cheer-b .btn{flex:1}
