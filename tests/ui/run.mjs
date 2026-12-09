@@ -1807,6 +1807,41 @@ try {
   await synced(G);
   }
 
+  // ---------- all my businesses: one owner, two businesses ----------
+  {
+  await addClient('Kula Kids', 'boutique', 'owner9@gift.test', {});
+  ok(!(await adm.textContent('tr:has-text("Kula Kids")')).includes('Not signed up yet'), 'Abel adds a second business for Kula with the same email: she is in at once (no new login)');
+  const kidsId = (await db(`select id from businesses where name = 'Kula Kids'`))[0].id;
+  await db(`insert into orders (id, business_id, number, status, rate, total_usd, opened_at, closed_at) values
+    (gen_random_uuid(), '${kidsId}', 'B-1', 'paid', 160, 18.5, now(), now()), (gen_random_uuid(), '${kidsId}', 'B-2', 'paid', 160, 6, now() - interval '1 day', now() - interval '1 day')`);
+  await db(`insert into payments (id, business_id, method, currency, amount, rate, received_at) values (gen_random_uuid(), '${kidsId}', 'Orange Money', 'LRD', 2960, 160, now())`);
+  await G.click('nav.nav a[data-v=today]');
+  await local(G, async () => { await (await import('/js/views/mine.js')).refreshMine(true); });
+  await G.waitForSelector('#mine-card');
+  const card = await G.textContent('#mine-card');
+  ok(card.includes('All my businesses · 2') && card.includes('Kula Kids $18.50'), 'Today shows a card with all her businesses together and each one\'s sales');
+  await shot(G, 'mb-1-today-card');
+  ok((await navOf(G)).includes('All my businesses'), 'the menu gets "All my businesses" once she has two');
+  await G.click('nav.nav a[data-v=mine]'); await G.waitForSelector('#mn-list');
+  ok((await G.locator('#mn-list .mn-biz').count()) === 2 && (await G.textContent('#mn-list .mn-biz >> nth=0')).includes('this device'), 'the page shows both businesses, this device\'s one first');
+  const kids = await G.textContent('#mn-list .mn-biz:has-text("Kula Kids")');
+  ok(kids.includes('$18.50') && kids.includes('L$2,960') && kids.includes('▲'), 'each business shows sales today, money in by method (Orange L$2,960) and the change since yesterday');
+  const tot = await local(G, async () => (await import('/js/views/mine.js')).totals());
+  const own = await local(G, async () => (await import('/js/views/dash.js')).summary([(await import('/js/model.js')).today()]).sales);
+  ok(Math.abs(tot.sales - (own + 18.5)) < 0.01, `the total adds both businesses (${tot.sales.toFixed(2)} = ${own.toFixed(2)} + 18.50)`);
+  await shot(G, 'mb-2-all-my-businesses'); await phoneShot(G, 'mb-3-all-my-businesses-phone');
+  await G.evaluate(() => document.querySelector('#mn-list').scrollIntoView()); await G.waitForTimeout(300); await shot(G, 'mb-4-each-business');
+  await G.evaluate(() => { window.open = u => { window.__wa = u; return null; }; });
+  await G.click('[data-act=mn_send]'); await G.click('[data-act=sd_wa]');
+  const waM = decodeURIComponent(await G.evaluate(() => window.__wa));
+  ok(waM.includes('All my businesses') && waM.includes('Kula Kids: $18.50') && waM.includes('Kula Fashion'), 'Send to my WhatsApp gives the owner all businesses in one message');
+  await G.click('#modal [data-act=mclose]').catch(() => {});
+  ok(await local(G, async () => (await import('/js/store.js')).all('orders', o => o.number === 'B-1').length) === 0, 'this device still holds only Kula Fashion\'s records');
+  const seen2 = await local(G, async () => { const U = await import('/js/ui.js'), me = U.A.user; U.A.user = { ...me, role: 'manager' }; U.render(); const k = document.querySelectorAll('nav.nav a[data-v=mine]').length + document.querySelectorAll('#mine-card').length; U.A.user = me; U.render(); return k; });
+  ok(seen2 === 0, 'a manager on the same device sees neither the card nor the page');
+  await G.click('nav.nav a[data-v=today]');
+  }
+
   // ---------- plans and add-ons ----------
   await adm.click('[data-act=reload]'); await adm.click('[data-act=rules]');
   ok(await adm.inputValue('[data-pdev=Starter]') === '1' && await adm.inputValue('[data-pdev=Business]') === '3' && await adm.isChecked('[data-pf=Business][data-f=giftcards]') && !(await adm.isChecked('[data-pf=Starter][data-f=giftcards]')),

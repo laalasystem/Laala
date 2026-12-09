@@ -175,6 +175,30 @@ select test.ok((select (c->'discount'->>'pct')::numeric from jsonb_array_element
 select admin_create_client('{"name":"Chain 3","type":"shop","owner_email":"chain@owner.test"}');
 select test.ok((select bool_and((c->'discount'->>'pct')::numeric = 20 and not (c->>'founding')::boolean) from jsonb_array_elements(admin_list_clients()) c where c->>'name' like 'Chain %'), 'three businesses: 20% off each');
 select admin_save_platform('{"founding_limit":50}');
+-- ===== one owner, many businesses =====
+select test.ok(admin_create_client('{"name":"Mama Shop Two","type":"shop","owner_email":"owner1@shop.test"}') is not null, 'Abel adds a second business for an owner who already has one');
+select test.ok((select (c->>'owner_joined')::boolean and (c->>'owner_has')::int = 2 from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop Two'), 'the console shows that owner is already in and has 2 businesses');
+reset role;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000c', 'chain@owner.test');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select test.ok(join_business() = 'owner', 'the owner of three businesses signs in once');
+select test.ok(jsonb_array_length(my_businesses()) = 3, 'All my businesses shows all three of them');
+select test.ok((select count(*) from businesses) = 1, 'records still come from one business at a time (row security unchanged)');
+select test.ok((select count(*) from jsonb_array_elements(my_businesses()) x where (x->>'here')::boolean) = 1, 'one of them is marked as the one this login works in');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select test.ok((select string_agg(x->>'name', ',' order by x->>'name') from jsonb_array_elements(my_businesses()) x) = 'Mama Shop,Mama Shop Two', 'the shop owner sees both her shops, and only hers');
+select test.ok((select (x->>'sales_today')::numeric >= 0 and x ? 'week' and jsonb_array_length(x->'week') = 7 from jsonb_array_elements(my_businesses()) x where x->>'name' = 'Mama Shop'), 'each business has today, the last 7 days and more');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
+select test.ok(jsonb_array_length(my_businesses()) = 1, 'the pharmacy owner sees only her own business');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000009';
+select test.ok(my_businesses() = '[]'::jsonb, 'a stranger sees no businesses');
+select test.fails($$select biz_glance((select id from businesses limit 1))$$, 'nobody can ask for any business directly');
+select test.fails($$select * from owner_links$$, 'nobody can read the owner links table');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select admin_update_client((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop Two'), '{"owner_email":"someone.else@shop.test"}');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select test.ok(jsonb_array_length(my_businesses()) = 1, 'when Abel changes that business owner email, the first owner no longer sees it');
 
 -- ===== terms of use, delete requests =====
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000004';

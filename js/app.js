@@ -43,6 +43,7 @@ import { APP } from './config.js';
 import { nightBar } from './views/nightly.js';
 import { helpBtn } from './views/delight.js';
 import { vWatch } from './views/watch.js';
+import { vMine, hasMany } from './views/mine.js';
 
 const LOCK_MIN = 10;              // lock the screen after 10 minutes without use
 let started = false, lastUse = Date.now();
@@ -52,6 +53,7 @@ const floor = u => !['kitchen', 'bar', 'event_lead', 'event'].includes(u.role), 
 const NAV = [
   ['today', 'Today', 'home', u => M.isMgr(u)],
   ['dash', 'Reports', 'dash', u => M.isMgr(u)],
+  ['mine', 'All my businesses', 'dash', u => u.role === 'owner' && hasMany()],
   ['sell', 'Sell', 'orders', till],
   ['tables', 'Tables', 'tables', floor, 'tables'],
   ['online', 'Online orders', 'online', till, 'online'],
@@ -166,7 +168,7 @@ function screen() {
   const u = A.user;
   if (!allowed(u, A.view)) A.view = floor(u) ? M.home() : u.role === 'event_lead' ? 'docs' : u.role === 'bar' ? 'bar' : 'kitchen';
   if (A.view === 'order' && !A.orderId && !document.querySelector('.ord')) { /* draft bill */ }
-  const v = { watch: vWatch, giftcards: vGiftCards, licence: vLicence, books: vBooks, taxes: vTaxes, giving: vGiving, members: vMembers, services: vServices, rentals: vRentals, production: vProduction, distributors: vDistributors, deliveries: vDeliveries, agent: vAgent, repairs: vRepairs, bookings: vBookings, gate: vGate, empties: vEmpties, nightcount: vNightCount, claims: vClaims, layaway: vLayaway, tailoring: vTailoring, more: vMore, today: vToday, tables: vTables, sell: vSell, order: vOrder, orders: vOrders, kitchen: () => vKitchen('kitchen'), bar: () => vKitchen('bar'), settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
+  const v = { mine: vMine, watch: vWatch, giftcards: vGiftCards, licence: vLicence, books: vBooks, taxes: vTaxes, giving: vGiving, members: vMembers, services: vServices, rentals: vRentals, production: vProduction, distributors: vDistributors, deliveries: vDeliveries, agent: vAgent, repairs: vRepairs, bookings: vBookings, gate: vGate, empties: vEmpties, nightcount: vNightCount, claims: vClaims, layaway: vLayaway, tailoring: vTailoring, more: vMore, today: vToday, tables: vTables, sell: vSell, order: vOrder, orders: vOrders, kitchen: () => vKitchen('kitchen'), bar: () => vKitchen('bar'), settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
   return shell(v());
 }
 

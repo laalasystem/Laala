@@ -24,6 +24,7 @@ import { billsDue } from './books.js';
 import { termsOk } from './records.js';
 import { storeApp } from './licence.js';
 import { watchSummary } from './watch.js';
+import { mineCard, refreshMine } from './mine.js';
 
 const MOMO = ['Orange Money', 'MTN MoMo'];
 const lastDays = n => { const out = [], t = new Date(M.today() + 'T12:00:00'); for (let i = n - 1; i >= 0; i--) { const d = new Date(t); d.setDate(t.getDate() - i); out.push(d.toISOString().slice(0, 10)); } return out; };
@@ -76,6 +77,7 @@ export function alerts() {
 const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 
 export function vToday() {
+  refreshMine();
   const d = M.today(), D = lastDays(7), s = summary(D), r = M.rate();
   const sales = s.perDay[s.perDay.length - 1][1], yest = s.perDay[s.perDay.length - 2][1];
   const count = s.paid.filter(o => dayKey(o.closed_at, M.settings().dayEnd) === d).length;
@@ -91,6 +93,7 @@ export function vToday() {
   return `<div class="today">
     <div class="hello"><div><span class="mut small">${esc(new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))}</span><h1>${greet()}, ${esc(first)}</h1></div></div>
     ${cheerCard()}
+    ${mineCard()}
     <div class="td-grid">
     <section class="card td-sales">
       <div class="td-row"><span class="td-lab">Sales today</span>${trend == null ? '' : `<span class="pill ${trend >= 0 ? 'up' : 'down'}">${trend >= 0 ? '▲' : '▼'} ${Math.abs(trend)}% vs yesterday</span>`}</div>
