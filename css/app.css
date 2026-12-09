@@ -686,3 +686,9 @@ div.lg{grid-template-columns:minmax(340px,40%) 1fr}
 .voice-hint{margin:6px 2px 10px;font-size:13px}
 .ord .srch{margin:10px 0}
 .ord .srch .search{margin:0}
+
+/* demo mode band */
+.demobar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin:0 22px 6px;padding:10px 14px;border-radius:12px;background:#EDE7FF;color:#3B2A82;font-size:13.5px;line-height:1.35}
+.demobar span{flex:1 1 240px}
+.su-demo{margin:14px 0 4px;font-size:14px}.su-demo summary{cursor:pointer;font-weight:700;color:var(--info)}
+@media (max-width:760px){.demobar{margin:0 12px 6px}}

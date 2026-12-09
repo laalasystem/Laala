@@ -12,7 +12,7 @@ import { lateMins } from './dash.js';
 import { shiftId } from './shifts.js';
 import { commissionFor } from './salon.js';
 import * as MOD from '../modules.js';
-import { taxSet, payeUsd } from '../tax.js';
+import { taxSet, payeUsd, nassUsd } from '../tax.js';
 
 const pad = n => String(n).padStart(2, '0');
 const thisMonth = () => new Date().toISOString().slice(0, 7);
@@ -46,7 +46,10 @@ export function calcPay(s, p) {
   const cm = commissionFor(s, p); r.comm = cm.comm; r.commN = cm.n; r.commSales = cm.sales; r.commPct = cm.pct;
   // PAYE: only when the owner switched on "Take PAYE out of pay" in Taxes → Tax rates
   r.paye = taxSet().payeOn ? Math.round(payeUsd(r.base + r.comm + r.bonus) * 100) / 100 : 0;
-  r.net = Math.round((r.base + r.comm + r.bonus - r.advances - r.deductions - r.late - r.paye) * 100) / 100;
+  // NASSCORP: only when switched on (Staff → Payroll, or Taxes → Tax rates). The worker's part comes out of pay;
+  // the employer's part is paid on top, to NASSCORP, with the worker's part.
+  const ns = nassUsd(r.base + r.comm + r.bonus); r.nass = ns.emp; r.nassEr = ns.er;
+  r.net = Math.round((r.base + r.comm + r.bonus - r.advances - r.deductions - r.late - r.paye - r.nass) * 100) / 100;
   return r;
 }
 const slip = (s, p) => S.all('payroll', x => x.staff_id === s.id && x.period === p)[0] || null;
@@ -56,7 +59,7 @@ function vPayroll() {
   const tot = rows.reduce((a, [, c, sl]) => a + (sl && sl.status === 'paid' ? Number(sl.net) : c.net), 0), paid = rows.filter(r => r[2] && r[2].status === 'paid').length;
   const missing = M.activeStaff().filter(s => !(Number(s.pay_rate) > 0) && s.pay_unit !== 'event' && !M.isEventRole(s.role));
   return `<div class="row" style="margin-bottom:12px;flex-wrap:wrap"><button class="btn" style="flex:none" data-act="tm_m" data-v="-1">‹</button><b style="flex:none;font-size:18px">${monthName(period)}</b><button class="btn" style="flex:none" data-act="tm_m" data-v="1" ${period >= thisMonth() ? 'disabled' : ''}>›</button><span></span>
-      <button class="btn" style="flex:none" data-act="tm_pdf">🖨 Payroll sheet</button></div>
+      ${paid ? `<button class="btn" style="flex:none" data-act="tm_sendall">💬 Send payslips (${paid})</button>` : ''}<button class="btn" style="flex:none" data-act="tm_pdf">🖨 Payroll sheet</button></div>
     <div class="cards3" style="margin-bottom:12px"><div class="card"><small class="mut">Total to pay</small><div class="big num">${usd(tot)}</div><span class="mut small">${lrd(tot * M.rate())} · ${staff.length} staff</span></div>
       <div class="card"><small class="mut">Paid</small><div class="big num">${paid} / ${staff.length}</div></div></div>
     ${missing.length ? `<div class="info">No pay rate yet for: ${missing.map(s => esc(s.name)).join(', ')}. Set it in Settings → Staff (rate per month, day or hour).</div>` : ''}
@@ -65,8 +68,39 @@ function vPayroll() {
         <td class="n">${usd(c.base)}${c.comm ? `<br><span class="small" style="color:var(--pay)">+${usd(c.comm)} commission</span>` : ''}</td><td class="n">${c.bonus ? usd(c.bonus) : '—'}</td><td class="n">${c.advances ? usd(c.advances) : '—'}</td><td class="n">${c.deductions ? usd(c.deductions) : '—'}</td>
         <td class="n"><b>${usd(sl && sl.status === 'paid' ? sl.net : c.net)}</b></td><td class="n">${sl && sl.status === 'paid' ? `<span class="tag green">paid</span><br><button class="btn sm ghost" data-act="tm_slip" data-id="${s.id}">Payslip</button>` : `<button class="btn sm go" data-act="tm_pay" data-id="${s.id}">Pay</button>`}</td></tr>`).join('') || '<tr><td colspan="10" class="mut">No staff with a pay rate yet.</td></tr>'}</tbody></table></div>
     <div class="card" style="margin-top:14px;max-width:560px"><h2>Lateness rule</h2><p class="mut small">Shift start times are set per person in Settings → Staff. Coming more than ${ps.grace} minutes after it counts as late.</p>
-      <div class="row"><label class="f" style="margin:0">Deduct per late arrival (US$, 0 = none)<input id="tm-late" type="number" inputmode="decimal" value="${esc(ps.late_fee)}" ${owner ? '' : 'disabled'}></label>${owner ? '<button class="btn" style="flex:none;align-self:flex-end" data-act="tm_rule">Save</button>' : ''}</div></div>`;
+      <div class="row"><label class="f" style="margin:0">Deduct per late arrival (US$, 0 = none)<input id="tm-late" type="number" inputmode="decimal" value="${esc(ps.late_fee)}" ${owner ? '' : 'disabled'}></label>${owner ? '<button class="btn" style="flex:none;align-self:flex-end" data-act="tm_rule">Save</button>' : ''}</div></div>
+    ${govCard(owner, rows)}`;
 }
+// NASSCORP and PAYE on payslips: switched on here or in Taxes → Tax rates (the same setting).
+function govCard(owner, rows) {
+  const t = taxSet(), dis = owner ? '' : 'disabled';
+  const nE = rows.reduce((a, [, c, sl]) => a + Number(sl && sl.status === 'paid' ? sl.nass || 0 : c.nass || 0), 0), nR = rows.reduce((a, [, c, sl]) => a + Number(sl && sl.status === 'paid' ? sl.nass_er || 0 : c.nassEr || 0), 0);
+  const pa = rows.reduce((a, [, c, sl]) => a + Number(sl && sl.status === 'paid' ? sl.paye || 0 : c.paye || 0), 0);
+  return `<div class="card" id="tm-gov" style="margin-top:14px;max-width:560px"><h2>NASSCORP and PAYE</h2>
+    <p class="mut small" style="margin-top:0">NASSCORP: the worker pays ${t.nassEmp}% of their pay, the business adds ${t.nassPen}% pension and ${t.nassInj}% work injury. PAYE is income tax on pay, with the LRA bands in Taxes → Tax rates.</p>
+    <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="tm-nass" style="width:auto" ${t.nassOn ? 'checked' : ''} ${dis}> Take NASSCORP out of pay on payslips</label>
+    <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="tm-paye" style="width:auto" ${t.payeOn ? 'checked' : ''} ${dis}> Take PAYE out of pay on payslips</label>
+    ${owner ? '<button class="btn" data-act="tm_gov">Save</button>' : ''}
+    ${nE || nR || pa ? `<table style="margin-top:12px"><tbody><tr><td>NASSCORP from workers' pay</td><td class="n">${usd(nE)}</td></tr><tr><td>NASSCORP the business adds</td><td class="n">${usd(nR)}</td></tr><tr><td><b>NASSCORP to pay for ${monthName(period)}</b></td><td class="n"><b>${usd(nE + nR)}</b><br><span class="mut small">${lrd((nE + nR) * M.rate())}</span></td></tr>${pa ? `<tr><td><b>PAYE to pay the LRA</b></td><td class="n"><b>${usd(pa)}</b><br><span class="mut small">${lrd(pa * M.rate())}</span></td></tr>` : ''}</tbody></table><p class="mut small">Both show in Taxes when the month is over, with the day to pay by.</p>` : ''}</div>`;
+}
+acts.tm_gov = async () => {
+  try { await Y.saveBusinessSettings({ ...M.settings(), tax: { ...(M.settings().tax || {}), nassOn: $('#tm-nass').checked, payeOn: $('#tm-paye').checked } }); M.log('Changed the tax rates', 'NASSCORP ' + ($('#tm-nass').checked ? 'on' : 'off') + ' · PAYE ' + ($('#tm-paye').checked ? 'on' : 'off')); toast('Saved'); render(); }
+  catch (e) { toast(navigator.onLine ? e.message : 'Connect to the internet to save'); }
+};
+// Every paid payslip of the month, one tap each to WhatsApp.
+acts.tm_sendall = () => {
+  const L = payable().map(s => [s, slip(s, period)]).filter(([, sl]) => sl && sl.status === 'paid');
+  openModal(`${mhead('Send payslips · ' + monthName(period))}<p class="mut small" style="margin-top:0">Tap each person to open WhatsApp with their payslip. People with no phone number get a PDF instead.</p>
+    <div class="list" id="tm-sl">${L.map(([s, sl]) => `<div class="li"><div class="grow"><b>${esc(s.name)}</b><br><span class="mut small">Net ${sl.currency === 'LRD' ? lrd(sl.net * M.rate()) : usd(sl.net)}${s.phone ? ' · ' + esc(s.phone) : ' · no phone number'}</span></div>
+      <button class="btn sm ${s.phone ? 'go' : ''}" data-act="tm_sendone" data-id="${s.id}">${s.phone ? 'WhatsApp' : 'PDF'}</button></div>`).join('')}</div>`);
+};
+acts.tm_sendone = async el => {
+  const s = S.get('staff', el.dataset.id), sl = slip(s, period); if (!sl) return;
+  if (!s.phone) return slipPdf(s, sl);
+  window.open('https://wa.me/' + waNumber(s.phone) + '?text=' + encodeURIComponent(slipText(s, sl)), '_blank');
+  el.textContent = '✓ Sent'; el.classList.remove('go');
+  M.log('Sent a payslip', s.name + ' · ' + monthName(period));
+};
 acts.tm_m = el => { period = shiftMonth(period, Number(el.dataset.v)); render(); };
 acts.tm_rule = async () => {
   try { await Y.saveBusinessSettings({ ...M.settings(), payroll: { ...pset(), late_fee: Math.max(0, parseFloat($('#tm-late').value) || 0) } }); toast('Saved'); render(); }
@@ -78,8 +112,9 @@ acts.tm_pay = el => {
     <table><tbody><tr><td>${s.pay_unit === 'month' ? 'Monthly pay' : s.pay_unit === 'day' ? c.days + ' day(s) × ' + usd(s.pay_rate) : c.hours + ' hour(s) × ' + usd(s.pay_rate)}</td><td class="n">${usd(c.base)}</td></tr>
     ${c.comm ? `<tr><td>+ Commission: ${c.commPct}% of ${usd(c.commSales)} (${c.commN} services)</td><td class="n">${usd(c.comm)}</td></tr>` : ''}
     ${c.bonus ? `<tr><td>+ Bonus</td><td class="n">${usd(c.bonus)}</td></tr>` : ''}${c.advances ? `<tr><td>− Advances already given</td><td class="n">−${usd(c.advances)}</td></tr>` : ''}
-    ${c.deductions ? `<tr><td>− Deductions</td><td class="n">−${usd(c.deductions)}</td></tr>` : ''}${c.late ? `<tr><td>− Late ${c.lateTimes} time(s)</td><td class="n">−${usd(c.late)}</td></tr>` : ''}${c.paye ? `<tr><td>− PAYE (tax, paid to the LRA)</td><td class="n" id="tp-paye">−${usd(c.paye)}</td></tr>` : ''}
+    ${c.deductions ? `<tr><td>− Deductions</td><td class="n">−${usd(c.deductions)}</td></tr>` : ''}${c.late ? `<tr><td>− Late ${c.lateTimes} time(s)</td><td class="n">−${usd(c.late)}</td></tr>` : ''}${c.paye ? `<tr><td>− PAYE (tax, paid to the LRA)</td><td class="n" id="tp-paye">−${usd(c.paye)}</td></tr>` : ''}${c.nass ? `<tr><td>− NASSCORP ${taxSet().nassEmp}% (social security)</td><td class="n" id="tp-nass">−${usd(c.nass)}</td></tr>` : ''}
     <tr><td><b>Net pay</b></td><td class="n"><b>${usd(c.net)}</b><br><span class="mut small">${lrd(c.net * M.rate())}</span></td></tr></tbody></table>
+    ${c.nassEr ? `<p class="mut small">The business also pays NASSCORP ${usd(c.nassEr)} on top (${taxSet().nassPen}% pension + ${taxSet().nassInj}% work injury). It is in Taxes with the worker's part.</p>` : ''}
     <div class="grid2" style="margin-top:12px"><label class="f">Paid by<select id="tp-m">${['Cash from the office / safe', 'Cash from the drawer', 'Orange Money', 'MTN MoMo', 'Bank transfer'].map(m => `<option>${m}</option>`).join('')}</select></label>
     <label class="f">Paid in<select id="tp-c"><option value="USD">US$ ${usd(c.net)}</option><option value="LRD">L$ ${lrd(c.net * M.rate())}</option></select></label></div>
     <label class="f">Note (optional)<input id="tp-n"></label>
@@ -87,15 +122,18 @@ acts.tm_pay = el => {
 };
 acts.tm_paygo = el => {
   const s = S.get('staff', el.dataset.id), c = calcPay(s, period), m = $('#tp-m').value, cur = $('#tp-c').value;
-  const row = S.save('payroll', Object.assign(slip(s, period) || { period, staff_id: s.id }, { staff_name: s.name, days: c.days, hours: c.hours, late_mins: c.lateMin, base: c.base, commission: c.comm || 0, bonus: c.bonus, advances: c.advances, deductions: c.deductions + c.late, paye: c.paye || 0, net: c.net, currency: cur, status: 'paid', paid_at: nowIso(), method: m, note: $('#tp-n').value.trim() || null }));
+  const row = S.save('payroll', Object.assign(slip(s, period) || { period, staff_id: s.id }, { staff_name: s.name, days: c.days, hours: c.hours, late_mins: c.lateMin, base: c.base, commission: c.comm || 0, bonus: c.bonus, advances: c.advances, deductions: c.deductions + c.late, paye: c.paye || 0, nass: c.nass || 0, nass_er: c.nassEr || 0, net: c.net, currency: cur, status: 'paid', paid_at: nowIso(), method: m, note: $('#tp-n').value.trim() || null }));
   if (m === 'Cash from the drawer') S.save('expenses', { day: M.today(), description: 'Salary ' + monthName(period) + ': ' + s.name, amount: cur === 'LRD' ? Math.round(c.net * M.rate()) : c.net, currency: cur, taken_by: s.name, given_by: A.user.name, shift_id: shiftId() });
   M.log('Paid salary', `${s.name} · ${monthName(period)} · ${usd(c.net)} · ${m}`);
   closeModal(); render(); sendSlip(s, row);
 };
 acts.tm_slip = el => { const s = S.get('staff', el.dataset.id); sendSlip(s, slip(s, period)); };
-function sendSlip(s, sl) {
-  const p = sl.period, msg = `*${M.bizName()}* — payslip for ${monthName(p)}\n\n${s.name}\nDays worked: ${sl.days} · hours: ${sl.hours}\nPay: ${usd(sl.base)}` + (Number(sl.commission) ? `\nCommission: +${usd(sl.commission)}` : '') + (Number(sl.bonus) ? `\nBonus: +${usd(sl.bonus)}` : '') + (Number(sl.advances) ? `\nAdvances: −${usd(sl.advances)}` : '') + (Number(sl.deductions) ? `\nDeductions: −${usd(sl.deductions)}` : '') +
+function slipText(s, sl) {
+  const p = sl.period; return `*${M.bizName()}* — payslip for ${monthName(p)}\n\n${s.name}\nDays worked: ${sl.days} · hours: ${sl.hours}\nPay: ${usd(sl.base)}` + (Number(sl.commission) ? `\nCommission: +${usd(sl.commission)}` : '') + (Number(sl.bonus) ? `\nBonus: +${usd(sl.bonus)}` : '') + (Number(sl.advances) ? `\nAdvances: −${usd(sl.advances)}` : '') + (Number(sl.deductions) ? `\nDeductions: −${usd(sl.deductions)}` : '') + (Number(sl.paye) ? `\nPAYE (tax): −${usd(sl.paye)}` : '') + (Number(sl.nass) ? `\nNASSCORP: −${usd(sl.nass)}` : '') +
     `\n*Net paid: ${sl.currency === 'LRD' ? lrd(sl.net * M.rate()) : usd(sl.net)}* (${sl.method})\n\nThank you for your work! 🙏`;
+}
+function sendSlip(s, sl) {
+  const msg = slipText(s, sl);
   sendMenu({ title: 'Payslip · ' + s.name, phone: s.phone, phoneLabel: "Staff member's WhatsApp number", message: msg, makePdf: () => slipPdf(s, sl) });
 }
 async function slipPdf(s, sl) {
@@ -108,8 +146,10 @@ async function slipPdf(s, sl) {
     ...(Number(sl.commission) ? [['Commission', '+' + usd(sl.commission)]] : []),
     ...items.map(x => [{ advance: 'Advance', bonus: 'Bonus', deduction: 'Deduction' }[x.kind] + ' · ' + x.day + (x.reason ? ' · ' + x.reason : ''), (x.kind === 'bonus' ? '+' : '−') + money(x.amount, x.currency)]),
     ...(Number(sl.deductions) > items.filter(x => x.kind === 'deduction').reduce((a, x) => a + toUsd(x.amount, x.currency), 0) + 0.004 ? [['Lateness', '−' + usd(Number(sl.deductions) - items.filter(x => x.kind === 'deduction').reduce((a, x) => a + toUsd(x.amount, x.currency), 0))]] : []),
-    ...(Number(sl.paye) ? [['PAYE (income tax paid to the LRA)', '−' + usd(sl.paye)]] : [])],
+    ...(Number(sl.paye) ? [['PAYE (income tax paid to the LRA)', '−' + usd(sl.paye)]] : []),
+    ...(Number(sl.nass) ? [['NASSCORP (social security, your part)', '−' + usd(sl.nass)]] : [])],
     { total: ['Net paid · ' + (sl.method || ''), sl.currency === 'LRD' ? lrd(sl.net * M.rate()) : usd(sl.net)] });
+  if (Number(sl.nass_er)) K.table(P, [{ h: 'Paid by the employer on top', w: 120 }, { h: 'Amount', w: 40, a: 'right' }], [['NASSCORP (pension and work injury)', usd(sl.nass_er)]]);
   K.signatures(P, ['Paid by', 'Received by ' + s.name]); K.finish(P);
   await saveBlob(P.output('blob'), 'Payslip ' + s.name + ' ' + sl.period + '.pdf', 'application/pdf');
 }

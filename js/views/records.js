@@ -12,7 +12,7 @@ const NAMES = { staff: 'Staff', devices: 'Devices', customers: 'Customers', supp
   rooms: 'Rooms', stays: 'Guest stays', documents: 'Invoices and quotes', expenses: 'Money out', cash_counts: 'Cash counts', rates: 'Exchange rates',
   stock_items: 'Stock', stock_moves: 'Stock moves', attendance: 'Clock in and out', activity_log: 'Activity log', events: 'Events', rewards: 'Rewards',
   club_messages: 'Club messages', feedback: 'Feedback', promos: 'Promotions', shifts: 'Shifts', purchases: 'Purchases', payroll: 'Staff pay',
-  staff_money: 'Staff advances', rota: 'Rota', tailoring_jobs: 'Tailoring', claims: 'Insurance claims', empties: 'Empties', night_counts: 'Night counts',
+  staff_money: 'Staff advances', rota: 'Rota', tailoring_jobs: 'Tailoring', claims: 'Insurance claims', empties: 'Empties', night_counts: 'Night counts', momo_checks: 'Mobile money checks', stock_checks: 'Stock checks',
   appointments: 'Appointments', serials: 'Serial numbers', repairs: 'Repairs', momo_tx: 'Mobile money', deliveries: 'Deliveries',
   production_runs: 'Production', rental_items: 'Rental items', rentals: 'Rentals', church_members: 'Members', pledges: 'Pledges', services: 'Services',
   expense_requests: 'Spending requests', bills: 'Bills', tax_payments: 'Tax payments' };

@@ -8,7 +8,7 @@ const $ = s => document.querySelector(s);
 const sb = window.__MOCK_SB__ || (SUPABASE_URL && SUPABASE_KEY && window.supabase
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'bd-admin' } }) : null);
 
-const V = { step: 'signin', err: '', note: '', busy: '', email: '', clients: [], edit: null, q: '', pays: [], reqs: [], plat: {}, f: 'all', rules: false };
+const V = { step: 'signin', err: '', note: '', busy: '', email: '', clients: [], edit: null, q: '', pays: [], reqs: [], plat: {}, f: 'all', rules: false, rs: [], rmap: {}, rsOpen: false, rsEdit: null };
 const PLANS = ['Trial', 'Starter', 'Business', 'Pro'];
 const usd = n => '$' + Number(n || 0).toFixed(2);
 const wa = p => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '231' + d.slice(1); return d; };
@@ -69,7 +69,7 @@ function consoleHtml() {
   const soon = act.filter(c => { const d = daysLeft(c.licence_until); return d != null && d >= 0 && d <= 7; }).length;
   const late = act.filter(c => { const d = daysLeft(c.licence_until); return d != null && d < 0; }).length;
   return `<div class="adm"><div class="adm-top"><img src="img/logo.jpg" alt=""><div><h1>${esc(APP.name)} clients</h1><span class="mut small">Signed in as ${esc(V.email)}</span></div><div class="sp"></div>
-    <button class="btn" data-act="rules">Prices and rules</button><button class="btn" data-act="reload">Refresh</button><button class="btn" data-act="out">Sign out</button></div>
+    <button class="btn" data-act="rsopen">Resellers${V.rs.some(r => Number(r.owed) > 0) ? ' · ' + usd(V.rs.reduce((a, r) => a + Number(r.owed), 0)) + ' to pay' : ''}</button><button class="btn" data-act="rules">Prices and rules</button><button class="btn" data-act="reload">Refresh</button><button class="btn" data-act="out">Sign out</button></div>
     <div class="stats"><div class="card"><small class="mut">Clients</small><div class="big num">${V.clients.length}</div></div>
       <div class="card"><small class="mut">Active</small><div class="big num">${act.length}</div></div>
       <div class="card"><small class="mut">Licence ends this week</small><div class="big num">${soon}</div></div>
@@ -86,14 +86,14 @@ function consoleHtml() {
     <div class="row" style="margin-bottom:12px"><input id="a-q" placeholder="Search by name, email or phone" value="${esc(V.q)}" data-in="q"><button class="btn pri" style="flex:none" data-act="new">+ Add a client</button></div>
     <div class="card" style="padding:6px 10px;overflow-x:auto"><table><thead><tr><th>Business</th><th>Type</th><th>Plan</th><th>Paid until</th><th>Owner</th><th>Last used</th></tr></thead><tbody>
     ${L.length ? L.map(c => `<tr class="click" data-act="open" data-id="${c.id}"><td><b>${esc(c.name)}</b>${c.contact_phone ? '<br><span class="mut small">' + esc(c.contact_phone) + '</span>' : ''}</td>
-      <td>${esc((TYPES[c.type] || {}).label || c.type)}</td><td>${esc(c.plan || '—')}${c.billing && c.plan !== 'Trial' ? '<br><span class="mut small">' + (c.billing === 'annual' ? 'Annual' : 'Monthly') + (c.price_monthly != null ? ' · ' + usd(c.price_monthly) + '/mo' : '') + '</span>' : ''}${c.addons && Object.keys(c.addons).length ? '<br><span class="mut small">+ ' + esc(addonText(c.addons, c.gift_addons)) + '</span>' : ''}${c.devices != null && c.devices_used > c.devices ? `<br><span class="tag red">${c.devices_used} devices, plan allows ${c.devices}</span>` : ''}${c.founding ? '<br><span class="tag blue">Founding</span>' : ''}${c.discount && Number(c.discount.pct) && !c.founding ? '<br><span class="tag">' + c.discount.pct + '% off</span>' : ''}${c.pending ? '<br><span class="tag gold">payment to check</span>' : ''}</td>
+      <td>${esc((TYPES[c.type] || {}).label || c.type)}${V.rmap[c.id] ? '<br><span class="tag">via ' + esc(V.rmap[c.id]) + '</span>' : ''}</td><td>${esc(c.plan || '—')}${c.billing && c.plan !== 'Trial' ? '<br><span class="mut small">' + (c.billing === 'annual' ? 'Annual' : 'Monthly') + (c.price_monthly != null ? ' · ' + usd(c.price_monthly) + '/mo' : '') + '</span>' : ''}${c.addons && Object.keys(c.addons).length ? '<br><span class="mut small">+ ' + esc(addonText(c.addons, c.gift_addons)) + '</span>' : ''}${c.devices != null && c.devices_used > c.devices ? `<br><span class="tag red">${c.devices_used} devices, plan allows ${c.devices}</span>` : ''}${c.founding ? '<br><span class="tag blue">Founding</span>' : ''}${c.discount && Number(c.discount.pct) && !c.founding ? '<br><span class="tag">' + c.discount.pct + '% off</span>' : ''}${c.pending ? '<br><span class="tag gold">payment to check</span>' : ''}</td>
       <td>${esc(c.licence_until || '—')}<br>${statusTag(c)}${c.contact_phone && (soonOf(c) || c.state === 'grace' || c.state === 'readonly') ? `<br><a class="small" target="_blank" rel="noopener" href="https://wa.me/${wa(c.contact_phone)}?text=${encodeURIComponent(reminder(c))}" data-act="nop">WhatsApp reminder</a>` : ''}</td>
       <td>${esc(c.owner_email || '')}<br>${c.owner_joined ? `<span class="tag green">Joined · ${c.logins} login${c.logins === 1 ? '' : 's'}</span>` : '<span class="tag gold">Not signed up yet</span>'}</td>
       <td class="small">${c.last_used ? esc(new Date(c.last_used).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })) : '<span class="mut">never</span>'}</td></tr>`).join('')
       : `<tr><td colspan="6" class="mut" style="padding:20px">${V.clients.length ? 'No client matches.' : 'No clients yet. Tap “Add a client”.'}</td></tr>`}
     </tbody></table></div>
     <p class="mut small" style="margin-top:14px">You see each client's plan and licence only. Their sales, stock and money stay private to them.</p>
-    ${V.edit ? formHtml() : ''}${V.rules ? rulesHtml() : ''}</div>`;
+    ${V.edit ? formHtml() : ''}${V.rules ? rulesHtml() : ''}${V.rsOpen ? resellersHtml() : ''}</div>`;
 }
 
 function formHtml() {
@@ -108,6 +108,7 @@ function formHtml() {
       <label class="f">Pays<select id="c-billing"><option value="monthly" ${c.billing !== 'annual' ? 'selected' : ''}>Monthly</option><option value="annual" ${c.billing === 'annual' ? 'selected' : ''}>Annually</option></select></label>
       <label class="f">Paid until<input id="c-until" type="date" value="${esc(c.licence_until || '')}"></label>
       ${isNew ? '' : `<label class="f">Status<select id="c-status"><option value="active" ${c.status !== 'suspended' ? 'selected' : ''}>Active</option><option value="suspended" ${c.status === 'suspended' ? 'selected' : ''}>Suspended</option></select></label>`}
+      <label class="f">Reseller who brought them (their code)<input id="c-rs" value="${esc(V.rmap[c.id] || c.reseller || '')}" placeholder="e.g. AG-MOSES" style="text-transform:uppercase"></label>
       <label class="f">Referred by (another client's code)<input id="c-ref" value="${esc(c.referred_by || '')}" placeholder="e.g. 7F3A2C" style="text-transform:uppercase"></label>
       <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="c-found" style="width:auto" ${c.founding || (isNew && V.clients.filter(x => x.founding).length < (V.plat.founding_limit ?? 50)) ? 'checked' : ''}> Founding client (${V.plat.founding_pct ?? 30}% off for life)</label></div>
     ${isNew ? '' : `<p class="mut small" style="margin:-6px 0 10px">Their referral code: <b>${esc(c.ref_code || '')}</b>${c.discount && Number(c.discount.pct) ? ' · discount now ' + c.discount.pct + '% (' + esc(c.discount.why) + ')' : ''}</p>`}
@@ -119,6 +120,22 @@ function formHtml() {
     <label class="f">Notes (only you see these)<textarea id="c-notes" rows="2">${esc(c.notes || '')}</textarea></label>
     ${isNew ? '' : `<div class="info">To start, the owner opens <b>${esc(appUrl())}</b>, taps <b>“Create your login”</b> and uses <b>${esc(c.owner_email || '')}</b>.</div>`}
     <button class="btn pri block lg" data-act="save">${isNew ? 'Add client' : 'Save changes'}</button></div></div>`;
+}
+// ---------- resellers: agents who sign up clients and earn a cut ----------
+function resellersHtml() {
+  const r = V.rsEdit, f = (id, l, v, t = 'text', extra = '') => `<label class="f">${l}<input id="rs-${id}" type="${t}" value="${esc(v ?? '')}" ${extra}></label>`;
+  return `<div class="ov"><div class="box wide" role="dialog" aria-modal="true"><div class="mh"><h2>Resellers</h2><button class="btn sm ghost" data-act="rsclose">Close</button></div>
+    <p class="mut small" style="margin-top:0">Agents who find clients for you. They sign in at <b>${esc(appUrl())}reseller.html</b> with the email you enter here, add new clients (who start on the free trial), and see what they earned. When a client's payment is confirmed, the reseller gets their % of it. You send them the money and mark it paid here.</p>
+    <table id="rs-list"><thead><tr><th>Reseller</th><th>Code</th><th>Cut</th><th>Clients</th><th>To pay</th><th></th></tr></thead><tbody>${V.rs.map(x => `<tr><td><b>${esc(x.name)}</b>${x.active ? '' : ' <span class="tag red">off</span>'}<br><span class="mut small">${esc(x.email)}${x.phone ? ' · ' + esc(x.phone) : ''}${x.joined ? '' : ' · not signed in yet'}</span></td>
+      <td style="white-space:nowrap"><b>${esc(x.code)}</b></td><td>${x.pct}%${x.months ? '<br><span class="mut small">first ' + x.months + ' months</span>' : ''}</td><td>${x.clients}<br><span class="mut small">${x.paying} paying</span></td>
+      <td><b>${usd(x.owed)}</b><br><span class="mut small">${usd(x.paid)} paid before</span></td>
+      <td style="text-align:right;white-space:nowrap"><button class="btn sm" data-act="rsedit" data-id="${x.id}">Edit</button>${Number(x.owed) > 0 ? ` <button class="btn sm go" data-act="rspay" data-id="${x.id}">Mark paid</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">No resellers yet.</td></tr>'}</tbody></table>
+    <h3>${r && r.id ? 'Edit ' + esc(r.name) : 'Add a reseller'}</h3><div class="grid2">
+      ${f('name', 'Name', r && r.name)}${f('email', 'Email (they sign in with it)', r && r.email, 'email')}${f('phone', 'Phone / WhatsApp', r && r.phone, 'tel')}${f('code', 'Their code (clients can give it)', r && r.code, 'text', 'placeholder="e.g. AG-MOSES" style="text-transform:uppercase"')}
+      ${f('pct', 'Their cut, % of what each client pays', r ? r.pct : 20, 'number', 'min="0" max="100"')}${f('months', 'Only for the first … months of each client (empty = always)', r && r.months, 'number', 'min="1"')}
+      ${f('payto', 'Pay them by (Orange / MTN number)', r && r.pay_to, 'tel')}
+      <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="rs-active" style="width:auto" ${!r || r.active ? 'checked' : ''}> Active</label></div>
+    <div class="row">${r && r.id ? '<button class="btn" data-act="rsnew">Cancel</button>' : ''}<button class="btn pri" data-act="rssave">${r && r.id ? 'Save' : 'Add reseller'}</button></div></div></div>`;
 }
 function rulesHtml() {
   const s = V.plat, pr = s.prices || {}, f = (id, l, v, t = 'number') => `<label class="f">${l}<input id="r-${id}" type="${t}" value="${esc(v ?? '')}"></label>`;
@@ -236,6 +253,20 @@ const acts = {
     try { await rpc('admin_reject_payment', { p_id: p.id, p_note: why }); toast('Marked as not received'); await load(); } catch (e) { toast(e.message); }
   },
   rules: () => { V.rules = true; draw(); },
+  rsopen: () => { V.rsOpen = true; V.rsEdit = null; draw(); },
+  rsclose: () => { V.rsOpen = false; draw(); },
+  rsnew: () => { V.rsEdit = null; draw(); },
+  rsedit: el => { V.rsEdit = { ...V.rs.find(x => x.id === el.dataset.id) }; draw(); },
+  async rssave() {
+    const v = id => $('#rs-' + id).value.trim();
+    const p = { id: V.rsEdit && V.rsEdit.id || '', name: v('name'), email: v('email'), phone: v('phone'), code: v('code'), pct: Number(v('pct')), months: v('months'), pay_to: v('payto'), active: $('#rs-active').checked };
+    try { await rpc('admin_save_reseller', { p }); toast(p.id ? 'Saved' : 'Reseller added. Tell them to sign in at ' + appUrl() + 'reseller.html with ' + p.email); V.rsEdit = null; await load(); } catch (e) { toast(e.message); }
+  },
+  async rspay(el) {
+    const x = V.rs.find(r => r.id === el.dataset.id), ref = prompt(`You sent ${usd(x.owed)} to ${x.name}${x.pay_to ? ' (' + x.pay_to + ')' : ''}? Type the transaction ID of the money you sent:`);
+    if (ref == null) return;
+    try { const t = await rpc('admin_pay_reseller', { p_id: x.id, p_ref: ref }); toast(usd(t) + ' marked paid to ' + x.name); await load(); } catch (e) { toast(e.message); }
+  },
   rclose: () => { V.rules = false; draw(); },
   async rsave() {
     const n = id => Number($('#r-' + id).value), prices = {};
@@ -256,10 +287,13 @@ const acts = {
     const p = readForm();
     if (!p.name) return toast('Enter the business name');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.owner_email)) return toast("Enter the owner's email");
+    { const rc = (($('#c-rs') || {}).value || '').trim().toUpperCase(); if (rc && !V.rs.some(r => r.code === rc)) return toast('No reseller has the code ' + rc); }
     try {
       const { ad, gifts } = readAddons(), same = (x, y) => JSON.stringify(Object.entries(x).sort()) === JSON.stringify(Object.entries(y || {}).sort());
       if (V.edit.id) await rpc('admin_update_client', { p_id: V.edit.id, p });
       const id = V.edit.id || await rpc('admin_create_client', { p });
+      const rsCode = ($('#c-rs') || {}).value ? $('#c-rs').value.trim().toUpperCase() : '';
+      if (rsCode !== (V.rmap[id] || '')) await rpc('admin_set_reseller', { p_id: id, p_code: rsCode });
       if (V.edit.id ? !same(ad, V.edit.addons) || !same(gifts, V.edit.gift_addons) : Object.keys(ad).length) await rpc('admin_set_addons', { p_id: id, p_addons: ad, p_gifts: gifts });
       toast(V.edit.id ? 'Saved' : 'Client added. Tell the owner to create their login with ' + p.owner_email);
       V.edit = null; await load();
@@ -281,7 +315,7 @@ async function enter() {
   } catch (e) { V.busy = ''; V.step = 'signin'; V.err = e.message; draw(); }
 }
 async function load() {
-  try { [V.clients, V.pays, V.plat, V.reqs] = await Promise.all([rpc('admin_list_clients'), rpc('admin_list_payments'), rpc('admin_platform'), rpc('admin_list_requests')]); V.clients = V.clients || []; V.reqs = V.reqs || []; V.pays = V.pays || []; V.plat = V.plat || {}; } catch (e) { toast(e.message); }
+  try { [V.clients, V.pays, V.plat, V.reqs, V.rs, V.rmap] = await Promise.all([rpc('admin_list_clients'), rpc('admin_list_payments'), rpc('admin_platform'), rpc('admin_list_requests'), rpc('admin_list_resellers').catch(() => []), rpc('admin_client_resellers').catch(() => ({}))]); V.rs = V.rs || []; V.rmap = V.rmap || {}; V.clients = V.clients || []; V.reqs = V.reqs || []; V.pays = V.pays || []; V.plat = V.plat || {}; } catch (e) { toast(e.message); }
   draw();
 }
 

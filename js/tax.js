@@ -15,6 +15,10 @@ export const TAX_DEFAULTS = {
   cit: 25,              // income tax on yearly profit, %
   payeOn: false,        // take PAYE out of staff pay on the payslip
   bands: [[70000, 0], [200000, 5], [800000, 15], [null, 25]],   // yearly L$ bands for PAYE
+  nassOn: false,        // NASSCORP social security on payslips
+  nassEmp: 4,           // % taken out of the worker's pay (pension)
+  nassPen: 4,           // % the employer pays on top for the pension
+  nassInj: 2,           // % the employer pays on top for work injury
   dueDay: 10,           // GST and PAYE: pay by this day of the next month
   presDays: 15,         // presumptive tax: days after the quarter ends
   yearMonths: 3,        // yearly return: months after the year ends
@@ -33,6 +37,12 @@ export function payeLrd(monthLrd, t = taxSet()) {
   return Math.round(tax / 12);
 }
 export const payeUsd = (grossUsd, r = M.rate()) => payeLrd(grossUsd * r) / r;
+// NASSCORP on one month's pay (US$): what comes out of the worker's pay, and what the employer adds.
+export function nassUsd(grossUsd, t = taxSet()) {
+  if (!t.nassOn) return { emp: 0, er: 0 };
+  const g = Math.max(0, Number(grossUsd) || 0), c = v => Math.round(g * (Number(v) || 0)) / 100;
+  return { emp: c(t.nassEmp), er: Math.round((c(t.nassPen) + c(t.nassInj)) * 100) / 100 };
+}
 
 // GST or VAT in force on a day.
 export function salesTax(day, t = taxSet()) {
@@ -53,7 +63,7 @@ export const quarterOf = ym => { const [y, m] = ym.split('-').map(Number); retur
 export const quarterMonths = q => { const [y, n] = q.split('-Q').map(Number); return [1, 2, 3].map(i => `${y}-${String((n - 1) * 3 + i).padStart(2, '0')}`); };
 export function dueOf(kind, period, t = taxSet()) {
   const pad = n => String(n).padStart(2, '0');
-  if (kind === 'gst' || kind === 'paye') return addMonths(period, 1) + '-' + pad(Math.min(28, Number(t.dueDay) || 10));
+  if (kind === 'gst' || kind === 'paye' || kind === 'nass') return addMonths(period, 1) + '-' + pad(Math.min(28, Number(t.dueDay) || 10));
   if (kind === 'pres') { const last = quarterMonths(period)[2], d = new Date(addMonths(last, 1) + '-01T12:00:00Z'); d.setUTCDate(d.getUTCDate() + (Number(t.presDays) || 15) - 1); return iso(d); }
   if (kind === 'cit') { const d = new Date(Date.UTC(Number(period) + 1, Number(t.yearMonths) || 3, 0)); return iso(d); }
   return '';

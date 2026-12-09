@@ -10,6 +10,7 @@ import { $, esc, toast, uuid } from '../util.js';
 import { A, acts, inputs, render } from '../ui.js';
 import { COUNTRIES, countrySettings, applyCountry } from '../country.js';
 import { LANGS, setDeviceLang, current } from '../lang.js';
+import { DEMO_TYPES, startDemo } from '../demo.js';
 
 let step = 'signin', busy = '', err = '', note = '', email = '', agreed = false;
 const legal = `<a href="terms.html" target="_blank" rel="noopener">Terms of use</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy note</a>`;
@@ -48,6 +49,8 @@ export function vSetup() {
     ${up ? '<label class="f">Type the password again<input id="su-pw2" type="password" autocomplete="new-password" data-enter="su_signup"></label>' : ''}
     ${up ? `<label class="small su-agree"><input id="su-terms" type="checkbox" ${agreed ? 'checked' : ''}> <span>I have read and accept the ${legal}.</span></label>` : ''}
     <button class="btn pri block lg" data-act="${up ? 'su_signup' : 'su_signin'}">${up ? 'Create login' : 'Sign in'}</button>
+    ${up ? '' : `<details class="su-demo" id="su-demo"><summary>Just looking? See a demo with sample data</summary><p class="mut small">Pick a type of business. Nothing is saved online; leave the demo any time.</p>
+      <div class="chips" style="flex-wrap:wrap">${DEMO_TYPES.map(k => `<button class="chip" data-act="su_demo" data-v="${k}">${esc(MOD.TYPES[k].label)}</button>`).join('')}</div></details>`}
     <p class="small su-switch">${up ? 'Already have a login? <a href="#" data-act="su_mode" data-v="signin">Sign in</a>' : 'First time here? <a href="#" data-act="su_mode" data-v="signup">Create your login</a>'}</p>`);
   }
   if (step === 'terms') return wrap(`<h2>Terms of use</h2>
@@ -73,6 +76,7 @@ export function vSetup() {
 }
 
 acts.su_eye = el => { const i = document.getElementById(el.dataset.id); if (!i) return; const show = i.type === 'password'; i.type = show ? 'text' : 'password'; el.textContent = show ? 'Hide' : 'Show'; el.setAttribute('aria-pressed', show); el.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); i.focus(); };
+acts.su_demo = el => startDemo(el.dataset.v);
 acts.su_devname = el => { const i = $('#su-dev'); if (i) { i.value = el.dataset.v; i.focus(); } };
 acts.su_mode = (el, ev) => { ev && ev.preventDefault(); step = el.dataset.v; err = ''; note = ''; email = ($('#su-email') || {}).value || email; render(); };
 

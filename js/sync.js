@@ -13,12 +13,18 @@ import * as Lite from './lite.js';
 export const TABLES = ['staff', 'devices', 'customers', 'suppliers', 'categories', 'menu_items', 'floor_tables',
   'orders', 'order_items', 'payments', 'kitchen_tickets', 'reservations', 'rooms', 'stays', 'documents',
   'expenses', 'cash_counts', 'rates', 'stock_items', 'stock_moves', 'attendance', 'activity_log', 'events', 'rewards', 'club_messages', 'feedback', 'promos',
-  'shifts', 'purchases', 'payroll', 'staff_money', 'rota', 'tailoring_jobs', 'claims', 'empties', 'night_counts', 'appointments', 'serials', 'repairs', 'momo_tx', 'deliveries', 'production_runs', 'rental_items', 'rentals', 'church_members', 'pledges', 'services', 'expense_requests', 'bills', 'tax_payments', 'gift_cards', 'gift_card_uses', 'points_moves'];
+  'shifts', 'purchases', 'payroll', 'staff_money', 'rota', 'tailoring_jobs', 'claims', 'empties', 'night_counts', 'appointments', 'serials', 'repairs', 'momo_tx', 'deliveries', 'production_runs', 'rental_items', 'rentals', 'church_members', 'pledges', 'services', 'expense_requests', 'bills', 'tax_payments', 'gift_cards', 'gift_card_uses', 'points_moves', 'momo_checks', 'stock_checks'];
 
 export const status = { syncing: false, last: 0, error: '', online: navigator.onLine };
+// Demo mode (sample data): nothing goes online.
+const demo = () => { try { return !!localStorage.getItem('bd-demo'); } catch (e) { return false; } };
+const DEMO_ERR = { message: 'Not in the demo' };
+const demoQuery = () => { const q = new Proxy(function () {}, { get: (o, k) => k === 'then' ? (ok => ok({ data: null, error: DEMO_ERR })) : () => q, apply: () => q }); return q; };
+const DEMO_SB = { rpc: async () => ({ data: null, error: DEMO_ERR }), from: () => demoQuery(), auth: { getSession: async () => ({ data: { session: null } }), signOut: async () => ({}), signInWithPassword: async () => ({ error: DEMO_ERR }), signUp: async () => ({ error: DEMO_ERR }) } };
 let sb = null, live = null, timer = null;
 
 export function client() {
+  if (demo()) return DEMO_SB;
   if (window.__MOCK_SB__) return window.__MOCK_SB__;            // used by automated tests only
   if (!sb && window.supabase) sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: { persistSession: true, autoRefreshToken: true, storageKey: 'bd-auth' },
@@ -159,6 +165,7 @@ async function pull() {
   if (!Lite.isOn() || Date.now() - lastInfo > 600000) { lastInfo = Date.now(); await licenceInfo(); }
 }
 export async function licenceInfo() {
+  if (demo()) return;
   try { const r = await client().rpc('licence_info'); if (!r.error && r.data) await S.setMeta('licenceInfo', r.data); } catch (e) {}
   await myRequests();
 }
@@ -178,6 +185,7 @@ function startLive() {
 // also download, unless the last download was 2 minutes ago or more.
 let lastPull = 0;
 export async function run(force) {
+  if (demo()) { status.error = ''; S.emit('sync'); return; }
   status.online = navigator.onLine;
   if (status.syncing || !status.online) { S.emit('sync'); return; }
   status.syncing = true; S.emit('sync');
@@ -196,6 +204,7 @@ export async function run(force) {
 }
 
 export function start() {
+  if (demo()) return;
   S.ctx.kick = debounce(run, 700);
   addEventListener('online', () => { status.online = true; run(); });
   addEventListener('offline', () => { status.online = false; S.emit('sync'); });
@@ -225,6 +234,7 @@ export async function firstPull(onStep) {
 
 export async function saveBusinessSettings(settings) {
   const b = S.meta.business; if (!b) throw new Error('Not set up');
+  if (demo()) { await S.setMeta('business', { ...b, settings }); return; }
   const { data, error } = await client().from('businesses').update({ settings }).eq('id', b.id).select();
   if (error) throw new Error(error.message);
   if (!data || !data.length) throw new Error('Only the owner login can change these settings');

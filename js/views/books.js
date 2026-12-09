@@ -62,7 +62,8 @@ export function profitLoss(D) {
     costs[k] = (costs[k] || 0) + toUsd(e.amount, e.currency, M.rateOn(e.day));   // L$ costs at that day's rate, so past months do not change when the rate moves
   }
   const slips = S.all('payroll', x => months.includes(x.period) && x.status === 'paid');
-  const staff = slips.reduce((a, x) => a + Number(x.base || 0) + Number(x.commission || 0) + Number(x.bonus || 0), 0);
+  // staff pay, plus what the business adds for NASSCORP (the worker's part is inside their pay)
+  const staff = slips.reduce((a, x) => a + Number(x.base || 0) + Number(x.commission || 0) + Number(x.bonus || 0) + Number(x.nass_er || 0), 0);
   if (staff) costs['Staff pay'] = staff;
   const costRows = Object.entries(costs).sort((a, b) => b[1] - a[1]);
   const costTot = costRows.reduce((a, x) => a + x[1], 0);

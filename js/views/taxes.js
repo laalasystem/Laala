@@ -21,7 +21,7 @@ function readSlip(file, max = 1000) {
   });
 }
 
-const KIND = { gst: 'GST', paye: 'PAYE (tax on staff pay)', pres: 'Advance tax (presumptive)', cit: 'Yearly income tax' };
+const KIND = { gst: 'GST', paye: 'PAYE (tax on staff pay)', nass: 'NASSCORP (social security)', pres: 'Advance tax (presumptive)', cit: 'Yearly income tax' };
 const thisMonth = () => M.today().slice(0, 7);
 const r0 = v => Math.round(v);
 const paidRow = (kind, period) => S.all('tax_payments', x => x.kind === kind && x.period === period && !x.void)[0] || null;
@@ -35,6 +35,15 @@ function gstItem(ym, t, r) {
     workings: [['Sales in ' + monthName(ym), usd(base) + ' = ' + lrd(base * r)], [st.name + ' rate', st.pct + '%'],
       [t.included ? 'Your prices include it, so the tax is' : 'Added on top of prices', t.included ? `${lrd(base * r)} × ${st.pct} ÷ ${100 + st.pct}` : `${lrd(base * r)} × ${st.pct}%`]],
     steps: [`Fill the ${st.name} return on the LRA form (or LITAS online) for ${monthName(ym)}: sales ${lrd(base * r)}, tax ${lrd(amt * r)}.`, 'Pay the tax at an LRA-approved bank with your TIN.', 'Keep the bank slip and mark it paid here with a photo.'] };
+}
+// NASSCORP: the workers' part taken out of pay plus the employer's part, from the paid payslips of the month.
+function nassItem(ym, r) {
+  const t = taxSet(), rows = S.all('payroll', x => x.period === ym && x.status === 'paid' && (Number(x.nass) || Number(x.nass_er)));
+  const emp = rows.reduce((a, x) => a + Number(x.nass || 0), 0), er = rows.reduce((a, x) => a + Number(x.nass_er || 0), 0);
+  return { kind: 'nass', period: ym, months: [ym], title: `NASSCORP · ${monthName(ym)}`, amountUsd: emp + er, staff: rows.length,
+    workings: rows.length ? [...rows.map(x => [esc(x.staff_name) + ': pay ' + lrd((Number(x.base || 0) + Number(x.commission || 0) + Number(x.bonus || 0)) * r), 'worker ' + lrd(Number(x.nass || 0) * r) + ' + business ' + lrd(Number(x.nass_er || 0) * r)]),
+      ['Workers\' part (' + t.nassEmp + '%)', lrd(emp * r)], ['Business part (' + t.nassPen + '% pension + ' + t.nassInj + '% work injury)', lrd(er * r)]] : [['No NASSCORP on payslips this month', '—']],
+    steps: [`Fill the NASSCORP monthly contribution form for ${monthName(ym)} with each worker's pay and contribution.`, 'Pay at the NASSCORP office or an approved bank, with your employer number.', 'Keep the receipt and mark it paid here with a photo.'] };
 }
 function payeItem(ym, r) {
   const people = new Map();
@@ -69,6 +78,7 @@ export function taxItems() {
     const ym = addMonths(tm, -i);
     if (t.gstOn) out.push(gstItem(ym, t, r));
     out.push(payeItem(ym, r));
+    out.push(nassItem(ym, r));
   }
   let q = quarterOf(tm);
   for (let i = 0; i < 3; i++) { out.push(presItem(q, t, r)); q = quarterOf(addMonths(quarterMonths(q)[0], -1)); }
@@ -149,9 +159,11 @@ function vRates(t) {
       <h2>Advance (presumptive) and income tax</h2><div class="grid2">
       <label class="f">Business size<select id="tr-size" ${dis}><option value="small">Small (sales under L$3 million a year)</option><option value="medium" ${t.size !== 'small' ? 'selected' : ''}>Medium or large</option></select></label>
       ${num('presSmall', 'Advance tax, small %')}${num('presMedium', 'Advance tax, medium/large %')}${num('cit', 'Income tax on profit %')}</div>
+      <h2>NASSCORP (social security)</h2>${chk('nassOn', 'Take NASSCORP out of staff pay on payslips')}
+      <div class="grid2">${num('nassEmp', 'Worker pays % of pay')}${num('nassPen', 'Business adds, pension %')}${num('nassInj', 'Business adds, work injury %')}</div>
       <h2>PAYE (tax on staff pay)</h2>${chk('payeOn', 'Take PAYE out of staff pay on payslips')}
       <label class="f">Yearly pay bands (L$ up to, %) one per line, last line “over” <textarea id="tr-bands" rows="4" ${dis}>${t.bands.map(([a, p]) => (a == null ? 'over' : a) + ', ' + p).join('\n')}</textarea></label>
-      <h2>Due dates</h2><div class="grid2">${num('dueDay', 'GST and PAYE: day of the next month', '1')}${num('presDays', 'Advance tax: days after the quarter', '1')}${num('yearMonths', 'Yearly return: months after the year', '1')}
+      <h2>Due dates</h2><div class="grid2">${num('dueDay', 'GST, PAYE and NASSCORP: day of the next month', '1')}${num('presDays', 'Advance tax: days after the quarter', '1')}${num('yearMonths', 'Yearly return: months after the year', '1')}
       <label class="f">Rates checked with the LRA on<input id="tr-checked" type="date" value="${esc(t.checked || '')}" ${dis}></label></div>
       ${owner ? '<div class="row" style="margin-top:12px"><button class="btn" data-act="tr_reset">Back to LRA rates</button><button class="btn pri" data-act="tr_save">Save</button></div>' : '<p class="mut small">Only the owner can change tax rates.</p>'}</div>`;
 }
@@ -164,6 +176,6 @@ acts.tr_save = () => {
   const bands = v('bands').split('\n').map(l => l.split(',').map(x => x.trim())).filter(x => x[0] && x[1] != null).map(([a, p]) => [/over|^$/i.test(a) ? null : parseFloat(a.replace(/[^\d.]/g, '')), parseFloat(p) || 0]);
   if (!bands.length || bands[bands.length - 1][0] != null) return toast('The last PAYE line must start with “over”');
   saveTax({ gstOn: c('gstOn'), included: c('included'), vatOn: c('vatOn'), gst: n('gst'), vat: n('vat'), vatFrom: v('vatFrom') || TAX_DEFAULTS.vatFrom, size: v('size'),
-    presSmall: n('presSmall'), presMedium: n('presMedium'), cit: n('cit'), payeOn: c('payeOn'), bands, dueDay: n('dueDay') || 10, presDays: n('presDays') || 15, yearMonths: n('yearMonths') || 3, checked: v('checked') || '' });
+    presSmall: n('presSmall'), presMedium: n('presMedium'), cit: n('cit'), payeOn: c('payeOn'), bands, nassOn: c('nassOn'), nassEmp: n('nassEmp'), nassPen: n('nassPen'), nassInj: n('nassInj'), dueDay: n('dueDay') || 10, presDays: n('presDays') || 15, yearMonths: n('yearMonths') || 3, checked: v('checked') || '' });
 };
 acts.tr_reset = () => saveTax({});

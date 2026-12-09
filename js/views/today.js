@@ -25,6 +25,7 @@ import { termsOk } from './records.js';
 import { storeApp } from './licence.js';
 import { watchSummary } from './watch.js';
 import { mineCard, refreshMine } from './mine.js';
+import { momoAlerts, stockAlerts, expiryAlerts } from './checks.js';
 
 const MOMO = ['Orange Money', 'MTN MoMo'];
 const lastDays = n => { const out = [], t = new Date(M.today() + 'T12:00:00'); for (let i = n - 1; i >= 0; i--) { const d = new Date(t); d.setDate(t.getDate() - i); out.push(d.toISOString().slice(0, 10)); } return out; };
@@ -68,6 +69,7 @@ export function alerts() {
     const dirty = S.all('rooms', r => r.active !== false && r.housekeeping === 'dirty' && !S.all('stays', s => s.room_id === r.id && !s.checked_out_at).length);
     if (dirty.length) out.push({ kind: 'info', title: `${dirty.length} room${dirty.length === 1 ? '' : 's'} to clean`, body: dirty.slice(0, 5).map(r => r.name).join(', '), go: 'rooms' });
   }
+  if (M.isMgr(A.user)) out.push(...momoAlerts(), ...stockAlerts(), ...expiryAlerts());
   if (A.user && A.user.role === 'owner') { const fl = watchSummary([M.today()]); if (fl.length) out.push({ kind: fl.some(f => f.bad) ? 'bad' : 'warn', title: `Owner watch: ${fl.length} thing${fl.length === 1 ? '' : 's'} to check today`, body: fl.slice(0, 2).map(f => f.text).join(', ') + (fl.length > 2 ? '…' : ''), go: 'watch' }); }
   const errs = (S.meta.syncErrors || []).length;
   if (errs) out.push({ kind: 'bad', title: 'Some changes could not upload', body: errs + ' change(s). Open Settings → Device & sync.', go: 'settings' });

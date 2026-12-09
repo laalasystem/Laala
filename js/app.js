@@ -43,12 +43,15 @@ import { APP } from './config.js';
 import { nightBar } from './views/nightly.js';
 import { helpBtn } from './views/delight.js';
 import { vWatch } from './views/watch.js';
+import { vChecks } from './views/checks.js';
 import { vMine, hasMany } from './views/mine.js';
 import { applyCountry } from './country.js';
 import * as Lang from './lang.js';
 import * as Lite from './lite.js';
 import { langButton } from './views/language.js';
 import { picked } from './views/login.js';
+import { isDemo, demoType, buildDemo, wipeDemoStore, startDemo, leaveDemo, DEMO_TYPES } from './demo.js';
+import { TYPES } from './modules.js';
 
 const LOCK_MIN = 10;              // lock the screen after 10 minutes without use
 let started = false, lastUse = Date.now();
@@ -87,6 +90,7 @@ const NAV = [
   ['nightcount', 'Night count', 'bar', u => M.isMgr(u) || u.role === 'bar', 'nightcount'],
   ['customers', 'Customers', 'customers', till],
   ['stock', 'Stock', 'stock', u => u.role !== 'server'],
+  ['checks', 'Checks', 'eye', u => M.isMgr(u)],
   ['money', 'Money', 'money', till],
   ['books', 'Books', 'book', u => M.isMgr(u), 'books'],
   ['taxes', 'Taxes', 'tax', u => M.isMgr(u) && !MOD.switched('church'), 'books'],
@@ -103,12 +107,15 @@ const allowed = (u, v) => v === 'more' ? true : v === 'order' ? floor(u) : (n =>
 const label = (v, l) => v === 'docs' && MOD.has('events') ? M.brand('bailey').name : v === 'orders' && !MOD.has('tables') ? 'Held sales' : l;
 
 function syncPill() {
+  if (isDemo()) return '<button class="sync" data-act="dm_bar" title="Demo: nothing is uploaded"><i></i><span>Demo</span></button>';
   const st = Y.status, n = S.pendingCount();
   const cls = !st.online ? 'off' : st.error ? 'err' : '';
   const txt = !st.online ? 'Offline' + (n ? ' · ' + n + ' waiting' : '') : st.error ? 'Sync problem' : st.syncing ? 'Saving…' : n ? n + ' uploading' : 'All saved';
   return `<button class="sync ${cls}" data-act="sh_sync" title="${esc(st.error || txt)}"><i></i><span>${txt}</span></button>`;
 }
-const offBar = () => Y.status.online ? '' : `<div class="offbar" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l20 20M8.5 16.5a5 5 0 017 0M5 12.5a10 10 0 015.2-2.8M19 12.5a10 10 0 00-2.2-1.6M12 20h.01"/></svg><span>No internet. Keep selling: everything is saved on this device and sends by itself later.</span></div>`;
+// Demo mode: a band on every screen, to change the business type or leave.
+const demoBar = () => isDemo() ? `<div class="demobar" role="status"><span><b>Demo with made-up data.</b> Try anything: nothing is real and nothing goes online.</span><button class="btn sm" data-act="dm_type">Other business type</button><button class="btn sm" data-act="dm_exit">Leave the demo</button></div>` : '';
+const offBar = () => isDemo() ? demoBar() : Y.status.online ? '' : `<div class="offbar" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l20 20M8.5 16.5a5 5 0 017 0M5 12.5a10 10 0 015.2-2.8M19 12.5a10 10 0 00-2.2-1.6M12 20h.01"/></svg><span>No internet. Keep selling: everything is saved on this device and sends by itself later.</span></div>`;
 
 // The five tabs at the bottom of a phone: Today, Sell, Stock, Money and More.
 const SELLISH = ['sell', 'tables', 'order', 'orders', 'online'];
@@ -175,7 +182,7 @@ function screen() {
   const u = A.user;
   if (!allowed(u, A.view)) A.view = floor(u) ? M.home() : u.role === 'event_lead' ? 'docs' : u.role === 'bar' ? 'bar' : 'kitchen';
   if (A.view === 'order' && !A.orderId && !document.querySelector('.ord')) { /* draft bill */ }
-  const v = { mine: vMine, watch: vWatch, giftcards: vGiftCards, licence: vLicence, books: vBooks, taxes: vTaxes, giving: vGiving, members: vMembers, services: vServices, rentals: vRentals, production: vProduction, distributors: vDistributors, deliveries: vDeliveries, agent: vAgent, repairs: vRepairs, bookings: vBookings, gate: vGate, empties: vEmpties, nightcount: vNightCount, claims: vClaims, layaway: vLayaway, tailoring: vTailoring, more: vMore, today: vToday, tables: vTables, sell: vSell, order: vOrder, orders: vOrders, kitchen: () => vKitchen('kitchen'), bar: () => vKitchen('bar'), settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
+  const v = { checks: vChecks, mine: vMine, watch: vWatch, giftcards: vGiftCards, licence: vLicence, books: vBooks, taxes: vTaxes, giving: vGiving, members: vMembers, services: vServices, rentals: vRentals, production: vProduction, distributors: vDistributors, deliveries: vDeliveries, agent: vAgent, repairs: vRepairs, bookings: vBookings, gate: vGate, empties: vEmpties, nightcount: vNightCount, claims: vClaims, layaway: vLayaway, tailoring: vTailoring, more: vMore, today: vToday, tables: vTables, sell: vSell, order: vOrder, orders: vOrders, kitchen: () => vKitchen('kitchen'), bar: () => vKitchen('bar'), settings: vSettings, rooms: vRooms, docs: () => vDocs((t, head) => t === 'events' ? vEvents(head) : vTeam(head)), money: vMoney, dash: vDash, stock: vStock, customers: vCustomers, club: vClub, online: vOnline, team: vStaffPage }[A.view] || vTables;
   return shell(v());
 }
 
@@ -215,6 +222,14 @@ S.on(t => {
   later();
 });
 
+acts.dm_bar = () => acts.dm_type();
+acts.dm_exit = () => leaveDemo();
+acts.dm_type = async () => {
+  const { openModal, mhead } = await import('./ui.js');
+  openModal(`${mhead('Show another business')}<p class="mut small" style="margin-top:0">The demo starts again with sample data for that type of business.</p>
+    <div class="mgrid" id="dm-types">${DEMO_TYPES.map(k => `<button class="mtile" data-act="dm_go" data-v="${k}"><span>${esc(TYPES[k].label)}</span></button>`).join('')}</div>`);
+};
+acts.dm_go = el => startDemo(el.dataset.v);
 acts.sh_nav = (el, ev) => { ev && ev.preventDefault(); A.view = el.dataset.v; A.orderId = null; A.tab = el.dataset.tab || null; render(); };
 acts.sh_locked = (el, ev) => { ev && ev.preventDefault(); A.view = 'licence'; A.want = el.dataset.v; A.orderId = null; render(); };
 acts.sh_cur = el => { M.setCur(el.dataset.v); render(); };
@@ -242,7 +257,13 @@ setInterval(() => { if (A.user && !modalOpen() && !busyTyping()) draw(); }, 6000
 
 async function boot() {
   try {
+    // ?demo=restaurant (or any type) opens the demo with sample data
+    const want = new URLSearchParams(location.search).get('demo');
+    if (want != null) { startDemo(TYPES[want] ? want : 'shop'); return; }
+    let fresh = false; try { fresh = isDemo() && !!localStorage.getItem('bd-demo-new'); } catch (e) {}
+    if (fresh) await wipeDemoStore();
     await S.load();
+    if (fresh || (isDemo() && !S.meta.device)) { $('#app').innerHTML = '<div class="boot"><p>Making the demo…</p></div>'; await buildDemo(demoType()); try { localStorage.removeItem('bd-demo-new'); } catch (e) {} }
     wire();
     setGate(allowTap); detectStore();
     setRender(draw);

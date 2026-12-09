@@ -377,6 +377,65 @@ select test.ok((sync_changes('["menu_items","orders","pg_authid","members"]')->>
 select test.ok(not (sync_changes('["pg_authid","members","businesses"]') ?| array['pg_authid','members','businesses']), 'the question only answers for business tables, nothing else');
 reset role;
 
+-- ===== launch tools (part 31): checks, NASSCORP, resellers =====
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select test.ok((select count(*) from momo_checks) = 0 and (select count(*) from stock_checks) = 0, 'mobile money and stock checks are business tables a client can read (its own only)');
+insert into momo_checks (day, seen, missing) values (current_date, 3, 1);
+insert into stock_checks (day, missing_usd) values (current_date, 12);
+select test.ok((select count(*) from momo_checks) = 1 and (select business_id from stock_checks limit 1) = my_business(), 'a client saves checks into its own business');
+select test.fails($$select * from resellers$$, 'a client cannot read the reseller list');
+select test.fails($$select * from reseller_earnings$$, 'a client cannot read what resellers earn');
+select test.fails($$select reseller_home()$$, 'a client is not a reseller');
+select test.fails($$select admin_save_reseller('{"name":"Me","email":"me@x.test","code":"MEE","pct":50}')$$, 'a client cannot add a reseller');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
+select test.ok((select count(*) from momo_checks) = 0, 'another client does not see those checks');
+reset role;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000e1', 'agent@resell.test'), ('00000000-0000-0000-0000-0000000000e2', 'other@resell.test');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select test.ok(admin_save_reseller('{"name":"Moses","email":"Agent@resell.test","code":"ag-moses","pct":20,"months":12}') is not null, 'Abel adds a reseller (20% for the first 12 months of each client)');
+select test.fails($$select admin_save_reseller('{"name":"Copy","email":"x@resell.test","code":"AG-MOSES","pct":10}')$$, 'two resellers cannot have the same code');
+select test.fails($$select admin_save_reseller('{"name":"Owner","email":"owner1@shop.test","code":"OWN1","pct":10}')$$, 'a client login cannot be a reseller');
+select test.fails($$select admin_save_reseller('{"name":"Greedy","email":"g@resell.test","code":"GRD","pct":120}')$$, 'the cut cannot be over 100%');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e2';
+select test.ok(not reseller_claim(), 'someone not on the list does not become a reseller');
+select test.fails($$select reseller_add_client('{"name":"X","owner_email":"x@y.test","contact_phone":"0777"}')$$, 'and cannot add clients');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000e1';
+select test.ok(reseller_claim(), 'the reseller signs in with the email Abel entered and is linked');
+select test.ok(reseller_add_client('{"name":"Blessed Bar","type":"bar","owner_email":"owner@blessed.test","contact_phone":"0886 777 888"}') is not null, 'the reseller signs up a client');
+select test.fails($$select reseller_add_client('{"name":"Steal","type":"shop","owner_email":"owner1@shop.test","contact_phone":"0777"}')$$, 'a reseller cannot sign up an owner who is already a client');
+select test.ok((reseller_home()->'clients'->0->>'state') = 'trial' and not (reseller_home()->'clients'->0 ? 'settings'), 'the reseller sees the client''s licence, not its records or settings');
+select test.ok((select count(*) from businesses) = 0 and (select count(*) from orders) = 0, 'the reseller cannot read any business or its sales directly');
+reset role;
+select test.ok((select plan from businesses where name = 'Blessed Bar') = 'Trial' and (select count(*) from invites where email = 'owner@blessed.test') = 1, 'the client is on the free trial with an invitation for the owner');
+-- the client pays $25 and Abel confirms: the reseller earns 20% = $5, once
+insert into licence_payments (business_id, kind, plan, billing, months, amount_usd, method, ref) select id, 'renewal', 'Business', 'monthly', 1, 25, 'Orange Money', 'PP-RES-1' from businesses where name = 'Blessed Bar';
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select admin_confirm_payment((select (p->>'id')::uuid from jsonb_array_elements(admin_list_payments()) p where p->>'ref' = 'PP-RES-1'));
+select test.ok((select (r->>'owed')::numeric from jsonb_array_elements(admin_list_resellers()) r where r->>'code' = 'AG-MOSES') = 5, 'a confirmed $25 payment gives the reseller $5');
+reset role;
+update licence_payments set note = 'touched' where ref = 'PP-RES-1';
+select test.ok((select count(*) from reseller_earnings) = 1, 'the cut is counted once per payment');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select test.fails($$select admin_pay_reseller((select (r->>'id')::uuid from jsonb_array_elements(admin_list_resellers()) r), '')$$, 'paying a reseller needs the transaction ID');
+select test.ok(admin_pay_reseller((select (r->>'id')::uuid from jsonb_array_elements(admin_list_resellers()) r), 'PP-OUT-1') = 5, 'Abel marks $5 paid to the reseller');
+select test.ok(admin_set_reseller((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'), 'ag-moses') = 'AG-MOSES', 'Abel can say which reseller brought an existing client');
+select test.fails($$select admin_set_reseller((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'), 'NOPE')$$, 'an unknown reseller code is refused');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select test.fails($$update businesses set reseller_id = null where id = my_business()$$, 'a client cannot change who brought them');
+reset role;
+
 -- ===== public pages (no login) only reach the business they name =====
 reset role;
 set role anon;

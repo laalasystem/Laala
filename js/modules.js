@@ -51,7 +51,7 @@ export const TYPES = {
   bar:         { label: 'Bar', word: 'Menu', areas: ['Drinks', 'Food'], modules: ['tables', 'bar', 'tabs', 'empties', 'nightcount', 'gate', 'happyhour', 'rewards', 'credit', 'giftcards', 'points'] },
   lodge:       { label: 'Lodge or guest house', word: 'Price list', areas: ['Rooms', 'Food', 'Drinks'], modules: ['rooms', 'credit', 'invoices', 'giftcards', 'points'] },
   hotel:       { label: 'Hotel', word: 'Price list', areas: ['Rooms', 'Food', 'Drinks'], modules: ['rooms', 'tables', 'kitchen', 'bar', 'online', 'invoices', 'rewards', 'credit', 'giftcards', 'points'] },
-  shop:        { label: 'Shop or store', word: 'Products', areas: ['Products'], modules: ['barcode', 'cartons', 'credit', 'invoices', 'giftcards', 'points'] },
+  shop:        { label: 'Shop or store', word: 'Products', areas: ['Products'], modules: ['barcode', 'expiry', 'cartons', 'credit', 'invoices', 'giftcards', 'points'] },
   supermarket: { label: 'Supermarket or wholesale', word: 'Products', areas: ['Products'], modules: ['barcode', 'expiry', 'cartons', 'wholesale', 'credit', 'rewards', 'giftcards', 'points'] },
   pharmacy:    { label: 'Pharmacy', word: 'Products', areas: ['Products'], modules: ['barcode', 'expiry', 'rx', 'insurance', 'credit', 'giftcards', 'points'] },
   salon:       { label: 'Salon or barber shop', word: 'Services', areas: ['Services', 'Products'], modules: ['appointments', 'commission', 'credit', 'rewards', 'giftcards', 'points'] },

@@ -3,7 +3,9 @@
 let dbp = null;
 function open() {
   return dbp || (dbp = new Promise((res, rej) => {
-    const r = indexedDB.open('bizdesk', 1);
+    // the demo (sample data) has its own storage, so it never mixes with a real business on this device
+    let name = 'bizdesk'; try { if (localStorage.getItem('bd-demo')) name = 'bizdesk-demo'; } catch (e) {}
+    const r = indexedDB.open(name, 1);
     r.onupgradeneeded = () => { const d = r.result; for (const s of ['rows', 'outbox', 'meta']) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s); };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
