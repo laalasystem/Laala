@@ -17,6 +17,7 @@ import * as MOD from '../modules.js';
 import { APP } from '../config.js';
 import { lowStock } from './stock.js';
 import { owing } from './today.js';
+import { watchSummary } from './watch.js';
 
 // Events at a glance: events in the period, their income and profit, and what is coming up.
 function bcCard(D) {
@@ -145,6 +146,8 @@ function extras(D) {
   if (ptsU > 0.004) out.push(`Paid with loyalty points: ${usd(ptsU)}`);
   const staff = new Set(S.all('attendance', a => inD(a.clock_in)).map(a => a.staff_name)).size;
   if (staff) out.push(`Staff at work: ${staff}`);
+  const fl = watchSummary(D);
+  if (fl.length) out.push(`⚠️ To check (Owner watch): ${fl.slice(0, 4).map(f => f.text).join('; ')}${fl.length > 4 ? ' and ' + (fl.length - 4) + ' more' : ''}`);
   return out.join('\n');
 }
 // Send the report: WhatsApp summary to the owner, or the full PDF.

@@ -7,7 +7,7 @@ import * as S from '../store.js';
 import * as M from '../model.js';
 import { $, esc, usd, lrd, money, nowIso, toast, tm, dtm, dayKey } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, approve, ask } from '../ui.js';
-import { sendMenu } from '../send.js';
+import { sendMenu, waNumber } from '../send.js';
 import * as Y from '../sync.js';
 import * as K from '../pdfkit.js';
 import { saveBlob } from '../print.js';
@@ -131,14 +131,59 @@ export function canCharge(c, amountUsd) {
   return { lim, bal: b, ok: lim > 0 && b + amountUsd <= lim + 0.005 };
 }
 
+// How long this customer has owed: days since the first charge after their balance was last 0.
+export function oweSince(c, a = accountOf(c)) {
+  if (a.bal <= 0.004) return null;
+  let start = null;
+  for (const r of a.rows) { if (r.bal <= 0.004) start = null; else if (!start) start = r.at; }
+  return start ? Math.max(0, Math.floor((Date.now() - new Date(start)) / 86400000)) : null;
+}
+const ago = t => { if (!t) return ''; const d = Math.floor((Date.now() - new Date(t)) / 86400000); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'; };
+// A polite reminder with the balance in both monies and the ways to pay this business takes.
+export function remindText(c, a = accountOf(c)) {
+  const st = M.settings(), ways = [st.om && 'Orange Money ' + st.om, st.momo && 'MTN MoMo ' + st.momo].filter(Boolean);
+  const last = a.rows.filter(r => r.charge).pop();
+  return `Hello ${String(c.name).split(' ')[0]}, this is a friendly reminder from *${M.bizName()}*.\n\n` +
+    `Your balance is *${usd(a.bal)}* (${lrd(a.bal * M.rate())})${last ? ', last bill on ' + new Date(last.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''}.\n\n` +
+    `You can pay at ${M.bizName()}${ways.length ? ' or send it by ' + ways.join(' or ') : ''}. Please send us the transaction ID when you pay.\n\nThank you for your business! 🙏`;
+}
+// Customers to remind: they owe, have a phone, and were not reminded in the last 7 days.
+export function toRemind() {
+  return S.all('customers', c => c.phone).map(c => ({ c, a: accountOf(c) })).filter(x => x.a.bal > 0.004 && (!x.c.reminded_at || Date.now() - new Date(x.c.reminded_at) > 7 * 86400000))
+    .map(x => ({ ...x, days: oweSince(x.c, x.a) })).sort((x, y) => (y.days || 0) - (x.days || 0));
+}
+function markReminded(c) {
+  c.reminded_at = nowIso(); S.save('customers', c);
+  M.log('Reminded a customer to pay', `${c.name} · ${usd(accountOf(c).bal)}`);
+}
+acts.ac_remind = el => {
+  const c = S.get('customers', el.dataset.id);
+  sendMenu({ title: 'Reminder · ' + c.name, phone: c.phone, phoneLabel: "Customer's WhatsApp number", message: remindText(c), sms: true, makePdf: () => statementPdf(c), onSend: () => { markReminded(c); render(); } });
+};
+acts.ac_remindall = () => {
+  const L = toRemind();
+  if (!L.length) return toast('Everyone who owes was reminded in the last 7 days');
+  openModal(`${mhead('Remind customers who owe')}<p class="mut" style="margin-top:0">Tap each one: WhatsApp opens with a polite message. Customers reminded in the last 7 days are not on this list.</p>
+    <div class="list" id="rm-list">${L.map(x => `<div class="li"><div class="grow"><b>${esc(x.c.name)}</b> <span class="mut small">${esc(x.c.phone)}</span><br><span class="mut small">owes ${usd(x.a.bal)}${x.days != null ? (x.days ? ' · for ' + x.days + ' day' + (x.days === 1 ? '' : 's') : ' · since today') : ''}${x.c.reminded_at ? ' · last reminded ' + ago(x.c.reminded_at) : ''}</span></div>
+      <button class="btn go sm" style="flex:none" data-act="ac_remindone" data-id="${x.c.id}">💬 Remind</button></div>`).join('')}</div>`);
+};
+acts.ac_remindone = el => {
+  const c = S.get('customers', el.dataset.id);
+  window.open(`https://wa.me/${waNumber(c.phone)}?text=${encodeURIComponent(remindText(c))}`, '_blank');
+  markReminded(c); el.textContent = '✓ Sent'; el.disabled = true; el.classList.remove('go');
+};
+
 export function vAccounts() {
   const cs = S.all('customers').map(c => [c, accountOf(c)]).filter(([c, a]) => Math.abs(a.bal) > 0.004 || Number(c.credit_limit) > 0).sort((a, b) => b[1].bal - a[1].bal);
   const total = cs.reduce((a, [, x]) => a + Math.max(0, x.bal), 0);
-  return `<div class="cards3" style="margin-bottom:14px"><div class="card"><small class="mut">Customers owe (on account)</small><div class="big num">${usd(total)}</div><span class="mut small">${cs.filter(x => x[1].bal > 0.004).length} customer(s)</span></div></div>
+  const tr = toRemind(), late = cs.filter(([c, a]) => (oweSince(c, a) || 0) > 30);
+  return `<div class="cards3" style="margin-bottom:14px"><div class="card"><small class="mut">Customers owe (on account)</small><div class="big num">${usd(total)}</div><span class="mut small">${cs.filter(x => x[1].bal > 0.004).length} customer(s)</span></div>
+      <div class="card"><small class="mut">Owing more than 30 days</small><div class="big num"${late.length ? ' style="color:var(--flame-d)"' : ''}>${late.length}</div><span class="mut small">${usd(late.reduce((t, [, a]) => t + a.bal, 0))}</span></div>
+      <div class="card"><small class="mut">To remind</small><div class="big num">${tr.length}</div>${tr.length ? `<button class="btn go sm" style="margin-top:6px" data-act="ac_remindall">💬 Remind them all</button>` : '<span class="mut small">all reminded this week</span>'}</div></div>
     <div class="info">To let a customer eat now and pay later: Customers → the customer → set a <b>credit limit</b>. Then at payment, link the customer and choose <b>On account</b>.</div>
-    <div class="list">${cs.map(([c, a]) => `<div class="li" style="flex-wrap:wrap"><div class="grow"><b>${esc(c.name)}</b>${c.org ? ' <span class="mut small">' + esc(c.org) + '</span>' : ''}<br><span class="mut small">${esc(c.phone || 'no phone')} · limit ${Number(c.credit_limit) ? usd(c.credit_limit) : 'none'}${a.rows.length ? ' · last ' + dtm(a.rows[a.rows.length - 1].at) : ''}</span></div>
+    <div class="list">${cs.map(([c, a]) => `<div class="li" style="flex-wrap:wrap"><div class="grow"><b>${esc(c.name)}</b>${c.org ? ' <span class="mut small">' + esc(c.org) + '</span>' : ''}<br><span class="mut small">${esc(c.phone || 'no phone')} · limit ${Number(c.credit_limit) ? usd(c.credit_limit) : 'none'}${a.rows.length ? ' · last ' + dtm(a.rows[a.rows.length - 1].at) : ''}${(d => d != null ? ` · <b${d > 30 ? ' style="color:var(--flame-d)"' : ''}>${d ? 'owes for ' + d + ' day' + (d === 1 ? '' : 's') : 'owes since today'}</b>` : '')(oweSince(c, a))}${c.reminded_at ? ' · reminded ' + ago(c.reminded_at) : ''}</span></div>
       <b class="num" style="font-size:18px;${a.bal > 0.004 ? 'color:var(--flame-d)' : ''}">${usd(a.bal)}</b>
-      <div class="row" style="flex:none;gap:6px"><button class="btn sm go" data-act="ac_pay" data-id="${c.id}">Record payment</button><button class="btn sm" data-act="ac_stmt" data-id="${c.id}">Statement</button></div></div>`).join('') || '<p class="empty">No customer accounts yet.</p>'}</div>`;
+      <div class="row" style="flex:none;gap:6px"><button class="btn sm go" data-act="ac_pay" data-id="${c.id}">Record payment</button>${a.bal > 0.004 ? `<button class="btn sm" data-act="ac_remind" data-id="${c.id}">💬 Remind</button>` : ''}<button class="btn sm" data-act="ac_stmt" data-id="${c.id}">Statement</button></div></div>`).join('') || '<p class="empty">No customer accounts yet.</p>'}</div>`;
 }
 acts.ac_pay = el => {
   if (!el._skip && shiftGate(skip => { el._skip = skip; acts.ac_pay(el); })) return;
@@ -161,7 +206,7 @@ acts.ac_paygo = el => {
 acts.ac_stmt = el => {
   const c = S.get('customers', el.dataset.id), a = accountOf(c), name = M.bizName(), st = M.settings();
   const msg = `Hello ${c.name}, this is your account statement from *${name}*.\n\n` + a.rows.slice(-12).map(r => `${new Date(r.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} · ${r.ref} · ${r.charge ? '+' + usd(r.charge) : '−' + usd(r.paid)}`).join('\n') +
-    `\n\n*Balance due: ${usd(a.bal)}* (${lrd(a.bal * M.rate())})\n\nPay by Orange Money ${st.om} or MTN MoMo ${st.momo}. Thank you for your business! 🙏`;
+    `\n\n*Balance due: ${usd(a.bal)}* (${lrd(a.bal * M.rate())})\n\n${[st.om && 'Orange Money ' + st.om, st.momo && 'MTN MoMo ' + st.momo].filter(Boolean).length ? 'Pay by ' + [st.om && 'Orange Money ' + st.om, st.momo && 'MTN MoMo ' + st.momo].filter(Boolean).join(' or ') + '. ' : ''}Thank you for your business! 🙏`;
   sendMenu({ title: 'Statement · ' + c.name, phone: c.phone, message: msg, makePdf: () => statementPdf(c) });
 };
 export async function statementPdf(c) {

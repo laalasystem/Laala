@@ -141,7 +141,7 @@ function stockList(tabs) {
   const mgr = M.isMgr(A.user);
   const value = items.reduce((a, s) => a + Math.max(0, onHand(s.id)) * (Number(s.cost) || 0) / (s.cost_currency === 'LRD' ? M.rate() : 1), 0);
   return `<div class="page-h"><div><h1>Stock</h1><span class="mut small">${items.length} items · ${low.size ? `<b style="color:var(--flame-d)">${low.size} running low</b>` : 'nothing running low'}${value ? ' · stock value about ' + money(value, 'USD') : ''}</span></div>
-    ${mgr ? '<button class="btn pri" data-act="sk_edit" data-id="">+ Stock item</button>' : ''}</div>${tabs}
+    <div class="row" style="flex:none">${P.lowBtn('btn go')}${mgr ? '<button class="btn pri" data-act="sk_edit" data-id="">+ Stock item</button>' : ''}</div></div>${tabs}
     <div class="row" style="margin-bottom:12px"><input placeholder="Search stock" value="${esc(q)}" data-in="sk_q"><button class="chip${onlyLow ? ' on' : ''}" style="flex:none" data-act="sk_low">Running low</button></div>
     <div class="list">${list.map(s => { const n = onHand(s.id), isLow = low.has(s.id); return `<button class="li" data-act="sk_open" data-id="${s.id}">
       <div class="grow"><b>${esc(s.name)}</b>${isLow ? ' <span class="tag red">low</span>' : ''}<br><span class="mut small">${s.reorder_level ? 'Reorder at ' + fmtQ(s.reorder_level) + ' · ' : ''}${S.all('menu_items', m => m.stock_item_id === s.id || (m.recipe || []).some(r => r.stock_item_id === s.id)).map(m => esc(m.name)).join(', ') || 'not linked to the menu'}</span></div>

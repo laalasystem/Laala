@@ -42,6 +42,7 @@ export const MODULES = {
   points:   { label: 'Loyalty points', note: 'Customers earn points when they buy and pay with them later, in US$ or L$.' },
   giftcards:{ label: 'Gift cards', note: 'Sell gift cards in US$ or L$; customers spend them at the till, a bit at a time.' },
   books:    { label: 'Books and taxes', note: 'Profit and loss, what you own and owe, and the taxes worked out for you.' },
+  watch:    { label: 'Owner watch', note: 'See cancelled sales, removed items, discounts, money given back and short tills, by staff, with the things to check.' },
 };
 
 // What each business type starts with. "areas" are the groups on the selling screen.
@@ -64,14 +65,15 @@ export const TYPES = {
   boutique:    { label: 'Clothing store or boutique', word: 'Products', areas: ['Products'], modules: ['barcode', 'variants', 'layaway', 'tailoring', 'credit', 'rewards', 'giftcards', 'points'] },
 };
 // Every type has Books and taxes (it is a part so plans can include it or not).
-for (const t of Object.values(TYPES)) t.modules.push('books');
+// Every type has Owner watch too (Business and Pro plans, or an add-on).
+for (const t of Object.values(TYPES)) t.modules.push('books', 'watch');
 export const DEFAULT_TYPE = 'shop';
 
 // ---------- plans and add-ons ----------
 // The product owner sets these in the console; the database sends them with the licence (licence_info).
 // These are the starting values, used only until this device has fetched the real ones.
 const CORE = ['tables', 'kitchen', 'bar', 'rooms', 'credit', 'barcode', 'expiry', 'rx', 'variants', 'cartons', 'tabs', 'happyhour', 'serials', 'repairs', 'agent', 'measure', 'production', 'rentals', 'church', 'appointments'];
-const GROW = ['books', 'invoices', 'points', 'giftcards', 'layaway', 'tailoring', 'wholesale', 'empties', 'nightcount', 'gate', 'delivery', 'distributors', 'commission'];
+const GROW = ['books', 'invoices', 'points', 'giftcards', 'layaway', 'tailoring', 'wholesale', 'empties', 'nightcount', 'gate', 'delivery', 'distributors', 'commission', 'watch'];
 export const PLAN_NAMES = ['Starter', 'Business', 'Pro'];
 export const PLANS_START = {
   Starter: { devices: 1, features: CORE },
@@ -91,6 +93,7 @@ export const ADDONS_START = [
   { key: 'rewards', label: 'Rewards club', price: 4, features: ['rewards'], on: true },
   { key: 'insurance', label: 'Insurance claims', price: 8, features: ['insurance'], on: true },
   { key: 'events', label: 'Events and catering', price: 5, features: ['events'], on: true },
+  { key: 'watch', label: 'Owner watch: theft and void alerts', price: 3, features: ['watch'], on: true },
 ];
 // What every plan gives, whatever the product owner sets: selling, stock, customers, staff and PINs, money,
 // US$ and L$, cash / Orange / MTN, working offline, receipts, Today and reports, the nightly summary,

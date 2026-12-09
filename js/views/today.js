@@ -9,7 +9,7 @@ import { summary } from './dash.js';
 import { dayMoney, closeDay } from './money.js';
 import { lowStock, expiringSoon, lowSizes } from './stock.js';
 import { cheerCard, helpBtn } from './delight.js';
-import { accountOf } from './shifts.js';
+import { accountOf, oweSince, toRemind } from './shifts.js';
 import { insuranceOwed } from './insurance.js';
 import { bookingsLeft } from './salon.js';
 import { repairsReady } from './phoneshop.js';
@@ -23,6 +23,7 @@ import { taxesDue } from './taxes.js';
 import { billsDue } from './books.js';
 import { termsOk } from './records.js';
 import { storeApp } from './licence.js';
+import { watchSummary } from './watch.js';
 
 const MOMO = ['Orange Money', 'MTN MoMo'];
 const lastDays = n => { const out = [], t = new Date(M.today() + 'T12:00:00'); for (let i = n - 1; i >= 0; i--) { const d = new Date(t); d.setDate(t.getDate() - i); out.push(d.toISOString().slice(0, 10)); } return out; };
@@ -47,6 +48,8 @@ export function alerts() {
   const ow = owing();
   const over = ow.filter(x => Number(x.c.credit_limit) > 0 && x.bal > Number(x.c.credit_limit));
   if (over.length) out.push({ kind: 'bad', title: `${over.length} customer${over.length === 1 ? ' is' : 's are'} over their credit limit`, body: over.slice(0, 3).map(x => `${x.c.name} owes ${usd(x.bal)}`).join(', '), go: 'money' });
+  { const late = ow.filter(x => (oweSince(x.c) || 0) > 30), tr = toRemind();
+    if (late.length && tr.length) out.push({ kind: 'warn', title: `${late.length} customer${late.length === 1 ? ' has' : 's have'} owed you for more than 30 days`, body: `${usd(late.reduce((a, x) => a + x.bal, 0))} in all. ${tr.length} to remind: tap, then "Remind them all".`, go: 'money', tab: 'accounts' }); }
   if (!S.all('rates', x => x.day === M.today()).length) out.push({ kind: 'info', title: "Set today's exchange rate", body: `Using L$${r} = $1 from before. Change it in Settings if the rate moved.`, go: 'settings' });
   if (A.user && A.user.role === 'owner' && (S.meta.account || {}).role === 'owner' && !termsOk()) out.push({ kind: 'warn', title: 'Please accept the Terms of use', body: 'Read the Terms of use and Privacy note, then accept them in Settings → Your records.', go: 'settings', tab: 'business' });
   { const L = MOD.licence();
@@ -64,6 +67,7 @@ export function alerts() {
     const dirty = S.all('rooms', r => r.active !== false && r.housekeeping === 'dirty' && !S.all('stays', s => s.room_id === r.id && !s.checked_out_at).length);
     if (dirty.length) out.push({ kind: 'info', title: `${dirty.length} room${dirty.length === 1 ? '' : 's'} to clean`, body: dirty.slice(0, 5).map(r => r.name).join(', '), go: 'rooms' });
   }
+  if (A.user && A.user.role === 'owner') { const fl = watchSummary([M.today()]); if (fl.length) out.push({ kind: fl.some(f => f.bad) ? 'bad' : 'warn', title: `Owner watch: ${fl.length} thing${fl.length === 1 ? '' : 's'} to check today`, body: fl.slice(0, 2).map(f => f.text).join(', ') + (fl.length > 2 ? '…' : ''), go: 'watch' }); }
   const errs = (S.meta.syncErrors || []).length;
   if (errs) out.push({ kind: 'bad', title: 'Some changes could not upload', body: errs + ' change(s). Open Settings → Device & sync.', go: 'settings' });
   return out;

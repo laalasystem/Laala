@@ -7,6 +7,7 @@ import * as M from '../model.js';
 import * as MOD from '../modules.js';
 import { $, esc, money, nowIso, toast, dtm } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead } from '../ui.js';
+import { lowBtn } from './purchases.js';
 import { onHand, batchesOf, expiringSoon, lowStock, lowSizes, variantStock, variantKey } from './stock.js';
 import { readPhoto } from './idcard.js';
 import { slowSellers } from './extras.js';
@@ -139,7 +140,7 @@ export function vRetailStock(tabs = '') {
   const slow = new Set(slowSellers().map(m => m.id));
   const chips = [['all', 'All'], ['low', `Running low (${low.size})`], ['slow', `Not selling (${slow.size})`], ...(X ? [['exp', `Expiring (${exp.length})`]] : []), ...(V ? [['sizes', `Sizes low (${szIds.size})`]] : [])];
   return `<div class="page-h"><div><h1>Stock</h1><span class="mut small">${items.length} products</span></div>
-      <div class="row" style="flex:none">${mgr ? '<button class="btn" data-act="pd_new">+ Product</button>' : ''}<button class="btn pri" data-act="pd_recv" data-id="">Receive new stock</button></div></div>${tabs}
+      <div class="row" style="flex:none">${lowBtn('btn go')}${mgr ? '<button class="btn" data-act="pd_new">+ Product</button>' : ''}<button class="btn pri" data-act="pd_recv" data-id="">Receive new stock</button></div></div>${tabs}
     <div class="td-tiles" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:14px">
       <button class="card tile${low.size ? ' hot' : ''}" data-act="pd_show" data-v="low"><span class="td-lab">Running low</span><b class="num">${low.size}</b></button>
       ${X ? `<button class="card tile${exp.length ? ' hot' : ''}" data-act="pd_show" data-v="exp"><span class="td-lab">Expiring soon</span><b class="num">${exp.length} batch${exp.length === 1 ? '' : 'es'}</b></button>` : ''}

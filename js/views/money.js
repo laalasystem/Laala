@@ -3,7 +3,7 @@
 import * as S from '../store.js';
 import * as M from '../model.js';
 import { $, esc, usd, lrd, money, nowIso, toast, tm, dayKey, stableId } from '../util.js';
-import { A, acts, render, openModal, closeModal, mhead, approve, ask } from '../ui.js';
+import { A, acts, inputs, render, openModal, closeModal, mhead, approve, ask } from '../ui.js';
 import { sendReport } from './dash.js';
 import { vShifts, vAccounts, shiftBanner, shiftId } from './shifts.js';
 import { deviceCopy } from './backup.js';
@@ -68,6 +68,7 @@ function vOverview(tabs) {
     <div class="list">${Object.entries(grp).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="li"><div class="grow">${esc(k)}</div><b class="num">${M.showMain(v, r)}</b></div>`).join('') || '<p class="empty">No money out in this period.</p>'}</div>`;
 }
 export function vMoney() {
+  if (A.tab) { mtab = A.tab; A.tab = null; }
   const tabs = `<div class="chips" style="margin-bottom:14px">${[['overview', 'Overview'], ['day', 'Day & cash count'], ['shifts', 'Cashier shifts'], ['accounts', 'Customer accounts']].map(([k, l]) => `<button class="chip${mtab === k ? ' on' : ''}" data-act="mo_tab" data-v="${k}">${l}</button>`).join('')}</div>`;
   if (mtab === 'shifts') return `<div class="page-h"><h1>Money</h1></div>${tabs}${vShifts()}`;
   if (mtab === 'accounts') return `<div class="page-h"><h1>Money</h1></div>${tabs}${vAccounts()}`;
@@ -90,7 +91,7 @@ function vDay(tabs) {
       ${Object.entries(m.by).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${v.USD ? usd(v.USD) : '—'}</td><td class="n">${v.LRD ? lrd(v.LRD) : '—'}</td><td class="n">${v.n}</td></tr>`).join('') || '<tr><td colspan="4" class="mut">Nothing received yet.</td></tr>'}
       <tr><td><b>Total</b></td><td class="n"><b>${usd(m.inU)}</b></td><td class="n"><b>${lrd(m.inL)}</b></td><td class="n">${m.pays.filter(p => Number(p.amount) > 0).length}</td></tr></tbody></table><p class="mut small" style="margin:8px 0 0">Amounts are after change given back. Example: a customer paid US$20 and got L$1,400 change → +$20.00 and −L$1,400.</p></div>
     <div class="card" style="margin-bottom:14px"><div class="page-h" style="margin:0 0 8px"><h2>Expenses</h2>${edit ? '<button class="btn pri" data-act="ex_new">+ Expense</button>' : ''}</div>
-      <div class="list">${m.exp.sort((a, b) => b.created_at.localeCompare(a.created_at)).map(e => `<div class="li"><div class="grow"><b>${esc(e.description)}</b><br><span class="mut small">${tm(e.created_at)} · taken by ${esc(e.taken_by || '—')} · given by ${esc(e.given_by || '—')}</span></div><b class="num">${money(e.amount, e.currency)}</b>${mgr && !closed ? `<button class="btn sm ghost" data-act="ex_del" data-id="${e.id}" aria-label="Remove">✕</button>` : ''}</div>`).join('') || '<p class="mut small">No expenses.</p>'}</div></div>
+      <div class="list">${m.exp.sort((a, b) => b.created_at.localeCompare(a.created_at)).map(e => `<div class="li"><div class="grow"><b>${esc(e.description)}</b>${e.photo ? ' <button class="tag green" style="border:0;cursor:pointer" data-act="ex_view" data-id="' + e.id + '">📷 receipt</button>' : ''}<br><span class="mut small">${tm(e.created_at)} · taken by ${esc(e.taken_by || '—')} · given by ${esc(e.given_by || '—')}</span></div><b class="num">${money(e.amount, e.currency)}</b>${mgr && !closed ? `<button class="btn sm ghost" data-act="ex_del" data-id="${e.id}" aria-label="Remove">✕</button>` : ''}</div>`).join('') || '<p class="mut small">No expenses.</p>'}</div></div>
     <div class="card"><h2>Cash count</h2><p class="mut small">Count the cash in the drawer at closing. “Float” is the change money that was in the drawer at the start.</p>
       <table><tbody>
       <tr><td>Float at start</td><td class="n">${usd(c ? c.float_usd || 0 : 0)}</td><td class="n">${lrd(c ? c.float_lrd || 0 : 0)}</td></tr>
@@ -113,7 +114,31 @@ acts.ex_new = () => {
     <div class="grid2"><label class="f">Amount<input id="ex-a" type="number" inputmode="decimal"></label>
     <label class="f">Currency<select id="ex-c"><option value="LRD">L$</option><option value="USD">US$</option></select></label></div>
     <label class="f">Who took the money<input id="ex-t" list="ex-staff" placeholder="Name"><datalist id="ex-staff">${staff.map(s => `<option value="${esc(s.name)}">`).join('')}</datalist></label>
+    <div class="row" style="align-items:center;margin-bottom:12px"><div id="ex-ph" style="flex:none;width:64px;height:64px;border-radius:10px;background:var(--line) center/cover;display:grid;place-items:center;font-size:24px">📷</div>
+      <div><label class="btn sm" style="display:inline-flex">Photo of the receipt<input type="file" accept="image/*" capture="environment" data-in="ex_photo" style="display:none"></label>
+      <br><span class="mut small">The owner sees it. Please add one for anything over US$20.</span></div></div>
     <button class="btn pri block lg" data-act="ex_save">Save expense</button>`);
+  exPhoto = null;
+};
+let exPhoto = null;
+// A photo of the receipt, made small (about 60 KB) but still readable.
+export function shrinkPhoto(file, max = 900) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.65)); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Could not read that picture')); };
+    img.src = url;
+  });
+}
+inputs.ex_photo = async el => {
+  const f = el.files && el.files[0]; if (!f) return;
+  try { exPhoto = await shrinkPhoto(f); const b = $('#ex-ph'); if (b) { b.style.backgroundImage = `url(${exPhoto})`; b.textContent = ''; } } catch (e) { toast(e.message); }
+};
+acts.ex_view = el => {
+  const e = S.get('expenses', el.dataset.id); if (!e || !e.photo) return;
+  openModal(`${mhead(esc(e.description) + ' · ' + money(e.amount, e.currency))}<img src="${e.photo}" alt="Receipt" style="width:100%;border-radius:10px">
+    <p class="mut small">${esc(e.day)} · taken by ${esc(e.taken_by || '—')} · given by ${esc(e.given_by || '—')}</p>`);
 };
 acts.ex_save = () => {
   if (isClosed(day || M.today())) return toast('This day is closed. Ask a manager to reopen it.');
@@ -121,8 +146,8 @@ acts.ex_save = () => {
   if (!d) return toast('Write what the money was for');
   if (!(a > 0)) return toast('Enter the amount');
   if (!t) return toast('Write who took the money');
-  S.save('expenses', { day: day || M.today(), description: d, amount: a, currency: c, taken_by: t, given_by: A.user.name, shift_id: shiftId() });
-  M.log('Paid an expense', `${d} · ${money(a, c)} · taken by ${t}`);
+  S.save('expenses', Object.assign({ day: day || M.today(), description: d, amount: a, currency: c, taken_by: t, given_by: A.user.name, shift_id: shiftId() }, exPhoto ? { photo: exPhoto } : {}));
+  M.log('Paid an expense', `${d} · ${money(a, c)} · taken by ${t}${exPhoto ? ' · with receipt photo' : ''}`); exPhoto = null;
   closeModal(); toast('Expense saved'); render();
 };
 acts.ex_del = async el => {

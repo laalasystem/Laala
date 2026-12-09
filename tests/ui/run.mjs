@@ -1711,6 +1711,102 @@ try {
 
   }
 
+  // ---------- owner tools: Owner watch, receipt photos, reminders for who owes, order what is running low ----------
+  {
+  const today = await local(G, async () => (await import('/js/model.js')).today());
+  // a receipt photo for money out of the drawer
+  await G.click('nav.nav a[data-v=money]'); await G.click('[data-act=mo_tab][data-v=day]');
+  await G.click('[data-act=ex_new]'); await G.fill('#ex-d', 'Transport for new stock'); await G.fill('#ex-a', '1500'); await G.selectOption('#ex-c', 'LRD'); await G.fill('#ex-t', 'Hawa Kamara');
+  await G.setInputFiles('input[data-in=ex_photo]', path.join(ROOT, 'tests/ui/fixtures/receipt.jpg'));
+  await G.waitForFunction(() => /data:image\/jpeg/.test(document.querySelector('#ex-ph').style.backgroundImage));
+  await phoneShot(G, 'ot-3-expense-photo');
+  await G.click('[data-act=ex_save]'); await G.waitForSelector('[data-act=ex_view]');
+  await G.click('[data-act=ex_view]'); await G.waitForSelector('#modal img[alt=Receipt]');
+  await phoneShot(G, 'ot-3b-receipt-view');
+  ok(true, 'money out of the drawer can carry a photo of the receipt, and anyone can open it');
+  await G.click('#modal [data-act=mclose]');
+  // a big one with no photo
+  await G.click('[data-act=ex_new]'); await G.fill('#ex-d', 'Generator repair'); await G.fill('#ex-a', '35'); await G.selectOption('#ex-c', 'USD'); await G.fill('#ex-t', 'Hawa Kamara'); await G.click('[data-act=ex_save]');
+  await synced(G);
+  const exDb = await db(`select description, photo from expenses where business_id = '${kulaId}' and description in ('Transport for new stock', 'Generator repair') order by description`);
+  ok(exDb.length === 2 && exDb[0].photo === null && /^data:image\/jpeg;base64,/.test(exDb[1].photo) && exDb[1].photo.length < 200000, 'the receipt photo is saved small (JPEG) with the expense in the database');
+
+  // Owner watch: risky things by staff
+  await local(G, async () => { const S = await import('/js/store.js'), now = new Date().toISOString();
+    const L = (action, detail) => S.save('activity_log', { at: now, staff_name: 'Hawa Kamara', action, detail });
+    L('Voided a sale', 'K-901 · $25.00 · customer changed mind · approved by Kula');
+    for (const n of ['Lappa skirt', 'Head tie', 'Lappa skirt']) L('Voided an item', n + ' on K-902 · wrong item · approved by Kula');
+    L('Gave money back', 'K-880 · $10.00 · dress too small · approved by Kula');
+    S.save('shifts', { staff_name: 'Hawa Kamara', opened_at: now, closed_at: now, float_usd: 0, float_lrd: 0, counted_usd: 40, expected_usd: 52, counted_lrd: 0, expected_lrd: 0 }); });
+  await G.click('nav.nav a[data-v=watch]'); await G.waitForSelector('#wt-flags');
+  const fl = await G.textContent('#wt-flags'), tl = await G.textContent('#wt-tiles');
+  ok(fl.includes('Hawa Kamara: cancelled a paid sale $25.00') && fl.includes('Hawa Kamara: gave money back $10.00') && fl.includes('till short at the end of the shift $12.00'), 'Owner watch lists each cancelled paid sale, money given back and a short till, with the name and the money');
+  ok(fl.includes('took 3 items off bills in one day') && fl.includes('big expense with no receipt photo $35.00'), 'it also flags 3+ items taken off bills in one day, and a big expense with no receipt photo' + (fl.includes('no receipt photo') ? '' : ': ' + fl));
+  ok(!fl.includes('Transport for new stock'), 'an expense with a receipt photo is not flagged');
+  ok(/Paid sales cancelled\s*3\s*\$74\.38/.test(tl) && /Items taken off bills\s*3/.test(tl), 'the tiles count cancelled sales and items taken off bills');
+  ok((await G.textContent('#wt-staff')).includes('Hawa Kamara'), 'By staff shows who did what');
+  await shot(G, 'ot-1-owner-watch'); await phoneShot(G, 'ot-2-owner-watch-phone');
+  await G.evaluate(() => { window.open = u => { window.__wa = u; return null; }; });
+  await G.click('[data-act=wt_send]'); await G.click('[data-act=sd_wa]');
+  const waW = decodeURIComponent(await G.evaluate(() => window.__wa));
+  ok(waW.startsWith('https://wa.me/231886222333') && waW.includes('Look at these') && waW.includes('cancelled a paid sale'), 'Send to my WhatsApp writes the watch summary to the owner');
+  await G.click('#modal [data-act=mclose]').catch(() => {});
+  await G.click('nav.nav a[data-v=today]'); await G.waitForSelector('text=Owner watch:');
+  ok((await G.textContent('.list')).includes('things to check today'), 'Today tells the owner how many things to check in Owner watch');
+  const night = await local(G, async () => { const D = await import('/js/views/dash.js'); let msg = ''; const s = await import('/js/send.js'); D.sendReport([(await import('/js/model.js')).today()]); msg = document.querySelector('#modal').textContent; window.__wa = ''; (await import('/js/ui.js')).acts.sd_wa(); return window.__wa; });
+  ok(decodeURIComponent(night).includes('To check (Owner watch)'), "the day summary to the owner's WhatsApp also says what to check");
+  await G.click('#modal [data-act=mclose]').catch(() => {});
+  // only the owner sees it; it is in Business and Pro, and an add-on for Starter
+  const seen = await local(G, async () => { const U = await import('/js/ui.js'), me = U.A.user; U.A.user = { ...me, role: 'manager' }; U.render(); const n = document.querySelectorAll('nav.nav a[data-v=watch]').length; U.A.user = me; U.render(); return [n, document.querySelectorAll('nav.nav a[data-v=watch]').length]; });
+  ok(seen[0] === 0 && seen[1] === 1, 'a manager does not see Owner watch; the owner does');
+  const pl = await local(G, async () => { const MOD = await import('/js/modules.js'); return [MOD.planAllows('watch', { plan: 'Starter' }), MOD.planAllows('watch', { plan: 'Starter', addons: { watch: 1 } }), MOD.planAllows('watch', { plan: 'Business' }), MOD.planAllows('watch', { plan: 'Trial' })]; });
+  ok(pl.join() === 'false,true,true,true', 'Owner watch: not in Starter, yes with the add-on, in Business, and in the free trial');
+  const ps = (await db(`select plans, addons from platform_settings where id = 1`))[0];
+  ok(ps.plans.Business.features.includes('watch') && ps.plans.Pro.features.includes('watch') && !ps.plans.Starter.features.includes('watch') && ps.addons.some(a => a.key === 'watch' && a.price === 3), 'the database has Owner watch in Business and Pro and a US$3 add-on');
+
+  // customers who owe: how long, a reminder on WhatsApp, remind them all
+  await local(G, async () => { const S = await import('/js/store.js'), d = new Date(Date.now() - 40 * 86400000).toISOString();
+    const c1 = S.save('customers', { name: 'Comfort Doe', phone: '0886 444 555', credit_limit: 100, points: 0 }), c2 = S.save('customers', { name: 'Peter Toe', phone: '0777 888 999', credit_limit: 50, points: 0 });
+    S.save('payments', { order_id: null, customer_id: c1.id, method: 'Account', currency: 'USD', amount: 45, rate: 160, received_by: 'Kula', received_at: d, receipt_no: 'OLD-1' });
+    S.save('payments', { order_id: null, customer_id: c2.id, method: 'Account', currency: 'USD', amount: 12, rate: 160, received_by: 'Kula', received_at: new Date().toISOString(), receipt_no: 'OLD-2' }); });
+  await G.click('nav.nav a[data-v=today]'); await G.waitForSelector('text=owed you for more than 30 days');
+  await G.evaluate(() => document.querySelector('.alert.bad, .alert.warn')?.closest('.list')?.scrollIntoView()); await shot(G, 'ot-0-today-alerts');
+  await G.click('text=owed you for more than 30 days'); await G.waitForSelector('[data-act=ac_remindall]');
+  ok((await G.textContent('#app')).includes('owes for 40 days'), 'the alert opens Customer accounts, which shows how long each customer has owed');
+  await shot(G, 'ot-4-who-owes');
+  await G.click('[data-act=ac_remindall]'); await G.waitForSelector('#rm-list');
+  ok((await G.locator('#rm-list .li').count()) === 2 && (await G.textContent('#rm-list .li >> nth=0')).includes('Comfort Doe'), 'Remind them all lists everyone who owes, longest first');
+  await phoneShot(G, 'ot-5-remind-all');
+  await G.click('#rm-list [data-act=ac_remindone] >> nth=0');
+  const waO = decodeURIComponent(await G.evaluate(() => window.__wa));
+  ok(waO.startsWith('https://wa.me/231886444555') && waO.includes('Hello Comfort') && waO.includes('$45.00') && waO.includes('L$7,200') && waO.includes('transaction ID'), 'one tap opens WhatsApp to the customer with a polite reminder in US$ and L$');
+  ok((await G.textContent('#rm-list .li >> nth=0')).includes('✓ Sent'), 'the button shows it was sent');
+  await G.click('#modal [data-act=mclose]');
+  await synced(G);
+  ok((await db(`select reminded_at from customers where business_id = '${kulaId}' and name = 'Comfort Doe'`))[0].reminded_at !== null, 'the reminder is recorded, so she is not reminded again for 7 days');
+  ok(await local(G, async () => (await import('/js/views/shifts.js')).toRemind().map(x => x.c.name).join()) === 'Peter Toe', 'only Peter is still to remind');
+
+  // order what is running low, one order per supplier, sent on WhatsApp
+  await local(G, async () => { const S = await import('/js/store.js'); S.save('suppliers', { name: 'Waterside Textiles', phone: '0777 555 111' });
+    S.save('stock_items', { name: 'Lappa cloth (6 yards)', unit: 'piece', reorder_level: 10, cost: 5, cost_currency: 'USD', active: true }); });
+  await G.click('nav.nav a[data-v=stock]'); await G.click('[data-act=lo_open]'); await G.waitForSelector('#ro-t');
+  ok((await G.textContent('#ro-t')).includes('Lappa cloth'), 'Stock → "Order what is running low" lists the items at their warning level');
+  await G.selectOption('#ro-t .ro:has-text("Lappa cloth") .ro-s', { label: 'Waterside Textiles' });
+  await G.fill('#ro-t .ro:has-text("Lappa cloth") .ro-c', '6');
+  await phoneShot(G, 'ot-6-order-low');
+  await G.click('[data-act=lo_make]'); await G.waitForSelector('#ro-made');
+  await phoneShot(G, 'ot-7-orders-made');
+  await G.click('#ro-made [data-act=lo_wa]');
+  const waP = decodeURIComponent(await G.evaluate(() => window.__wa));
+  ok(waP.startsWith('https://wa.me/231777555111') && waP.includes('20 piece Lappa cloth') && waP.includes('Kula Fashion'), 'one tap sends the order to the supplier on WhatsApp');
+  await G.click('#modal [data-act=mclose]');
+  await synced(G);
+  const po = await db(`select p.status, p.supplier_name, p.lines, s.supplier_id is not null as kept from purchases p join stock_items s on s.business_id = p.business_id and s.name = 'Lappa cloth (6 yards)' where p.business_id = '${kulaId}' and p.notes = 'Made from the running-low list'`);
+  ok(po.length >= 1 && po[0].status === 'ordered' && po[0].supplier_name === 'Waterside Textiles' && po[0].lines[0].cost === 6 && po[0].kept, 'the purchase order is saved, waiting for delivery, and the supplier is remembered for next time');
+  await local(G, async () => { const S = await import('/js/store.js'); const s = S.all('stock_items', x => x.name === 'Lappa cloth (6 yards)')[0]; s.active = false; S.save('stock_items', s); });
+  await synced(G);
+  }
+
   // ---------- plans and add-ons ----------
   await adm.click('[data-act=reload]'); await adm.click('[data-act=rules]');
   ok(await adm.inputValue('[data-pdev=Starter]') === '1' && await adm.inputValue('[data-pdev=Business]') === '3' && await adm.isChecked('[data-pf=Business][data-f=giftcards]') && !(await adm.isChecked('[data-pf=Starter][data-f=giftcards]')),

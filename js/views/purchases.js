@@ -4,10 +4,10 @@ import * as S from '../store.js';
 import * as M from '../model.js';
 import { $, esc, usd, lrd, money, nowIso, toast, dtm, dayKey } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, approve, ask } from '../ui.js';
-import { sendMenu } from '../send.js';
+import { sendMenu, waNumber } from '../send.js';
 import * as K from '../pdfkit.js';
 import { saveBlob } from '../print.js';
-import { unitCostUsd, onHand } from './stock.js';
+import { unitCostUsd, onHand, lowStock } from './stock.js';
 import { shiftId } from './shifts.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -185,3 +185,58 @@ export function vFoodCost() {
     <div class="card tbl-scroll"><table><thead><tr><th>Item</th><th class="n">Costs</th><th class="n">Sells for</th><th class="n">Profit</th><th class="n">Food cost</th></tr></thead><tbody>${known.map(r => `<tr><td>${esc(r.m.name)}</td><td class="n">${usd(r.c)}</td><td class="n">${money(r.m.price, r.m.currency)}</td><td class="n">${usd(r.price - r.c)}</td><td class="n"><span class="tag ${r.pct > 40 ? 'red' : r.pct > 33 ? 'gold' : 'green'}">${r.pct.toFixed(0)}%</span></td></tr>`).join('')}</tbody></table></div>` : ''}
     ${unknown.length ? `<p class="mut small" style="margin-top:12px">No recipe or cost yet: ${unknown.slice(0, 40).map(r => esc(r.m.name)).join(', ')}${unknown.length > 40 ? '…' : ''}</p>` : ''}`;
 }
+
+// ---------------- order what is running low, in one go ----------------
+// Every item at or under its "warn me" level, with a suggested amount (back up to twice that level) and the
+// last price paid. Pick each item's supplier once (it is remembered); one purchase order per supplier is
+// made, then each is sent to that supplier on WhatsApp with one tap.
+export function lowList() {
+  return lowStock().map(s => {
+    const have = onHand(s.id), lvl = Number(s.reorder_level), last = priceHistory(s.id)[0];
+    return { s, have, want: Math.ceil(Math.max(lvl * 2 - have, lvl)), cost: last ? Number(last.cost) : s.cost != null ? Number(s.cost) : null };
+  }).sort((a, b) => a.s.name.localeCompare(b.s.name));
+}
+export const lowBtn = (cls = 'btn') => { const n = M.isMgr(A.user) ? lowStock().length : 0; return n ? `<button class="${cls}" data-act="lo_open">📦 Order what is running low (${n})</button>` : ''; };
+acts.lo_open = () => {
+  const L = lowList(), sups = S.all('suppliers').sort((a, b) => a.name.localeCompare(b.name));
+  if (!L.length) return toast('Nothing is running low');
+  const opt = id => `<option value="">No supplier yet</option>${sups.map(x => `<option value="${x.id}" ${id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}`;
+  openModal(`${mhead('Order what is running low')}
+    <p class="mut" style="margin-top:0">The amounts fill the shelf back up to twice the warning level. Change anything, then make the orders: one for each supplier.</p>
+    ${sups.length ? '' : '<div class="warnbox">No suppliers yet. Add them in Stock → Suppliers so the orders go straight to them on WhatsApp.</div>'}
+    <div class="list" id="ro-t">${L.map(x => `<div class="li ro" data-id="${x.s.id}" style="display:block">
+      <div style="display:flex;gap:10px;align-items:center"><input type="checkbox" class="ro-on" checked aria-label="Order ${esc(x.s.name)}" style="width:22px;height:22px;flex:none;margin:0"><div style="flex:1"><b>${esc(x.s.name)}</b><br><span class="mut small">have ${fmtQ(x.have)} ${esc(x.s.unit)} · warn at ${fmtQ(x.s.reorder_level)}</span></div></div>
+      <div class="grid2" style="gap:8px;margin-top:8px"><label class="f" style="margin:0">Order (${esc(x.s.unit)})<input class="ro-q" type="number" inputmode="decimal" step="any" value="${x.want}"></label>
+        <label class="f" style="margin:0">Price each<input class="ro-c" type="number" inputmode="decimal" step="any" value="${x.cost ?? ''}"></label>
+        <label class="f" style="margin:0;grid-column:1/-1">Supplier<select class="ro-s">${opt(x.s.supplier_id)}</select></label></div></div>`).join('')}</div>
+    <div class="row" style="margin-top:12px"><label class="f" style="flex:1">Prices in<select id="ro-cur"><option value="USD">US$</option><option value="LRD">L$</option></select></label></div>
+    <button class="btn pri block lg" data-act="lo_make">Make the orders</button>`, { wide: true });
+};
+acts.lo_make = () => {
+  const cur = $('#ro-cur').value, groups = {};
+  for (const r of document.querySelectorAll('#ro-t .ro')) {
+    if (!r.querySelector('.ro-on').checked) continue;
+    const s = S.get('stock_items', r.dataset.id), q = parseFloat(r.querySelector('.ro-q').value) || 0, c = parseFloat(r.querySelector('.ro-c').value) || 0, sup = r.querySelector('.ro-s').value || '';
+    if (!s || q <= 0) continue;
+    if ((s.supplier_id || '') !== sup && sup) { s.supplier_id = sup; S.save('stock_items', s); }      // remember the supplier
+    (groups[sup] = groups[sup] || []).push({ stock_item_id: s.id, name: s.name, unit: s.unit, qty: q, cost: c });
+  }
+  if (!Object.keys(groups).length) return toast('Tick at least one item with an amount');
+  const made = Object.entries(groups).map(([sid, lines]) => {
+    const sup = sid && S.get('suppliers', sid);
+    const p = S.save('purchases', { number: M.nextNumber('PO'), status: 'ordered', payments: [], supplier_id: sup ? sup.id : null, supplier_name: sup ? sup.name : '', date: today(), currency: cur,
+      lines, total: Math.round(lines.reduce((a, l) => a + l.qty * l.cost, 0) * 100) / 100, due_date: null, notes: 'Made from the running-low list' });
+    M.log('Made a purchase order', `${p.number} · ${p.supplier_name || 'no supplier'} · ${money(p.total, p.currency)} · from the running-low list`);
+    return p;
+  });
+  render();
+  openModal(`${mhead(made.length === 1 ? '1 order made' : made.length + ' orders made')}<p class="mut" style="margin-top:0">Send each one to its supplier. When the goods come, open the order and tap “Received into stock”.</p>
+    <div class="list" id="ro-made">${made.map(p => { const sup = p.supplier_id && S.get('suppliers', p.supplier_id); return `<div class="li"><div class="grow"><b>${esc(p.number)} · ${esc(p.supplier_name || 'No supplier')}</b><br><span class="mut small">${p.lines.length} item(s) · ${money(p.total, p.currency)}${sup && sup.phone ? ' · ' + esc(sup.phone) : ''}</span></div>
+      ${sup && sup.phone ? `<button class="btn go sm" style="flex:none" data-act="lo_wa" data-id="${p.id}">💬 Send on WhatsApp</button>` : `<button class="btn sm" style="flex:none" data-act="pu_send" data-id="${p.id}">Send / PDF</button>`}</div>`; }).join('')}</div>`);
+};
+const poText = p => `Hello ${p.supplier_name || ''}, purchase order *${p.number}* from *${M.bizName()}* (${p.date}):\n\n` + (p.lines || []).map(l => `• ${fmtQ(l.qty)} ${l.unit || ''} ${l.name}${Number(l.cost) ? ' @ ' + money(l.cost, p.currency) : ''}`).join('\n') + (Number(p.total) ? `\n\n*Total: ${money(p.total, p.currency)}*` : '') + `\n\nPlease confirm the price and when you can deliver. Thank you!`;
+acts.lo_wa = el => {
+  const p = S.get('purchases', el.dataset.id), sup = S.get('suppliers', p.supplier_id);
+  window.open(`https://wa.me/${waNumber(sup.phone)}?text=${encodeURIComponent(poText(p))}`, '_blank');
+  M.log('Sent by WhatsApp', 'Purchase order ' + p.number); el.textContent = '✓ Sent'; el.disabled = true; el.classList.remove('go');
+};

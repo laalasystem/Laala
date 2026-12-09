@@ -8,7 +8,7 @@ import { sendMenu } from '../send.js';
 import * as K from '../pdfkit.js';
 import { saveBlob } from '../print.js';
 import { unitCostUsd, lowStock, onHand } from './stock.js';
-import { priceHistory } from './purchases.js';
+import { priceHistory, lowBtn } from './purchases.js';
 
 const addD = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
 const range = (a, n) => [...Array(n)].map((_, i) => addD(a, i));
@@ -91,7 +91,7 @@ export function vInsights() {
       <div class="card"><h2>Staff</h2><table><tbody>${srv.map(([n, v]) => `<tr><td>${esc(n)}</td><td class="n">${v.n} bill(s)</td><td class="n"><b>${usd(v.usd)}</b></td></tr>`).join('') || '<tr><td class="mut">—</td></tr>'}</tbody></table>
         ${Object.keys(a.short).length ? `<h3 style="margin-top:12px">Till counts</h3><p class="small">${Object.entries(a.short).map(([n, d]) => `${esc(n)}: <span class="tag ${Math.abs(d) < 0.01 ? 'green' : d > 0 ? 'gold' : 'red'}">${Math.abs(d) < 0.01 ? 'correct' : (d > 0 ? 'over ' : 'short ') + usd(Math.abs(d))}</span>`).join(' ')}</p>` : ''}
         ${a.voids ? `<p class="small" style="margin:8px 0 0">Cancelled sales: <b>${a.voids}</b> (was ${b.voids})</p>` : ''}</div>
-      <div class="card"><h2>Reorder list</h2>${ro.length ? `<table><tbody>${ro.map(r => `<tr><td><b>${esc(r.s.name)}</b><br><span class="mut small">have ${Math.round(r.have * 100) / 100} ${esc(r.s.unit)}${r.last ? ' · last paid ' + money(r.last.cost, r.s.cost_currency || 'USD') : ''}</span></td><td class="n">buy ~${r.want} ${esc(r.s.unit)}</td></tr>`).join('')}</tbody></table>` : '<p class="mut small">Nothing is running low.</p>'}</div>
+      <div class="card"><h2>Reorder list</h2>${lowBtn('btn go sm')}${ro.length ? `<table><tbody>${ro.map(r => `<tr><td><b>${esc(r.s.name)}</b><br><span class="mut small">have ${Math.round(r.have * 100) / 100} ${esc(r.s.unit)}${r.last ? ' · last paid ' + money(r.last.cost, r.s.cost_currency || 'USD') : ''}</span></td><td class="n">buy ~${r.want} ${esc(r.s.unit)}</td></tr>`).join('')}</tbody></table>` : '<p class="mut small">Nothing is running low.</p>'}</div>
     </div>`;
 }
 acts.in_k = el => { kind = el.dataset.v; render(); };
