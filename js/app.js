@@ -40,6 +40,7 @@ import { vGiftCards } from './views/giftcards.js';
 import { vTaxes } from './views/taxes.js';
 import { vLicence, licenceBar, allowTap, detectStore } from './views/licence.js';
 import { APP } from './config.js';
+import { nightBar } from './views/nightly.js';
 
 const LOCK_MIN = 10;              // lock the screen after 10 minutes without use
 let started = false, lastUse = Date.now();
@@ -131,7 +132,7 @@ function shell(body) {
       <div class="who"><span class="av">${esc(shownName(u).slice(0, 1).toUpperCase())}</span><span class="nm">${esc(shownName(u))}</span></div>
       <button class="btn sm dk" data-act="sh_lock" title="Lock the screen for the next person">Lock</button>
       <button class="btn sm dk" data-act="sh_out" title="End your shift">Clock out</button></header>
-    <div id="offbar">${offBar()}${licenceBar()}</div>
+    <div id="offbar">${offBar()}${licenceBar()}${nightBar()}</div>
     <main class="main" id="main">${body}</main>
     <nav class="tabs" aria-label="Main">${tabs.map(v => `<button class="${tabOn(v, tabs) ? 'on' : ''}" data-act="sh_nav" data-v="${v}">${icon(tabIcon(v))}<span>${esc(tabLabel(v))}</span>${badge[v] ? `<i class="bd">${badge[v]}</i>` : ''}</button>`).join('')}</nav></div>`;
 }
@@ -187,7 +188,7 @@ function checkNew() {
 S.on(t => {
   if (t !== 'sync' && t !== 'meta') { checkNew(); if (A.user) autoPrintTick(); }
   if (t === 'sync' && A.user) autoBackupTick();
-  if (t === 'sync' || t === 'meta') { const p = $('#syncpill'); if (p) p.innerHTML = syncPill(); const ob = $('#offbar'); if (ob) ob.innerHTML = offBar() + licenceBar(); if (t === 'sync') return; }
+  if (t === 'sync' || t === 'meta') { const p = $('#syncpill'); if (p) p.innerHTML = syncPill(); const ob = $('#offbar'); if (ob) ob.innerHTML = offBar() + licenceBar() + nightBar(); if (t === 'sync') return; }
   if (modalOpen()) return;      // payment and edit windows refresh themselves
   later();
 });

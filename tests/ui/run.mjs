@@ -1467,6 +1467,123 @@ try {
   ok((await G.textContent('#py-gcno')).includes('only at Front till'), 'with One till, another device is told cards are taken only at the gift card till');
   await G.click('#modal [data-act=mclose]');
 
+  // ================= Dec 9: staff PIN, nightly summary, loyalty points, balance page =================
+  const phoneShot = async (page, name) => { await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(500); await page.evaluate(() => document.getElementById('toast')?.classList.remove('show')); await page.waitForTimeout(300); await shot(page, name); await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(200); };
+  const kulaId = (await db(`select id from businesses where name = 'Kula Fashion'`))[0].id;
+  const pinIn = async (page, pin) => { for (const k of pin) await page.click(`.keypad [data-k="${k}"]`); };
+
+  // ---------- quick staff sign-in: tap your name, 4-digit PIN, no internet needed ----------
+  await local(G, async () => { const S = await import('/js/store.js'), M = await import('/js/model.js'); S.save('staff', { name: 'Hawa Kamara', role: 'cashier', active: true, ...(await M.makePin('2580')) }); });
+  await synced(G);
+  await G.click('[data-act=sh_lock]'); await G.waitForSelector('.lg .lg-grid');
+  await gf.ctx.setOffline(true); await G.evaluate(() => window.dispatchEvent(new Event('offline')));
+  ok((await G.locator('.lg-person').allTextContents()).some(t => t.includes('Hawa Kamara')) && (await G.textContent('.lg-brand')).includes('Kula Fashion'), 'the locked screen lists the staff by name, under the business name');
+  await phoneShot(G, 'nw-1-who-is-working');
+  await G.click('.lg-person:has-text("Hawa Kamara")'); await G.waitForSelector('.keypad');
+  await pinIn(G, '1111'); await G.click('[data-act=lg_go]'); await G.waitForSelector('text=Wrong PIN');
+  ok(true, 'a wrong PIN is refused');
+  await pinIn(G, '25'); await phoneShot(G, 'nw-2-pin-pad'); await pinIn(G, '80');
+  await G.click('[data-act=lg_go]'); await G.waitForSelector('nav.nav');
+  ok((await G.textContent('.who')).includes('Hawa Kamara'), 'with no internet, Hawa taps her name, types her 4-digit PIN and is in');
+  ok(!(await navOf(G)).includes('Settings'), 'a cashier does not see Settings');
+  await gf.ctx.setOffline(false); await G.evaluate(() => window.dispatchEvent(new Event('online')));
+  await G.click('[data-act=sh_lock]'); await G.click('.lg-person:has-text("Kula")'); await pinIn(G, '4321'); await G.click('[data-act=lg_go]'); await G.waitForSelector('nav.nav');
+
+  // ---------- loyalty points ----------
+  await G.click('nav.nav a[data-v=settings]'); await G.click('[data-act=st_tab][data-v=points]');
+  ok((await G.locator('[data-act=lo_on][data-v="0"].on').count()) === 1, 'loyalty points start switched off: the owner decides');
+  ok(await local(G, async () => (await import('/js/model.js')).loyal().on) === false, 'with points off, the till does not ask for a customer for points');
+  await G.click('[data-act=lo_on][data-v="1"]'); await G.click('[data-act=lo_cur][data-v=LRD]');
+  await G.fill('#lo-earn', '1'); await G.fill('#lo-min', '20'); await G.fill('#lo-val', '200');
+  ok((await G.textContent('#lo-ex')).includes('L$200'), 'the example shows what 100 points pay in L$');
+  await G.click('[data-act=lo_save]'); await G.waitForSelector('text=Saved');
+  await shot(G, 'nw-3-points-settings');
+  const L1 = await local(G, async () => (await import('/js/model.js')).loyal());
+  ok(L1.on && L1.cur === 'LRD' && L1.value === 200 && L1.min === 20, 'the owner switches points on: 1 point per US$1, 100 points pay L$200, usable from 20 points');
+  // sale 1: a US$40 skirt earns 40 points
+  await G.click('nav.nav a[data-v=sell]'); await G.click('.it:has-text("Lappa skirt")'); await G.click('[data-act=od_pay]'); await G.waitForSelector('#py-amt');
+  await G.fill('#py-cust', 'Musu Kollie · 0777 555 111'); await G.click('[data-act=py_link]'); await G.waitForSelector('#py-pts');
+  ok((await G.textContent('#py-pts')).includes('0 points'), 'a new customer is linked at the till by name and phone');
+  await G.click('.chip:has-text("Exact")'); await G.waitForSelector('#modal .paid'); await G.click('#modal summary');
+  const r1 = await G.textContent('#modal pre.rcpt');
+  ok(/Points earned\s+40/.test(r1) && /Points now\s+40/.test(r1), 'the receipt shows 40 points earned and 40 points now');
+  await G.click('#modal button:has-text("New sale")');
+  // sale 2: the L$1,500 head tie, part paid with points
+  await G.click('.it:has-text("Head tie")'); await G.click('[data-act=od_pay]'); await G.waitForSelector('#py-amt');
+  await G.fill('#py-cust', 'Musu Kollie · 0777 555 111'); await G.click('[data-act=py_link]'); await G.waitForSelector('[data-act=py_pts]');
+  ok((await G.textContent('#py-pts')).includes('L$80'), 'at the till Musu\'s 40 points show as worth L$80 (and in US$)');
+  await G.click('[data-act=py_pts]'); await G.waitForSelector('#modal td:has-text("Loyalty points")');
+  ok((await G.textContent('#modal .due')).includes('1,420'), 'the points pay L$80: L$1,420 still to pay');
+  await phoneShot(G, 'nw-4-till-points');
+  await G.click('.chip:has-text("Exact")'); await G.waitForSelector('#modal .paid'); await G.click('#modal summary');
+  const r2 = await G.textContent('#modal pre.rcpt'), rate2 = await local(G, async () => (await import('/js/model.js')).rate());
+  const earn2 = Math.floor(1420 / rate2 + 1e-9);
+  ok(/Points used\s+40/.test(r2) && new RegExp('Points earned\\s+' + earn2).test(r2) && new RegExp('Points now\\s+' + earn2 + '\\b').test(r2), `the receipt shows 40 points used, ${earn2} earned on the L$1,420 paid in money, ${earn2} now`);
+  await phoneShot(G, 'nw-5-receipt-points');
+  await G.click('#modal button:has-text("New sale")');
+  await synced(G);
+  const pm = await db(`select kind, points from points_moves where business_id = '${kulaId}' and not void order by created_at`);
+  ok(pm.map(x => x.kind + Number(x.points)).join(',') === `earn40,use-40,earn${earn2}`, 'the database has one line per earn and use: ' + pm.map(x => x.kind + Number(x.points)).join(','));
+  // void sale 2: the 40 points come back and the earned ones go
+  const o2 = (await db(`select o.id from orders o join points_moves m on m.order_id = o.id where m.kind = 'use' and o.business_id = '${kulaId}'`))[0].id;
+  await local(G, async id => (await import('/js/views/pay.js')).showReceipt(id), o2);
+  await G.click('[data-act=rc_void]'); await G.fill('#ap-why', 'Wrong colour'); await G.click('[data-act=_apok]');
+  await G.waitForFunction(() => !document.querySelector('#modal .ov'));
+  ok(await local(G, async () => { const S = await import('/js/store.js'), M = await import('/js/model.js'); return M.pointsOf(S.all('customers', c => c.name === 'Musu Kollie')[0]); }) === 40, 'voiding the sale gives the 40 points back');
+  // the customer page: points, worth, history, by hand with a reason
+  await G.click('nav.nav a[data-v=customers]'); await G.click('button.li:has-text("Musu Kollie")'); await G.waitForSelector('[data-act=cu_ptfix]');
+  ok((await G.textContent('#modal')).includes('40 points') && (await G.textContent('#modal')).includes('Earned'), 'the customer page shows 40 points, what they are worth and the history');
+  await G.click('[data-act=cu_ptfix]'); await G.fill('#pf-n', '25'); await G.fill('#pf-why', 'Points from her old paper card'); await G.click('[data-act=cu_ptfixgo]');
+  await G.waitForSelector('text=now has 65 points');
+  ok(true, 'the owner adds 25 points by hand with a reason (65 now)');
+  await G.click('button.li:has-text("Musu Kollie")'); await G.waitForSelector('[data-act=cu_ptsend]');
+  await phoneShot(G, 'nw-6-customer-points');
+  await G.evaluate(() => { window.open = u => { window.__wa = u; return null; }; });
+  await G.click('[data-act=cu_ptsend]'); await G.click('[data-act=sd_wa]');
+  const waP = decodeURIComponent(await G.evaluate(() => window.__wa));
+  ok(waP.includes('231777555111') && waP.includes('65 points') && waP.includes('L$130'), 'the points message goes to Musu\'s WhatsApp: 65 points worth L$130');
+  await G.click('#modal [data-act=mclose]').catch(() => {});
+  await synced(G);
+
+  // ---------- nightly summary for the owner ----------
+  await G.click('nav.nav a[data-v=settings]'); await G.click('[data-act=st_tab][data-v=business]');
+  await G.fill('#bs-owner_wa', '0886 222 333'); await G.fill('#bs-nightAt', '9 pm'); await G.click('[data-act=st_biz]'); await G.waitForSelector('text=Saved');
+  ok(await local(G, async () => (await import('/js/model.js')).settings().nightAt) === '21:00', 'the owner sets the summary time: "9 pm" is saved as 21:00');
+  const due = await local(G, async () => { const N = await import('/js/views/nightly.js'), M = await import('/js/model.js'); const d = new Date(); const at = t => { const x = new Date(d); x.setHours(...t); return x; };
+    return { before: N.summaryDue(at([20, 59])), after: N.summaryDue(at([21, 1])), day: M.today(), cal: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) }; });
+  if (due.cal === due.day) ok(due.before === null && due.after === due.day, 'the reminder comes at 21:00, not before');
+  else ok(due.after === due.day, 'after midnight the reminder is still about the same business day');
+  await G.fill('#bs-nightAt', '00:00'); await G.click('[data-act=st_biz]'); await G.waitForSelector('.nightbar');
+  ok((await G.textContent('.nightbar')).includes("send today's summary"), 'at summary time every till shows a reminder to send today\'s summary');
+  await G.click('nav.nav a[data-v=today]'); await G.waitForSelector('.nightbar');
+  await phoneShot(G, 'nw-7-summary-reminder');
+  await G.evaluate(() => { window.open = u => { window.__wa = u; return null; }; });
+  await G.click('[data-act=nt_send]'); await G.waitForSelector('[data-act=sd_wa]');
+  ok(await G.inputValue('#sd-ph') === '0886 222 333', 'the owner\'s WhatsApp number is filled in');
+  await phoneShot(G, 'nw-8-summary-send');
+  await G.click('[data-act=sd_wa]');
+  const waS = decodeURIComponent(await G.evaluate(() => window.__wa));
+  ok(waS.startsWith('https://wa.me/231886222333') && waS.includes('Kula Fashion') && waS.includes('Best sellers: Lappa skirt') && waS.includes('Paid with loyalty points') === false && waS.includes('Staff at work'), 'one tap opens WhatsApp to the owner with sales, best sellers and staff');
+  await G.click('#modal [data-act=mclose]').catch(() => {});
+  await G.waitForFunction(() => !document.querySelector('.nightbar'));
+  ok(true, 'once sent, the reminder goes away');
+  await synced(G);
+  ok((await db(`select count(*)::int n from activity_log where business_id = '${kulaId}' and action = 'Sent the day''s summary to the owner'`))[0].n === 1, 'the send is recorded, so other tills stop reminding too');
+
+  // ---------- gift card balance page ----------
+  await G.click('nav.nav a[data-v=giftcards]'); await G.click('[data-act=gc_page]');
+  const balUrl = await G.inputValue('#gc-url');
+  ok(balUrl.endsWith('/balance.html?b=' + kulaId), 'Gift cards → Balance page gives the link and QR for the counter');
+  await G.click('#modal [data-act=mclose]');
+  const { page: BP } = await newPage('balance', { width: 390, height: 844 });
+  await BP.goto(balUrl); await BP.waitForFunction(() => document.querySelector('#name').textContent === 'Kula Fashion');
+  await BP.fill('#code', code2.toLowerCase()); await BP.click('#go'); await BP.waitForSelector('#res');
+  ok((await BP.textContent('#left')).trim() === 'L$3,500' && (await BP.textContent('#res')).includes('of L$5,000') && (await BP.textContent('#state')).includes('Ready'), 'a customer types the code on the balance page and sees L$3,500 left of L$5,000');
+  ok(!(await BP.textContent('body')).includes('Church choir') && await BP.inputValue('#code') === '', 'the page shows no names and clears the code from the screen');
+  await shot(BP, 'nw-9-balance-page');
+  await BP.fill('#code', 'ABCD-EFGH-JKLM'); await BP.click('#go'); await BP.waitForFunction(() => /No gift card/.test(document.querySelector('#err').textContent));
+  ok(true, 'a wrong code gets "No gift card with this code"');
+
   // ---------- 5. a stranger ----------
   const { page: st } = await newPage('stranger');
   await st.goto(BASE + '/');

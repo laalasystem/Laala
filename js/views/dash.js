@@ -134,6 +134,19 @@ inputs.db_who = el => { who = el.value; render(); };
 
 // ---------- end-of-day / period report as PDF ----------
 acts.db_pdf = () => sendReport(days());
+// The day's summary for the owner: sent once a day (the first send is recorded in the activity log,
+// so every till knows it is done).
+export const SENT = "Sent the day's summary to the owner";
+export const summarySent = day => S.all('activity_log', l => l.action === SENT && l.detail === day).length > 0;
+function extras(D) {
+  const st = M.settings(), inD = t => t && D.includes(dayKey(t, st.dayEnd)), out = [];
+  if (MOD.has('giftcards')) { const sold = S.all('payments', p => !p.void && p.gift_card_id && !p.order_id && inD(p.received_at)).reduce((a, p) => a + M.payUsd(p), 0); if (sold > 0.004) out.push(`Gift cards sold: ${usd(sold)}`); }
+  const ptsU = S.all('payments', p => !p.void && p.method === 'Loyalty points' && inD(p.received_at)).reduce((a, p) => a + M.payUsd(p), 0);
+  if (ptsU > 0.004) out.push(`Paid with loyalty points: ${usd(ptsU)}`);
+  const staff = new Set(S.all('attendance', a => inD(a.clock_in)).map(a => a.staff_name)).size;
+  if (staff) out.push(`Staff at work: ${staff}`);
+  return out.join('\n');
+}
 // Send the report: WhatsApp summary to the owner, or the full PDF.
 export function sendReport(D) {
   const s = summary(D), r = M.rate(), c = D.length === 1 && S.all('cash_counts', x => x.day === D[0])[0];
@@ -145,13 +158,16 @@ export function sendReport(D) {
     `Sales: *${usd(s.sales)}* (${lrd(s.sales * r)}) · ${s.paid.length} sales`,
     `Cash: ${meth('Cash')} · Orange: ${meth('Orange Money')} · MTN: ${meth('MTN MoMo')}`,
     ...Object.keys(s.methods).filter(k => !['Cash', 'Orange Money', 'MTN MoMo'].includes(k)).map(k => `${k}: ${meth(k)}`),
+    s.top.length ? `Best sellers: ${s.top.slice(0, 3).map(([k, v]) => `${k} (${Math.round(v.qty * 100) / 100})`).join(', ')}` : '',
     `Money out: ${usd(s.expU)} + ${lrd(s.expL)}`,
+    extras(D),
     owe > 0.005 ? `Customers owe you: ${usd(owe)}` : '',
     low.length ? `Running low: ${low.slice(0, 6).join(', ')}${low.length > 6 ? '…' : ''}` : '',
     c && c.counted_usd != null ? `Cash counted: ${usd(c.counted_usd)} + ${lrd(c.counted_lrd || 0)} by ${c.counted_by || ''}` : '',
     c && c.closed_at ? `Day closed by ${c.closed_by} at ${tm(c.closed_at)}${c.note ? ' — ' + c.note : ''}` : '',
     s.voided.length ? `Voided sales: ${s.voided.length}` : '', '\nsent by ' + APP.name].filter(Boolean).join('\n');
-  sendMenu({ title: 'Report ' + when, phone: M.settings().owner_wa, phoneLabel: "Owner's WhatsApp or phone number", message: msg, sms: true, makePdf: () => reportPdf(D) });
+  sendMenu({ title: 'Report ' + when, phone: M.settings().owner_wa, phoneLabel: "Owner's WhatsApp or phone number", message: msg, sms: true, makePdf: () => reportPdf(D),
+    onSend: D.length === 1 ? () => { if (!summarySent(D[0])) M.log(SENT, D[0]); } : null });
 }
 export async function reportPdf(D) {
   const s = summary(D), r = M.rate(), st = M.settings(), one = D.length === 1;
@@ -168,7 +184,7 @@ export async function reportPdf(D) {
   const diffU = cnt.length ? cnt.reduce((a, c) => a + Number(c.counted_usd || 0), 0) - s.money.filter(m => m.count && m.count.counted_usd != null).reduce((a, m) => a + m.expectU, 0) : null;
   const diffL = cnt.length ? cnt.reduce((a, c) => a + Number(c.counted_lrd || 0), 0) - s.money.filter(m => m.count && m.count.counted_usd != null).reduce((a, m) => a + m.expectL, 0) : null;
   const ok = diffU != null && Math.abs(diffU) < 0.01 && Math.abs(diffL) < 1;
-  const ptsU = S.all('payments', p => !p.void && p.method === 'Loyalty points' && D.includes(dayKey(p.received_at, st.dayEnd))).reduce((a, p) => a + Number(p.amount), 0);
+  const ptsU = S.all('payments', p => !p.void && p.method === 'Loyalty points' && D.includes(dayKey(p.received_at, st.dayEnd))).reduce((a, p) => a + M.payUsd(p), 0);
   const openB = S.all('orders', o => o.status === 'open'), ev = S.all('events', e => e.status !== 'Cancelled' && D.includes(e.date)).map(eventMoney);
   K.tiles(P, [
     { label: 'Sales', value: usd(s.sales), sub: `${s.paid.length} bill(s) · avg ${usd(s.paid.length ? s.sales / s.paid.length : 0)}` },
@@ -178,7 +194,7 @@ export async function reportPdf(D) {
       sub: diffU == null ? `should hold ${usd(exp.u)} + ${lrd(exp.l)}` : ok ? 'counted = expected' : `${usd(diffU)} / ${lrd(diffL)}` },
     { label: 'Open bills now', value: usd(openB.reduce((a, o) => a + Number(o.total_usd || 0), 0)), sub: openB.length + ' not paid yet' },
     { label: 'Voids', value: String(s.voided.length + s.voidItems), sub: `${s.voided.length} sale(s) · ${s.voidItems} item(s)`, tone: s.voided.length + s.voidItems ? 'bad' : undefined },
-    ...(MOD.has('rewards') ? [{ label: 'Loyalty points used', value: usd(ptsU), sub: 'paid with points, not cash' }] : []),
+    ...(MOD.has('rewards') || M.loyal().on ? [{ label: 'Loyalty points used', value: usd(ptsU), sub: 'paid with points, not cash' }] : []),
     ...(MOD.has('giftcards') ? [{ label: 'Paid with gift cards', value: usd(S.all('payments', p => !p.void && p.method === 'Gift card' && D.includes(dayKey(p.received_at, st.dayEnd))).reduce((a, p) => a + M.payUsd(p), 0)), sub: 'cards were paid for when sold' }] : []),
     ...(MOD.has('events') ? [{ label: M.brand('bailey').name, value: usd(ev.reduce((a, m) => a + m.income, 0)), sub: `${ev.length} event(s) · profit ${usd(ev.reduce((a, m) => a + m.profit, 0))}` }] : [])]);
   // ----- how customers paid -----

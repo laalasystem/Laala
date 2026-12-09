@@ -120,7 +120,7 @@ export function vGiftCards() {
   const list = all.filter(g => (filt === 'all' || stateOf(g) === filt) && (!ql || [g.to_name, g.buyer, g.to_phone, g.buyer_phone].some(x => String(x || '').toLowerCase().includes(ql)) || (qq.length >= 4 && g.code.endsWith(qq))));
   const k = canTake(), s = gset();
   return `<div class="page-h"><div><h1>Gift cards</h1><span class="mut small">${s.mode === 'any' ? 'Taken at any till, with the internet' : k.ok ? 'This device is the gift card till: cards work here even with no internet' : 'Taken at ' + esc(s.tillName || 'the gift card till')}</span></div>
-    <div class="row" style="flex:none"><button class="btn" data-act="gc_check">Check a card</button><button class="btn go" data-act="gc_sell">+ Sell a gift card</button></div></div>
+    <div class="row" style="flex:none"><button class="btn" data-act="gc_page">Balance page</button><button class="btn" data-act="gc_check">Check a card</button><button class="btn go" data-act="gc_sell">+ Sell a gift card</button></div></div>
     <div class="td-tiles" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:14px">
       <div class="card tile" id="gc-owed"><span class="td-lab">Not spent yet (you owe)</span><b class="num">${M.showMain(owedOnCards())}</b><span class="mut small">${M.showOther(owedOnCards())}</span></div>
       <div class="card tile"><span class="td-lab">Sold this month</span><b class="num">${M.showMain(soldMo)}</b><span class="mut small">money received</span></div>
@@ -132,6 +132,15 @@ export function vGiftCards() {
       <div style="text-align:right"><b class="num">${money(leftOn(g), g.currency)}</b><br><span class="mut small">of ${money(g.value, g.currency)}</span></div><span class="tag ${t[0]}" style="margin-left:10px">${t[1]}</span></button>`; }).join('') || '<p class="empty">No gift cards here yet.</p>'}</div>`;
 }
 acts.gc_f = el => { filt = el.dataset.v; render(); };
+// The link customers use to check their own card: put the QR at the counter or send the link.
+acts.gc_page = () => {
+  const u = balanceUrl();
+  openModal(`${mhead('Balance page for customers')}<p class="mut" style="margin-top:0">Customers open this page and type their card code to see what is left. It never shows names or phone numbers, and it blocks anyone who tries many wrong codes. The link is also in every gift card message.</p>
+    <div style="text-align:center;margin:8px 0 12px"><div style="display:inline-block;background:#fff;padding:10px;border-radius:12px;border:1px solid var(--line)">${qrSvg(u, 170)}</div></div>
+    <input id="gc-url" readonly value="${esc(u)}" style="margin-bottom:10px">
+    <div class="row" style="flex-wrap:wrap"><button class="btn go" data-act="gc_pagewa">Send the link by WhatsApp</button><a class="btn" href="${esc(u)}" target="_blank" rel="noopener">Open the page</a></div>`);
+};
+acts.gc_pagewa = () => sendMenu({ title: 'Gift card balance page', phone: '', message: `Check what is left on your ${M.bizName()} gift card here:\n${balanceUrl()}` });
 inputs.gc_q = el => { q = el.value; render(); };
 
 // ---------- sell a card ----------
@@ -204,8 +213,11 @@ export const SAFETY = name => [
   `Lost it? Tell ${name} quickly. With the receipt or the buyer's phone number, what is left can be moved to a new card.`,
   'Spend it a bit at a time. What is left is printed on every receipt.',
 ];
+// The public page where a customer checks what is left on a card (balance.html). The code is never put in the link.
+export const balanceUrl = () => location.origin + location.pathname.replace(/[^/]*$/, '') + 'balance.html?b=' + ((S.meta.business || {}).id || '');
 const cardText = g => [`🎁 *Gift card · ${M.bizName()}*`, g.to_name ? `For: ${g.to_name}` : '', g.buyer && g.to_name ? `From: ${g.buyer}` : '', g.message ? `"${g.message}"` : '',
   `Value: *${money(g.value, g.currency)}*`, `Code: *${fmtCode(g.code)}*`, expOf(g) ? `Use it before ${expOf(g)}.` : '', '',
+  `See what is left any time: ${balanceUrl()}`, '',
   '*Keep your card safe*', ...SAFETY(M.bizName()).map(x => '• ' + x), 'Not exchanged for cash.', '',
   [M.settings().address, cardLook().contact].filter(Boolean).join(' · ')].filter((x, i, a) => x !== '' || (a[i - 1] && a[i - 1] !== '')).join('\n').trim();
 function cardHtml(g, showCode) {
@@ -367,7 +379,8 @@ export async function cardPdf(g) {
   let y = cy + ch + 20;
   P.setFont('helvetica', 'bold'); P.setFontSize(11); P.setTextColor(30); P.text('How to use your gift card', 25, y); y += 6;
   P.setFont('helvetica', 'normal'); P.setFontSize(9.5); P.setTextColor(70);
-  for (const t of [`Show this card, the QR code or the code at ${L.name}.`, 'Spend it all at once or a bit at a time. What is left stays on the card and is printed on your receipt.', ...SAFETY(L.name).slice(0, 3)]) { const ln = P.splitTextToSize('•  ' + t, 160); P.text(ln, 25, y); y += ln.length * 4.6 + 1; }
+  for (const t of [`Show this card, the QR code or the code at ${L.name}.`, 'Spend it all at once or a bit at a time. What is left stays on the card and is printed on your receipt.', ...SAFETY(L.name).slice(0, 3)]) { const ln = P.splitTextToSize('•  ' + t, 128); P.text(ln, 25, y); y += ln.length * 4.6 + 1; }
+  { const qy = cy + ch + 15; drawQr(P, balanceUrl(), 161, qy, 24); P.setFontSize(7.5); P.setTextColor(90); P.text(['Scan to see', 'what is left'], 173, qy + 28, { align: 'center' }); P.setFontSize(9.5); P.setTextColor(70); }
   if (L.address || L.contact) { y += 3; P.setTextColor(110); P.text([L.address, L.contact].filter(Boolean).join(' · '), 25, y); }
   cutMarks(P, 25, 20, 160, 100);
   await saveBlob(P.output('blob'), `Gift card ${normCode(g.code).slice(-4)}.pdf`, 'application/pdf');

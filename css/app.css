@@ -532,3 +532,4 @@ td.cal.out{background:var(--raise);color:var(--red-d)}
 .gback .gc-terms{font-size:11px;color:#6b7280;margin:4px 0 0}
 @media (max-width:420px){.gcard .gc-val{font-size:28px}.gcard .gc-code{font-size:16px}.gcard{padding:13px 14px 12px}}
 .gcard .gc-top span.gc-lab{color:var(--gcacc);font-size:10.5px}.gcard .gc-top span.gc-logo{color:var(--gc2);font-size:15px;letter-spacing:0}
+.nightbar{background:#E8EEF9;color:#14315F}.nightbar .grow{flex:1}

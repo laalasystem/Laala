@@ -156,12 +156,12 @@ function vMembers() {
   return `<div class="row" style="margin-bottom:12px"><input placeholder="Search name, phone, email" value="${esc(q)}" data-in="cl_q"><button class="btn" style="flex:none" data-act="cl_csv">⬇ Export list</button><button class="btn pri" style="flex:none" data-act="cl_add">+ Add member</button></div>
     <div class="list">${L.map(c => { const v = visits(c), rw = rewardsOf(c), act = rw.filter(r => r.status === 'active' && r.valid_until >= today()); return `<button class="li" data-act="cl_member" data-id="${c.id}">
       <div class="grow"><b>${esc(c.name)}</b> ${c.consent === false ? '<span class="tag red">no messages</span>' : ''}${c.source === 'friend' ? ' <span class="tag blue">invited by a friend</span>' : ''}<br>
-      <span class="mut small">${esc(c.phone || '')}${c.email ? ' · ' + esc(c.email) : ''} · joined ${esc((c.joined_at || '').slice(0, 10))}${c.birthday ? ' · 🎂 ' + fmtD(c.birthday) : ''} · ${v.length} visit(s) · ${Number(c.points) || 0} pts</span></div>
+      <span class="mut small">${esc(c.phone || '')}${c.email ? ' · ' + esc(c.email) : ''} · joined ${esc((c.joined_at || '').slice(0, 10))}${c.birthday ? ' · 🎂 ' + fmtD(c.birthday) : ''} · ${v.length} visit(s) · ${M.pointsOf(c)} pts</span></div>
       ${act.length ? `<span class="tag gold">${act.length} reward(s)</span>` : ''}</button>`; }).join('') || '<p class="empty">No members yet. Print the QR poster and put it on the tables and at the counter.</p>'}</div>`;
 }
 inputs.cl_q = el => { q = el.value; render(); };
 acts.cl_csv = async () => {
-  const rows = [['Name', 'Phone', 'WhatsApp', 'Email', 'Birthday', 'Joined', 'Visits', 'Points', 'Agrees to messages']].concat(members().map(c => [c.name, c.phone || '', waNumber(c.phone), c.email || '', c.birthday ? c.birthday.slice(5) : '', (c.joined_at || '').slice(0, 10), visits(c).length, Number(c.points) || 0, c.consent === false ? 'no' : 'yes']));
+  const rows = [['Name', 'Phone', 'WhatsApp', 'Email', 'Birthday', 'Joined', 'Visits', 'Points', 'Agrees to messages']].concat(members().map(c => [c.name, c.phone || '', waNumber(c.phone), c.email || '', c.birthday ? c.birthday.slice(5) : '', (c.joined_at || '').slice(0, 10), visits(c).length, M.pointsOf(c), c.consent === false ? 'no' : 'yes']));
   const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
   await saveBlob(new Blob(['﻿' + csv], { type: 'text/csv' }), 'Rewards Club members.csv', 'text/csv');
 };
@@ -185,7 +185,7 @@ acts.cl_member = el => {
   const c = S.get('customers', el.dataset.id), rw = rewardsOf(c).sort((a, b) => b.created_at.localeCompare(a.created_at)), msgs = S.all('club_messages', m => m.customer_id === c.id).sort((a, b) => b.created_at.localeCompare(a.created_at));
   const fb = S.all('feedback', f => f.customer_id === c.id);
   openModal(`${mhead(esc(c.name))}
-    <div class="info">${esc(c.phone || '')}${c.email ? ' · ' + esc(c.email) : ''}<br>Member ${esc(c.code || '')} · joined ${esc((c.joined_at || '').slice(0, 10))}${c.birthday ? ' · birthday ' + fmtD(c.birthday) : ''} · ${visits(c).length} visit(s) · ${Number(c.points) || 0} points
+    <div class="info">${esc(c.phone || '')}${c.email ? ' · ' + esc(c.email) : ''}<br>Member ${esc(c.code || '')} · joined ${esc((c.joined_at || '').slice(0, 10))}${c.birthday ? ' · birthday ' + fmtD(c.birthday) : ''} · ${visits(c).length} visit(s) · ${M.pointsOf(c)} points
     ${c.referred_by ? '<br>Invited by ' + esc((S.get('customers', c.referred_by) || {}).name || 'a member') : ''}</div>
     <h3>Rewards</h3><table><tbody>${rw.map(r => `<tr><td><b>${esc(r.title)}</b> · ${esc(r.code)}<br><span class="mut small">${esc(r.kind)} · ${fmtD(r.valid_from)}–${fmtD(r.valid_until)}</span></td><td class="n"><span class="tag ${r.status === 'used' ? 'green' : r.status === 'active' && r.valid_until >= today() ? 'gold' : 'red'}">${r.status === 'active' && r.valid_until < today() ? 'expired' : esc(r.status)}</span></td></tr>`).join('') || '<tr><td class="mut">None</td></tr>'}</tbody></table>
     <div class="row" style="margin:10px 0 14px;flex-wrap:wrap"><button class="btn sm" data-act="cl_gift" data-id="${c.id}">🎁 Give a reward</button><button class="btn sm" data-act="cl_consent" data-id="${c.id}">${c.consent === false ? 'Allow messages again' : 'Stop messages (opt out)'}</button></div>

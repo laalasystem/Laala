@@ -61,7 +61,7 @@ export const priceNow = m => {
 };
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const DEFAULTS = {
-  pts: 5,
+  nightAt: '21:00',
   address: '',
   phone: '', email: '', tin: '',
   om: '', momo: '', bank: '',
@@ -121,6 +121,22 @@ export function refreshTotals(order) {
 }
 export const paymentsFor = orderId => S.all('payments', p => p.order_id === orderId && !p.void);
 // How much of a payment counts towards the bill, in US$.
+// ---------- loyalty points ----------
+// settings.loyal = { on, earn (points for each US$1), cur ('USD' or 'LRD'), value (what 100 points pay, in cur), min (points needed before they can be used) }.
+// Older businesses only had settings.pts (US$ value of 100 points): that still works.
+export function loyal() {
+  const s = settings(), L = s.loyal || (Number(s.pts) > 0 ? { on: true, earn: 1, cur: 'USD', value: Number(s.pts), min: 100 } : { on: false });
+  const out = { earn: 1, cur: 'USD', value: 1, min: 100, ...L };
+  out.on = !!L.on && Number(out.value) > 0 && MOD.has('points');
+  return out;
+}
+// A customer's points: what they had before the points list existed, plus every earn and use since.
+// Each sale adds its own lines (never changes a total), so two tills working offline never lose points.
+export const pointMoves = c => S.all('points_moves', m => m.customer_id === c.id && !m.void);
+export const pointsOf = c => !c ? 0 : Math.max(0, Math.round((Number(c.points) || 0) + pointMoves(c).reduce((a, m) => a + Number(m.points || 0), 0)));
+// What points pay, in the business's points currency (US$ rounded down to the cent, L$ to the dollar).
+export const pointsWorth = (pts, L = loyal()) => L.cur === 'LRD' ? Math.floor(pts * L.value / 100) : Math.floor(pts * L.value + 1e-9) / 100;
+export const pointsMoney = (pts, L = loyal()) => { const w = pointsWorth(pts, L), r = rate(); return L.cur === 'LRD' ? lrd(w) + ' (' + usd(w / r) + ')' : usd(w) + ' (' + lrd(w * r) + ')'; };
 export const payUsd = p => p.currency === 'LRD' ? Number(p.amount) / Number(p.rate || rate()) : Number(p.amount);
 
 export function nextNumber(prefix = '') {
@@ -194,6 +210,11 @@ export function receiptText(order, lines, pays, opts = {}) {
     if (st.om || st.momo) o.push(line);
     if (st.om) o.push('Pay by Orange Money', '  Merchant code ' + st.om, '  L$ *144*253#  US$ *144*164#');
     if (st.momo) o.push('Pay by MTN MoMo', '  Merchant no. ' + st.momo, '  Dial *156*3#');
+  }
+  if (!opts.bill && order.customer_id && order.status === 'paid' && loyal().on) {
+    const cu = S.get('customers', order.customer_id), mv = S.all('points_moves', m => m.order_id === order.id && !m.void);
+    const got = mv.filter(m => m.kind === 'earn').reduce((a, m) => a + Number(m.points), 0), used = -mv.filter(m => m.kind === 'use').reduce((a, m) => a + Number(m.points), 0);
+    if (cu) { o.push(line, 'Customer: ' + cu.name); if (used) o.push(r('Points used', String(used))); o.push(r('Points earned', String(got)), r('Points now', String(pointsOf(cu)))); }
   }
   o.push(line, c(st.footer || ''));
   if (st.social) o.push(c(st.social));

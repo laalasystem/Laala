@@ -42,19 +42,19 @@ async function makeFile() {
 }
 acts.sd_size = el => { const ph = ($('#sd-ph') || {}).value; job.size = el.dataset.v; job.phone = ph; sendMenu(job); };
 // SMS has no bold text: drop WhatsApp's * marks.
-acts.sd_sms = () => { const n = (($('#sd-ph') || {}).value || '').replace(/[^\d+]/g, ''); location.href = `sms:${n}?body=${encodeURIComponent(job.message.replace(/\*/g, ''))}`; M.log('Sent by SMS', job.title); };
-acts.sd_wa = () => { window.open(waUrl(job.message), '_blank'); M.log('Sent by WhatsApp', job.title); };
+acts.sd_sms = () => { const n = (($('#sd-ph') || {}).value || '').replace(/[^\d+]/g, ''); location.href = `sms:${n}?body=${encodeURIComponent(job.message.replace(/\*/g, ''))}`; M.log('Sent by SMS', job.title); if (job.onSend) job.onSend('sms'); };
+acts.sd_wa = () => { window.open(waUrl(job.message), '_blank'); M.log('Sent by WhatsApp', job.title); if (job.onSend) job.onSend('wa'); };
 acts.sd_wapdf = async () => {
   try {
     const f = await makeFile();
     if (navigator.canShare && navigator.canShare({ files: [f] })) {
-      try { await navigator.share({ files: [f], title: job.title, text: job.title }); M.log('Sent PDF', job.title); return; }
+      try { await navigator.share({ files: [f], title: job.title, text: job.title }); M.log('Sent PDF', job.title); if (job.onSend) job.onSend('pdf'); return; }
       catch (e) { if (e.name === 'AbortError') return; }
     }
     downloadBlob(f, f.name);
     window.open(waUrl(job.title + ' is attached as a PDF.'), '_blank');
     toast('PDF saved. In WhatsApp, tap 📎 and attach "' + f.name + '"');
-    M.log('Sent PDF', job.title);
+    M.log('Sent PDF', job.title); if (job.onSend) job.onSend('pdf');
   } catch (e) { toast(e.message); }
 };
 acts.sd_save = async () => { try { const f = await makeFile(); downloadBlob(f, f.name); toast('Saved ' + f.name); } catch (e) { toast(e.message); } };

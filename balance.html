@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gift card balance</title>
+<meta name="description" content="See what is left on your gift card.">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0F1B2D">
+<link rel="icon" href="img/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#0F1B2D;--mut:#5B6472;--line:#E6E2DA;--bg:#F4F2ED;--pay:#0B7A55;--bad:#B3261E;--c:#0F1B2D}
+  *{box-sizing:border-box}html,body{margin:0}
+  body{font-family:Inter,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);min-height:100dvh}
+  .hero{background:radial-gradient(700px 420px at 25% -10%,color-mix(in srgb,var(--c) 70%,#fff) 0%,var(--c) 55%,color-mix(in srgb,var(--c) 70%,#000) 100%);color:#fff;padding:30px 20px 74px;text-align:center}
+  .logo{width:76px;height:76px;border-radius:20px;background:#fff;display:inline-grid;place-items:center;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.3);font:700 28px "Space Grotesk",sans-serif;color:var(--c)}
+  .logo img{width:100%;height:100%;object-fit:contain}
+  .name{font:700 22px "Space Grotesk",sans-serif;margin:14px 0 2px}
+  h1{font:600 15px Inter,sans-serif;margin:0;opacity:.85;letter-spacing:.02em}
+  main{max-width:480px;margin:-50px auto 0;padding:0 14px 40px}
+  .card{background:#fff;border-radius:22px;box-shadow:0 16px 50px rgba(15,27,45,.14);padding:22px 20px}
+  label{display:block;font-weight:700;font-size:14px;margin:0 0 6px}
+  input{width:100%;font:600 22px "Space Grotesk",monospace;letter-spacing:.12em;text-transform:uppercase;text-align:center;padding:14px;border:1.5px solid #D6D0C6;border-radius:14px;outline:0;color:var(--ink)}
+  input:focus{border-color:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 18%,transparent)}
+  .hint{color:var(--mut);font-size:13px;margin:8px 2px 16px;line-height:1.45}
+  button{font:inherit;cursor:pointer}
+  .go{width:100%;border:0;border-radius:14px;padding:16px;background:var(--c);color:#fff;font-size:17px;font-weight:800}
+  .go:disabled{opacity:.6}
+  .err{color:var(--bad);font-weight:700;min-height:20px;margin:12px 0 0;text-align:center}
+  .res{margin-top:18px;border-radius:18px;padding:20px;text-align:center;background:linear-gradient(150deg,var(--c),color-mix(in srgb,var(--c) 70%,#000));color:#fff}
+  .res small{opacity:.8;font-weight:600;letter-spacing:.08em;text-transform:uppercase;font-size:12px}
+  .left{font:700 44px "Space Grotesk",sans-serif;margin:4px 0 2px}
+  .of{opacity:.85;font-size:14px}
+  .tag{display:inline-block;margin-top:12px;padding:6px 12px;border-radius:99px;font-weight:800;font-size:13px;background:rgba(255,255,255,.16)}
+  .tag.bad{background:#fff;color:var(--bad)}
+  .rows{margin:14px 0 0;padding:0;list-style:none;text-align:left;font-size:14px}
+  .rows li{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid rgba(255,255,255,.18)}
+  .safe{margin-top:18px;background:#FFF8E6;border:1px solid #F1D79A;color:#6B4A0E;border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.5}
+  .fine{color:var(--mut);font-size:12.5px;text-align:center;margin:16px 6px 0;line-height:1.5}
+  .contact{display:block;text-align:center;margin-top:14px;font-weight:700;color:var(--ink)}
+</style>
+</head>
+<body>
+<header class="hero"><span class="logo" id="logo">🎁</span><div class="name" id="name">Gift card</div><h1>Check what is left on your gift card</h1></header>
+<main><div class="card">
+  <label for="code">Card code</label>
+  <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" maxlength="16" placeholder="XXXX-XXXX-XXXX">
+  <p class="hint">The 12 letters and numbers on your card or in the WhatsApp message.</p>
+  <button class="go" id="go">Check balance</button>
+  <p class="err" id="err" role="alert"></p>
+  <div id="out"></div>
+  <div class="safe"><b>Keep your code safe.</b> Anyone who has it can spend the card. Staff will never ask for your code by phone, SMS or WhatsApp.</div>
+  <a class="contact" id="contact" hidden></a>
+</div>
+<p class="fine">Shows only what is left and the end date: never your name or phone number. Money spent in the last few minutes can take a little time to show.</p></main>
+<script src="vendor/supabase.js"></script>
+<script type="module">
+import { SUPABASE_URL, SUPABASE_KEY } from './js/config.js';
+const $ = s => document.querySelector(s);
+const B = new URLSearchParams(location.search).get('b');
+const sb = window.__MOCK_SB__ || window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const money = (v, c) => c === 'LRD' ? 'L$' + Math.round(v).toLocaleString('en-US') : '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const date = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+const STATUS = { active: ['Ready to use', ''], used: ['Fully used', 'bad'], expired: ['Expired', 'bad'], stopped: ['Stopped: please ask at the shop', 'bad'], cancelled: ['Cancelled', 'bad'] };
+
+if (!B) { $('#err').textContent = 'This link is not complete. Ask the shop for the right link.'; $('#go').disabled = true; }
+else sb.rpc('gift_page', { b: B }).then(({ data }) => {
+  if (!data || !data.name) return;
+  document.title = 'Gift card balance · ' + data.name;
+  $('#name').textContent = data.name;
+  if (/^#[0-9a-f]{6}$/i.test(data.color || '')) document.documentElement.style.setProperty('--c', data.color);
+  const lg = $('#logo');
+  if (/^data:image\/(png|jpe?g|webp);base64,/.test(data.logo || '')) { lg.textContent = ''; const i = new Image(); i.alt = ''; i.src = data.logo; lg.appendChild(i); }
+  else lg.textContent = data.name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+  const ph = data.whatsapp || data.phone;
+  if (ph) { const a = $('#contact'); a.hidden = false; a.textContent = 'Questions? ' + (data.whatsapp ? 'WhatsApp ' : 'Call ') + ph; a.href = data.whatsapp ? 'https://wa.me/' + ph.replace(/\D/g, '').replace(/^0/, '231') : 'tel:' + ph.replace(/[^\d+]/g, ''); }
+});
+
+// Type in any way: small letters, spaces, dashes. Shown as XXXX-XXXX-XXXX.
+$('#code').addEventListener('input', e => {
+  const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  e.target.value = (v.match(/.{1,4}/g) || []).join('-');
+});
+$('#code').addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
+$('#go').onclick = check;
+async function check() {
+  const code = $('#code').value.replace(/[^A-Z0-9]/gi, '');
+  $('#err').textContent = ''; $('#out').innerHTML = '';
+  if (code.length < 12) return $('#err').textContent = 'Type the whole code: 12 letters and numbers.';
+  $('#go').disabled = true; $('#go').textContent = 'Checking…';
+  const { data, error } = await sb.rpc('gift_balance', { b: B, p_code: code });
+  $('#go').disabled = false; $('#go').textContent = 'Check balance';
+  if (error) return $('#err').textContent = /fetch|network/i.test(error.message || '') ? 'No internet. Connect and try again.' : 'Something went wrong. Please try again.';
+  if (data.error) return $('#err').textContent = data.error;
+  const st = STATUS[data.status] || STATUS.active;
+  $('#out').innerHTML = `<div class="res" id="res"><small>Left on card ••••-${esc(data.last4)}</small>
+    <div class="left" id="left">${money(data.left, data.currency)}</div><div class="of">of ${money(data.value, data.currency)}</div>
+    <span class="tag ${st[1]}" id="state">${esc(st[0])}</span>
+    <ul class="rows"><li><span>Bought</span><b>${esc(date(data.sold))}</b></li><li><span>Use before</span><b>${data.expires ? esc(date(data.expires)) : 'No end date'}</b></li></ul></div>`;
+  $('#code').value = '';     // do not leave the code on the screen
+}
+</script>
+</body>
+</html>

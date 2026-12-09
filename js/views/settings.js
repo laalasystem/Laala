@@ -18,15 +18,16 @@ let tab = 'business';
 import { barSettings } from './bar.js';
 import { agentSettings } from './momo.js';
 import { giftSettings } from './giftcards.js';
+import { loyaltySettings } from './loyalty.js';
 import { hasOpts, optsText, parseOpts } from './split.js';
-const TABS = () => [['business', 'Business'], ['staff', 'Staff'], ...(MOD.has('tables') ? [['tables', 'Tables']] : []), ['menu', MOD.itemsWord()], ...(MOD.has('events') ? [['bailey', 'Events brand']] : []), ...(['tabs', 'empties', 'gate', 'happyhour'].some(x => MOD.has(x)) ? [['bar', 'Bar']] : []), ...(MOD.has('agent') ? [['agent', 'Mobile money']] : []), ...(MOD.has('giftcards') ? [['gift', 'Gift cards']] : []), ['device', 'Device & sync'], ['import', 'Restore backup']];
+const TABS = () => [['business', 'Business'], ['staff', 'Staff'], ...(MOD.has('tables') ? [['tables', 'Tables']] : []), ['menu', MOD.itemsWord()], ...(MOD.has('events') ? [['bailey', 'Events brand']] : []), ...(['tabs', 'empties', 'gate', 'happyhour'].some(x => MOD.has(x)) ? [['bar', 'Bar']] : []), ...(MOD.has('agent') ? [['agent', 'Mobile money']] : []), ...(MOD.has('points') ? [['points', 'Loyalty points']] : []), ...(MOD.has('giftcards') ? [['gift', 'Gift cards']] : []), ['device', 'Device & sync'], ['import', 'Restore backup']];
 
 export function vSettings() {
   if (A.tab) { tab = A.tab; A.tab = null; }
   if (!TABS().some(t => t[0] === tab)) tab = 'business';
   return `<div class="page-h"><h1>Settings</h1></div>
     <div class="chips" style="margin-bottom:16px">${TABS().map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="st_tab" data-v="${k}">${l}</button>`).join('')}</div>
-    ${({ business, staff, tables, menu, device, import: importPanel, bailey, bar: barSettings, agent: agentSettings, gift: giftSettings })[tab]()}`;
+    ${({ business, staff, tables, menu, device, import: importPanel, bailey, bar: barSettings, agent: agentSettings, gift: giftSettings, points: loyaltySettings })[tab]()}`;
 }
 acts.st_tab = el => { tab = el.dataset.v; render(); };
 
@@ -55,13 +56,14 @@ const PROFILE = [
   ['Tax and registration', [['tin', 'TIN (tax number)', 'Printed on receipts'], ['reg_no', 'Business registration number']]],
   ['How customers pay you', [['om', 'Orange Money merchant code'], ['momo', 'MTN MoMo pay code'], ['bank', 'Bank account for invoices', 'Bank, account name and number']]],
   ['Rules for staff', [['staffDiscMax', 'Staff can give a discount up to (%) without the manager', '0'], ...(MOD.isRetail() ? [['exchangeDays', 'Exchanges allowed within (days)', '7']] : []), ...(MOD.has('layaway') ? [['layawayDays', '"Keep it for me": days to pay the rest', '30']] : [])]],
-  ['Receipts and reports', [['footer', 'Message at the bottom of receipts', 'Thank you! Come again.'], ['owner_wa', "Owner's WhatsApp for the daily report", '0777 123 456'], ['service', 'Service charge %'], ['tax', 'Tax % added to sales'], ['dayEnd', 'Business day ends at (hour, 5 = 5 AM)'], ['pts', 'Loyalty: US$ value of 100 points (0 = off)'], ...(MOD.has('expiry') ? [['expiryDays', 'Warn about expiry this many days before', '90']] : [])]],
+  ['Receipts and reports', [['footer', 'Message at the bottom of receipts', 'Thank you! Come again.'], ['owner_wa', "Owner's WhatsApp for the daily report", '0777 123 456'], ['nightAt', "Remind staff to send the day's summary at (empty = never)", '21:00'], ['service', 'Service charge %'], ['tax', 'Tax % added to sales'], ['dayEnd', 'Business day ends at (hour, 5 = 5 AM)'], ...(MOD.has('expiry') ? [['expiryDays', 'Warn about expiry this many days before', '90']] : [])]],
 ];
 const NUMS = { service: 0, tax: 0, pts: 0, expiryDays: 90, staffDiscMax: 0, exchangeDays: 7, layawayDays: 30 };
 acts.st_biz = async () => {
   const s = { ...M.settings() };
   for (const [, rows] of PROFILE) for (const [k] of rows) { if (k === 'name') continue; const v = $('#bs-' + k).value.trim(); s[k] = k in NUMS ? Math.max(0, parseFloat(v) || NUMS[k]) : v; }
   s.dayEnd = Math.min(12, Math.max(0, parseInt($('#bs-dayEnd').value) || 0));
+  if (s.nightAt) { const m = /^(\d{1,2})(?:[:.h ]?(\d{2}))?\s*(am|pm)?$/i.exec(s.nightAt); if (!m || +m[1] > 23 || +(m[2] || 0) > 59) return toast('Write the summary time like 21:00'); let h = +m[1]; if (m[3] && /pm/i.test(m[3]) && h < 12) h += 12; if (m[3] && /am/i.test(m[3]) && h === 12) h = 0; s.nightAt = String(h).padStart(2, '0') + ':' + (m[2] || '00'); }
   if (logoDraft !== undefined) s.logo = logoDraft || null;
   const col = ($('#bs-color') || {}).value; if (col && /^#[0-9a-f]{6}$/i.test(col)) s.color = col.toLowerCase();
   try { await Y.saveBusinessSettings(s); logoDraft = undefined; M.log('Changed the business profile'); toast('Saved'); render(); }

@@ -202,23 +202,25 @@ acts.py_code = () => {
 };
 // ---------- loyalty points ----------
 function custBox(s) {
-  const val = Number(M.settings().pts) || 0, c = s.o.customer_id && S.get('customers', s.o.customer_id);
-  if (!val) return '';
+  const L = M.loyal(), c = s.o.customer_id && S.get('customers', s.o.customer_id);
+  if (!L.on) return '';
   if (!c) return s.done ? '' : `<div class="row" style="margin-bottom:10px"><input id="py-cust" list="py-custs" placeholder="Customer name or phone (earns points)">${custDatalist('py-custs')}<button class="btn sm" style="flex:none" data-act="py_link">Link</button></div>`;
-  const used = P.list.some(p => p.method === 'Loyalty points'), pts = Number(c.points) || 0;
-  return `<div class="info" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>⭐ <b>${esc(c.name)}</b> has <b>${pts}</b> points${pts >= 100 ? ` (worth ${usd(Math.floor(pts / 100) * val)})` : ''}</span>
-    ${!used && !s.done && pts >= 100 ? '<button class="btn sm go" data-act="py_pts">Use points</button>' : ''}</div>`;
+  const used = P.list.some(p => p.method === 'Loyalty points'), pts = M.pointsOf(c), can = pts >= L.min && M.pointsWorth(pts, L) > 0;
+  return `<div class="info" id="py-pts" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>⭐ <b>${esc(c.name)}</b> has <b>${pts}</b> points${can ? ` (worth ${M.pointsMoney(pts, L)})` : pts ? ` · can pay from ${L.min} points` : ''}</span>
+    ${!used && !s.done && can ? '<button class="btn sm go" data-act="py_pts">Use points</button>' : ''}</div>`;
 }
 acts.py_link = () => {
   const c = fromLabel(($('#py-cust') || {}).value); if (!c) return toast('Type the customer name or phone');
   const o = S.get('orders', P.orderId); o.customer_id = c.id; S.save('orders', o); draw();
 };
 acts.py_pts = () => {
-  const s = state(), c = S.get('customers', s.o.customer_id), val = Number(M.settings().pts) || 0;
-  const blocks = Math.min(Math.floor((Number(c.points) || 0) / 100), Math.ceil(s.rem / val - 1e-9));
-  if (blocks < 1) return;
-  const amount = Math.round(Math.min(blocks * val, s.rem) * 100) / 100;
-  P.list.push({ method: 'Loyalty points', currency: 'USD', amount, ref: blocks * 100 + ' points' }); draw();
+  const s = state(), c = S.get('customers', s.o.customer_id), L = M.loyal(), per = Number(L.value) / 100, pts = M.pointsOf(c);
+  const rem = L.cur === 'LRD' ? Math.round(s.rem * s.t.rate) : s.rem;
+  const use = Math.min(pts, Math.ceil(rem / per - 1e-9));
+  if (use < 1 || pts < L.min) return;
+  const amount = L.cur === 'LRD' ? Math.min(Math.floor(use * per + 1e-9), rem) : Math.round(Math.min(use * per, rem) * 100) / 100;
+  if (!(amount > 0)) return;
+  P.list.push({ method: 'Loyalty points', currency: L.cur, amount, ref: use + ' points' }); draw();
 };
 
 async function finish() {

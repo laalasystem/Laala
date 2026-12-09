@@ -238,6 +238,48 @@ select test.ok((select count(*) from gift_cards) = 0, 'another business cannot s
 select test.fails($$select gift_spend('{"card_id":"60000000-0000-0000-0000-000000000002","amount":1}')$$, 'another business cannot spend the shop''s gift card');
 reset role;
 
+-- ===== loyalty points: one line per earn or use, never changed afterwards =====
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+insert into customers (id, name, phone, points) values ('61000000-0000-0000-0000-000000000001', 'Musu', '0777000111', 40);
+insert into points_moves (id, customer_id, points, kind) values ('61000000-0000-0000-0000-000000000011', '61000000-0000-0000-0000-000000000001', 25, 'earn');
+select test.fails($$insert into points_moves (customer_id, points, kind) values ('61000000-0000-0000-0000-000000000001', -5, 'earn')$$, 'an "earned" points line cannot take points away');
+select test.fails($$insert into points_moves (customer_id, points, kind) values ('61000000-0000-0000-0000-000000000001', 2.5, 'add')$$, 'points are whole numbers');
+update points_moves set points = 999 where id = '61000000-0000-0000-0000-000000000011';
+select test.ok((select points from points_moves where id = '61000000-0000-0000-0000-000000000011') = 25, 'a points line cannot be changed afterwards (25 stays 25)');
+update points_moves set void = true where id = '61000000-0000-0000-0000-000000000011';
+update points_moves set void = false where id = '61000000-0000-0000-0000-000000000011';
+select test.ok((select void from points_moves where id = '61000000-0000-0000-0000-000000000011'), 'points taken back by a voided sale cannot be brought back');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
+select test.ok((select count(*) from points_moves) = 0, 'another business cannot see the shop''s points');
+reset role;
+
+-- ===== gift card balance page: no login, safe against guessing =====
+select id as shop from businesses where name = 'Mama Shop' \gset
+set role anon;
+reset request.jwt.claim.sub;
+set request.headers = '{"x-forwarded-for":"41.57.1.1, 10.0.0.1"}';
+select test.ok(gift_page(:'shop')->>'name' = 'Mama Shop', 'the balance page shows the business name');
+select test.ok((gift_balance(:'shop', 'mnpq rstu vwxy')->>'left')::numeric = 1000 and gift_balance(:'shop', 'MNPQ-RSTU-VWXY')->>'currency' = 'LRD', 'a customer sees L$1,000 left (code typed in small letters with spaces)');
+select test.ok(gift_balance(:'shop', 'MNPQRSTUVWXY')->>'status' = 'stopped', 'a stopped card says so');
+select test.ok(not (gift_balance(:'shop', 'MNPQRSTUVWXY') ?| array['to_name', 'buyer', 'buyer_phone', 'to_phone', 'code', 'message']), 'the page never gives names, phone numbers or the full code');
+select test.ok(gift_balance(:'shop', 'ABCDEFGHJKLM')->>'left' = '0' or (gift_balance(:'shop', 'ABCDEFGHJKLM')->>'left')::numeric = 0, 'the spent US$20 card shows nothing left');
+select test.ok(gift_balance(:'shop', 'ABCD')->>'error' like 'Type the whole code%', 'a short code is refused without counting as a guess');
+select test.ok(gift_balance(:'shop', 'ZZZZZZZZZZZ' || n::text)->>'error' like 'No gift card%', 'wrong code ' || n || ' is refused') from generate_series(1, 9) n;
+select test.ok(gift_balance(:'shop', 'ZZZZZZZZZZZZ')->>'error' like 'No gift card%', 'the 10th wrong code is refused');
+select test.ok(gift_balance(:'shop', 'MNPQRSTUVWXY')->>'error' like 'Too many wrong codes%', 'after 10 wrong codes in an hour, that phone is stopped, even with a right code');
+set request.headers = '{"x-forwarded-for":"41.57.2.2"}';
+select test.ok((gift_balance(:'shop', 'MNPQRSTUVWXY')->>'left')::numeric = 1000, 'another customer''s phone still works');
+reset role;
+insert into gift_checks (business_id, who, ok) select :'shop', 'bot-' || n, false from generate_series(1, 200) n;
+set role anon;
+set request.headers = '{"x-forwarded-for":"41.57.3.3"}';
+select test.ok(gift_balance(:'shop', 'MNPQRSTUVWXY')->>'error' like '%busy%', 'after 200 wrong codes in an hour from many phones, the page stops answering for that business');
+select test.fails($$select * from gift_checks$$, 'nobody can read the list of balance checks');
+select test.ok(gift_balance('00000000-0000-0000-0000-0000000000ee', 'MNPQRSTUVWXY')->>'error' like 'This link%', 'a made-up business gets nothing');
+reset request.headers;
+reset role;
+
 -- ===== public pages (no login) only reach the business they name =====
 reset role;
 set role anon;
