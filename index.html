@@ -11,8 +11,14 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="BizDesk">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<script>
+// Tiny data mode (js/lite.js): no web fonts (the phone's own font is used), no moving effects.
+(function () { var c = navigator.connection || {}, v = ''; try { v = localStorage.getItem('bd-lite') || ''; } catch (e) {}
+  var lite = v === '1' || (v === '' && (c.saveData || /(^|-)2g$/.test(c.effectiveType || '') || (navigator.deviceMemory && navigator.deviceMemory <= 1)));
+  if (lite) { document.documentElement.className += ' lite'; return; }
+  var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap';
+  document.head.appendChild(l); })();
+</script>
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>

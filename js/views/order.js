@@ -18,6 +18,8 @@ import { pickStylist } from './salon.js';
 import { pickSerial, serialOf } from './phoneshop.js';
 import { isMeasured, askQty, packName } from './hardware.js';
 import { hasOpts, pickOptions } from './split.js';
+import * as V from '../voice.js';
+import * as Lite from '../lite.js';
 
 let draft = null;   // a new bill that has no items yet
 
@@ -54,12 +56,14 @@ function itemsGrid() {
   const q = A.q.trim().toLowerCase(), o = order(), lines = o ? M.orderLines(o.id) : [];
   const counts = {}; for (const l of lines) if (!l.void) counts[l.item_id] = (counts[l.item_id] || 0) + Number(l.qty);
   const one = M.areas().length < 2;
-  const list = S.all('menu_items', m => m.active !== false && (q ? (m.name.toLowerCase().includes(q) || (m.barcode && String(m.barcode) === q)) : (one || m.area === A.area) && (!A.cat || m.category_id === A.cat)))
+  const list = heard && !q ? heard.ids.map(id => S.get('menu_items', id)).filter(m => m && m.active !== false)
+    : S.all('menu_items', m => m.active !== false && (q ? (m.name.toLowerCase().includes(q) || (m.barcode && String(m.barcode) === q)) : (one || m.area === A.area) && (!A.cat || m.category_id === A.cat)))
     .sort((a, b) => (a.sort || 0) - (b.sort || 0));
-  if (!list.length) return '<p class="empty">No items here.</p>';
+  const lite = Lite.isOn();
+  if (!list.length) return heard && !q ? '<p class="empty">No item sounds like that. Try again, or type the name.</p>' : '<p class="empty">No items here.</p>';
   const retail = MOD.isRetail();
   const cats = S.all('categories').sort((x, y) => (x.sort || 0) - (y.sort || 0) || String(x.name).localeCompare(String(y.name))).map(c => c.id);
-  return list.map(m => `<button class="it${m.image ? ' wph' : ''}" style="--tc:var(--tc${Math.max(0, cats.indexOf(m.category_id)) % 6})" data-act="it_add" data-id="${m.id}">${m.image ? `<i class="ph" style="background-image:url(${m.image})"></i>` : ''}<span>${esc(m.name)}</span>${M.priceNow(m) !== Number(m.price) ? `<b><s class="mut small" style="font-weight:600">${money(m.price, m.currency)}</s> ${money(M.priceNow(m), m.currency)}</b><i class="hh">${M.specialNow(m) != null ? 'Special' : 'Happy hour'}</i>` : `<b>${m.was_price ? `<s class="mut small" style="font-weight:600">${money(m.was_price, m.currency)}</s> ` : ''}${money(m.price, m.currency)}</b>`}${counts[m.id] ? `<i class="q">${counts[m.id]}</i>` : ''}${retail && m.stock_item_id ? (n => `<small class="left${n <= 0 ? ' none' : ''}">${n <= 0 ? 'none left' : (Math.round(n * 100) / 100) + ' left'}</small>`)(leftOf(m)) : ''}</button>`).join('');
+  return list.map(m => `<button class="it${m.image && !lite ? ' wph' : ''}" style="--tc:var(--tc${Math.max(0, cats.indexOf(m.category_id)) % 6})" data-act="it_add" data-id="${m.id}">${m.image && !lite ? `<i class="ph" style="background-image:url(${m.image})"></i>` : ''}<span>${esc(m.name)}</span>${M.priceNow(m) !== Number(m.price) ? `<b><s class="mut small" style="font-weight:600">${money(m.price, m.currency)}</s> ${money(M.priceNow(m), m.currency)}</b><i class="hh">${M.specialNow(m) != null ? 'Special' : 'Happy hour'}</i>` : `<b>${m.was_price ? `<s class="mut small" style="font-weight:600">${money(m.was_price, m.currency)}</s> ` : ''}${money(m.price, m.currency)}</b>`}${counts[m.id] ? `<i class="q">${counts[m.id]}</i>` : ''}${retail && m.stock_item_id ? (n => `<small class="left${n <= 0 ? ' none' : ''}">${n <= 0 ? 'none left' : (Math.round(n * 100) / 100) + ' left'}</small>`)(leftOf(m)) : ''}</button>`).join('');
 }
 
 function ticketHtml() {
@@ -103,8 +107,9 @@ export function vOrder() {
       <div class="chips" style="flex:1">${(M.areas().length > 1 ? M.areas() : []).map(a => `<button class="chip${A.area === a && !A.q ? ' on' : ''}" data-act="od_area" data-v="${a}">${a}</button>`).join('')}</div></div>
     ${A.view === 'sell' && MOD.isRetail() && A.user.role !== 'server' ? '<div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn sm" style="flex:none" data-act="ex_start">Exchange or return</button></div>' : ''}
     ${(h => h ? `<div class="info" id="hh-on" style="margin:8px 0">🍻 Happy hour: ${h.pct}% off ${esc((h.area || 'drinks').toLowerCase())} until ${esc(h.to)}</div>` : '')(M.happyNow(null))}
-    <input class="search" type="search" placeholder="${MOD.has('barcode') ? 'Scan a barcode or search' : 'Search'}" value="${esc(A.q)}" data-in="od_q" data-enter="od_scan" autocomplete="off">
-    ${A.q ? '' : `<div class="chips" style="margin-bottom:10px"><button class="chip${!A.cat ? ' on' : ''}" data-act="od_cat" data-v="">All</button>${cats.map(c => `<button class="chip${A.cat === c.id ? ' on' : ''}" data-act="od_cat" data-v="${c.id}">${esc(c.name)}</button>`).join('')}</div>`}
+    <div class="srch"><input class="search" type="search" placeholder="${MOD.has('barcode') ? 'Scan a barcode or search' : 'Search'}" value="${esc(A.q)}" data-in="od_q" data-enter="od_scan" autocomplete="off">${V.supported() ? `<button class="mic${V.listening() ? ' on' : ''}" data-act="od_voice" aria-label="Say the item name" title="Say the item name"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0014 0M12 17v4M8 21h8"/></svg></button>` : ''}</div>
+    <div id="od-voice">${voiceHint()}</div>
+    ${A.q || heard ? '' : `<div class="chips" style="margin-bottom:10px"><button class="chip${!A.cat ? ' on' : ''}" data-act="od_cat" data-v="">All</button>${cats.map(c => `<button class="chip${A.cat === c.id ? ' on' : ''}" data-act="od_cat" data-v="${c.id}">${esc(c.name)}</button>`).join('')}</div>`}
     <div class="items" id="od-items">${itemsGrid()}</div></section>
     <aside class="ticket${A.sheet ? ' open' : ''}" id="od-ticket">${ticketHtml()}</aside></div>
     <button class="mbar" data-act="od_sheet"><span>${n} item${n === 1 ? '' : 's'} · ${t ? (t.onlyLrd ? lrd(t.lrd) : usd(t.usd)) : '$0.00'}</span><span>View bill ›</span></button>`;
@@ -130,10 +135,40 @@ acts.od_scan = el => {
   acts.it_add({ dataset: { id: hit.id } });
   A.q = ''; el.value = ''; const g = $('#od-items'); if (g) g.innerHTML = itemsGrid();
 };
-acts.od_area = el => { A.area = el.dataset.v; A.cat = ''; A.q = ''; render(); };
+acts.od_area = el => { A.area = el.dataset.v; A.cat = ''; A.q = ''; heard = null; render(); };
 acts.od_cat = el => { A.cat = el.dataset.v; render(); };
 acts.od_sheet = () => { A.sheet = !A.sheet; refresh(); };
-inputs.od_q = el => { A.q = el.value; $('#od-items').innerHTML = itemsGrid(); };
+inputs.od_q = el => { A.q = el.value; heard = null; const v = $('#od-voice'); if (v) v.innerHTML = ''; $('#od-items').innerHTML = itemsGrid(); };
+
+// ---------- voice search ----------
+let heard = null;   // { words, ids } when what was said fits more than one item, or none
+function voiceHint() {
+  if (V.listening()) return '<p class="voice-hint mut" role="status">Listening… say the item name, like “two rice”.</p>';
+  if (!heard) return '';
+  return `<p class="voice-hint" role="status">Heard “<b>${esc(heard.words)}</b>”. ${heard.ids.length ? 'Tap the right one.' : ''} <a href="#" data-act="od_voice_clear">Clear</a></p>`;
+}
+const voiceRefresh = () => { const v = $('#od-voice'), b = $('.mic'); if (v) v.innerHTML = voiceHint(); if (b) b.classList.toggle('on', V.listening()); const g = $('#od-items'); if (g) g.innerHTML = itemsGrid(); };
+acts.od_voice_clear = (el, ev) => { ev && ev.preventDefault(); heard = null; render(); };
+acts.od_voice = () => {
+  if (V.listening()) { V.stop(); return voiceRefresh(); }
+  heard = null; A.q = ''; const q = $('input.search'); if (q) q.value = '';
+  V.listen(guesses => heardSaid(guesses), msg => { toast(msg); voiceRefresh(); }, voiceRefresh);
+  voiceRefresh();
+};
+// What was heard: add the item when it is clear, else show the closest items.
+export function heardSaid(guesses) {
+  const items = S.all('menu_items', m => m.active !== false);
+  const r = V.match(guesses, items);
+  if (r.sure) {
+    const m = r.best[0].item; heard = null; voiceRefresh();
+    acts.it_add({ dataset: r.qty > 1 ? { id: m.id, qty: String(r.qty) } : { id: m.id } });
+    toast('Added ' + (r.qty > 1 ? r.qty + ' × ' : '') + m.name);
+    return r;
+  }
+  heard = { words: (guesses[0] || r.words || '').trim(), ids: r.best.map(x => x.item.id) };
+  voiceRefresh();
+  return r;
+}
 
 acts.it_add = async el => {
   const m = S.get('menu_items', el.dataset.id); if (!m) return;
@@ -162,8 +197,8 @@ acts.it_add = async el => {
   const per = unit === 'carton' ? Number(m.pack_size) : null;
   const price = MOD.isRetail() ? unitPrice(m, unit, o.wholesale) : Math.round((M.priceNow(m) + (opts ? opts.extra : 0)) * 100) / 100;
   if (!(await tabOk(o, price / (m.currency === 'LRD' ? M.rate() : 1)))) return;
-  const ex = M.orderLines(o.id).find(l => l.item_id === m.id && (l.variant || null) === variant && (Number(l.per) || null) === per && !l.void && !Number(l.sent_qty) && !l.note && Number(l.price) === price && (l.staff_id || null) === staffId && !serial && !l.serial && !mq && JSON.stringify(l.options || []) === JSON.stringify(opts ? opts.names : []));
-  if (ex) { ex.qty = Number(ex.qty) + 1; S.save('order_items', ex); }
+  const ex = M.orderLines(o.id).find(l => l.item_id === m.id && (l.variant || null) === variant && (Number(l.per) || null) === per && !l.void && !Number(l.sent_qty) && !l.note && Number(l.price) === price && (l.staff_id || null) === staffId && !serial && !l.serial && (!mq || !isMeasured(m)) && JSON.stringify(l.options || []) === JSON.stringify(opts ? opts.names : []));
+  if (ex) { ex.qty = Number(ex.qty) + (mq || 1); S.save('order_items', ex); }
   else S.save('order_items', { order_id: o.id, item_id: m.id, name: opts && opts.names.length ? `${m.name} (${opts.names.join(', ')})` : variant ? `${m.name} (${variant})` : per ? `${m.name} (${packName(m)} of ${per})` : who ? `${m.name} · ${who.name}` : serial ? `${m.name} · IMEI ${serial}${Number(m.warranty_days) > 0 ? ' · ' + m.warranty_days + ' days warranty' : ''}` : m.name, variant, per, serial, staff_id: staffId, staff_name: who ? who.name : null, qty: mq || 1, price, currency: m.currency, area: m.area, station: m.station, options: opts ? opts.names : [], note: '', sent_qty: 0, void: false });
   M.refreshTotals(o); refresh();
 };

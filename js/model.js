@@ -1,8 +1,9 @@
 // Business rules: settings, exchange rate, order totals, staff PINs, logging, attendance.
 import * as S from './store.js';
-import { sha256, randomSalt, dayKey, nowIso, pad, stableId, usd, lrd } from './util.js';
+import { sha256, randomSalt, dayKey, nowIso, pad, stableId, usd, lrd, LOCAL } from './util.js';
 import * as MOD from './modules.js';
 import { APP } from './config.js';
+import { localFirst, country, isLiberia } from './country.js';
 
 export const ROLES = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', server: 'Server', kitchen: 'Kitchen', bar: 'Bar', event_lead: 'Event supervisor', event: 'Event staff' };
 // Staff can work for the main business or for its events brand (when the events part is on).
@@ -57,7 +58,7 @@ export const priceNow = m => {
   const p = specialNow(m); if (p != null) return p;
   const h = happyNow(m); if (!h) return Number(m.price);
   const v = Number(m.price) * (1 - Number(h.pct) / 100);
-  return m.currency === 'LRD' ? Math.round(v / 5) * 5 : Math.round(v * 100) / 100;
+  return m.currency === 'LRD' ? Math.round(v / LOCAL.step) * LOCAL.step : Math.round(v * 100) / 100;
 };
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const DEFAULTS = {
@@ -90,7 +91,7 @@ export function setRate(v) {
 export const today = () => dayKey(Date.now(), settings().dayEnd);
 
 // The currency the owner likes to read money in (each device remembers its own choice).
-export const cur = () => { try { return localStorage.getItem('bd-cur') === 'LRD' ? 'LRD' : 'USD'; } catch (e) { return 'USD'; } };
+export const cur = () => { let v = null; try { v = localStorage.getItem('bd-cur'); } catch (e) {} return v ? (v === 'LRD' ? 'LRD' : 'USD') : localFirst() ? 'LRD' : 'USD'; };
 export const setCur = c => { try { localStorage.setItem('bd-cur', c === 'LRD' ? 'LRD' : 'USD'); } catch (e) {} };
 // A US$ amount shown in the chosen currency, and in the other one.
 export const showMain = (u, r = rate()) => cur() === 'LRD' ? lrd(u * r) : usd(u);
@@ -181,7 +182,7 @@ export function receiptText(order, lines, pays, opts = {}) {
   const st = settings(), W = 32, line = '-'.repeat(W);
   const c = x => x.length >= W ? x : ' '.repeat(Math.floor((W - x.length) / 2)) + x;
   const r = (l, v) => { l = String(l); v = String(v); return l.length + v.length + 1 > W ? l + '\n' + v.padStart(W) : l + ' '.repeat(W - l.length - v.length) + v; };
-  const m = (v, cur) => (v < 0 ? '-' : '') + (cur === 'LRD' ? 'L$' + Math.abs(Math.round(v)).toLocaleString('en-US') : '$' + Math.abs(Number(v)).toFixed(2));
+  const m = (v, cur) => (v < 0 ? '-' : '') + (cur === 'LRD' ? LOCAL.sym + Math.abs(Math.round(v)).toLocaleString('en-US') : '$' + Math.abs(Number(v)).toFixed(2));
   const t = totals(order, lines, order.rate || rate());
   const o = [c(bizName().toUpperCase()), c(st.tagline || MOD.type().label)];
   (st.address || '').match(/.{1,32}(\s|$)/g)?.forEach(x => o.push(c(x.trim())));
@@ -198,20 +199,21 @@ export function receiptText(order, lines, pays, opts = {}) {
   if (t.disc) o.push(r('Discount ' + order.discount_pct + '%', '-' + m(t.disc, 'USD')));
   if (t.svc) o.push(r('Service ' + order.service_pct + '%', m(t.svc, 'USD')));
   if (t.tax) o.push(r('Tax ' + order.tax_pct + '%', m(t.tax, 'USD')));
-  o.push(r('TOTAL', m(t.usd, 'USD')), r('', m(t.lrd, 'LRD')), r('Rate', 'L$' + t.rate + ' = $1'));
+  o.push(r('TOTAL', m(t.usd, 'USD')), r('', m(t.lrd, 'LRD')), r('Rate', LOCAL.sym + t.rate + ' = $1'));
   if (!opts.bill && pays && pays.length) {
     o.push(line);
     for (const p of pays) {
       if (p.amount < 0) { o.push(r(p.method === 'Cash' ? 'Change given' : 'Change by ' + p.method, m(-p.amount, p.currency))); continue; }
-      o.push(r(p.method === 'Cash' ? (p.currency === 'LRD' ? 'Cash L$' : 'Cash US$') + (p.tendered != null ? ' given' : '') : p.method, m(p.amount, p.currency)));
+      o.push(r(p.method === 'Cash' ? (p.currency === 'LRD' ? 'Cash ' + LOCAL.sym : 'Cash US$') + (p.tendered != null ? ' given' : '') : p.method, m(p.amount, p.currency)));
       if (p.ref) o.push(r('  Ref', p.ref));
       if (p.change) o.push(r('  Cash given', m(p.tendered, p.currency)), r('  Change', m(p.change, p.currency)));
     }
   }
   if (opts.bill) {
     if (st.om || st.momo) o.push(line);
-    if (st.om) o.push('Pay by Orange Money', '  Merchant code ' + st.om, '  L$ *144*253#  US$ *144*164#');
-    if (st.momo) o.push('Pay by MTN MoMo', '  Merchant no. ' + st.momo, '  Dial *156*3#');
+    const W = country().w, lr = isLiberia();
+    if (st.om) o.push('Pay by ' + W[0], '  Merchant code ' + st.om, ...(lr ? ['  L$ *144*253#  US$ *144*164#'] : []));
+    if (st.momo) o.push('Pay by ' + W[1], '  Merchant no. ' + st.momo, ...(lr ? ['  Dial *156*3#'] : []));
   }
   if (!opts.bill && order.customer_id && order.status === 'paid' && loyal().on) {
     const cu = S.get('customers', order.customer_id), mv = S.all('points_moves', m => m.order_id === order.id && !m.void);

@@ -1,5 +1,6 @@
 // Settings for owners and managers: business, exchange rate, staff, tables, menu, this device.
 import * as S from '../store.js';
+import { countryCard, liteCard } from './language.js';
 import * as M from '../model.js';
 import * as Y from '../sync.js';
 import { $, esc, money, toast, dtm } from '../util.js';
@@ -36,6 +37,7 @@ function business() {
   const s = M.settings(), owner = (S.meta.account || {}).role === 'owner';
   return `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>Exchange rate</h2><p class="mut small">Set today's rate every morning. Every sale keeps the rate it was made at.</p>
     <div class="row"><label class="f" style="margin:0">L$ for US$1<input id="st-rate" type="number" inputmode="decimal" min="1" step="0.01" value="${M.rate()}"></label><button class="btn go" data-act="st_rate" style="flex:none;align-self:flex-end">Save rate</button></div></div>
+    ${countryCard()}
     <div class="card" style="max-width:760px"><h2>Business profile</h2><p class="mut small" style="margin:4px 0 0">Your logo and details print on receipts, invoices and reports.</p>${owner ? '' : '<div class="info" style="margin-top:10px">Only the owner login can change these. Sign this device in with the owner login, or change them from the owner\'s phone.</div>'}
     <div class="logo-pick"><span class="lp-img" id="bs-logo-prev" style="${s.logo ? `background-image:url('${esc(s.logo)}')` : ''}">${s.logo ? '' : 'Logo'}</span>
       ${owner ? `<div><label class="btn sm" style="cursor:pointer">Choose logo<input id="bs-logo-file" type="file" accept="image/*" data-in="bs_logo" hidden></label>${s.logo ? ' <button class="btn sm ghost" data-act="bs_logo_rm">Remove</button>' : ''}<p class="mut small" style="margin:6px 0 0">A square picture works best.</p></div>` : ''}</div>
@@ -329,7 +331,7 @@ acts.mn_save = el => {
 // ---------- device & sync ----------
 function device() {
   const d = S.meta.device || {}, acc = S.meta.account || {}, st = Y.status, errs = S.meta.syncErrors || [];
-  return `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>This device</h2>
+  return `${liteCard()}<div class="card" style="max-width:720px;margin-bottom:16px"><h2>This device</h2>
     <p><b>${esc(d.name)}</b> · code <b>${esc(d.code)}</b> (receipt numbers start with ${esc(d.code)}-)<br><span class="mut small">Signed in as ${esc(acc.email || '')} (${acc.role === 'owner' ? 'owner login' : 'staff devices login'})</span></p>
     <p class="mut small">${st.online ? 'Online' : 'Offline'} · ${S.pendingCount()} change(s) waiting to upload · last sync ${st.last ? dtm(st.last) : 'not yet'}</p>
     ${st.error ? `<div class="warnbox">${esc(st.error)}</div>` : ''}
@@ -352,7 +354,7 @@ acts.dv_remove = async el => {
   if (!(await ask('Remove ' + x.name + '?', 'It can no longer be used until it is set up again. Its sales and records stay.', 'Remove', true))) return;
   S.remove('devices', x); M.log('Removed a device', x.name + ' (' + x.code + ')'); toast(x.name + ' removed'); render();
 };
-acts.dv_sync = async () => { await Y.run(); toast(Y.status.error ? 'Sync problem: ' + Y.status.error : 'Up to date'); render(); };
+acts.dv_sync = async () => { await Y.run(true); toast(Y.status.error ? 'Sync problem: ' + Y.status.error : 'Up to date'); render(); };
 acts.dv_allow = async () => {
   try {
     const r = await Y.rpc('add_device_account', { device_email: $('#dv-email').value.trim() });

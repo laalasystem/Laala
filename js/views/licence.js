@@ -19,7 +19,7 @@ const fmtD = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { da
 const STATE = { trial: ['Free trial', 'blue'], paid: ['Paid', 'green'], grace: ['Ended: grace days', 'gold'], readonly: ['Read-only', 'red'], suspended: ['Suspended', 'red'] };
 
 // Which taps still work when the licence is read-only: moving around, looking, printing and renewing.
-const LOOK = /^(sh_|lc_|dl_|rec_|bk_|st_backup$|mclose$|_askyes$|tb_order$|rm_stay$|rm_gallery$|tx_open$|hk_open$|rv_list$|od_sheet$|od_area$|od_cat$|od_back$)|_(tab|m|y|mode|per|place|pdf|open|q|back|list|rcpt|slip|print|share|sync)$/;
+const LOOK = /^(sh_|lc_|dl_|rec_|bk_|lg_lang|lt_set$|st_backup$|mclose$|_askyes$|tb_order$|rm_stay$|rm_gallery$|tx_open$|hk_open$|rv_list$|od_sheet$|od_area$|od_cat$|od_back$)|_(tab|m|y|mode|per|place|pdf|open|q|back|list|rcpt|slip|print|share|sync)$/;
 export function allowTap(act) {
   if (!A.user || LOOK.test(act)) return true;
   if (!MOD.licence().readOnly && MOD.deviceOver()) {

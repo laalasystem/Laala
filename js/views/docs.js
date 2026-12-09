@@ -1,6 +1,8 @@
 // Catering and accounts: quotations, proforma invoices, invoices, payments on invoices,
 // old invoices brought forward, and bills moved to an invoice (customer pays later).
 import * as S from '../store.js';
+import { country, isLiberia } from '../country.js';
+import { LOCAL } from '../util.js';
 import * as M from '../model.js';
 import { $, esc, usd, lrd, money, nowIso, toast, uuid } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, ask, approve } from '../ui.js';
@@ -315,7 +317,8 @@ export async function docPdf(d) {
   if (extra.length) P.y += 3;
   if (t.pays.length) { K.heading(P, 'Payments received'); K.table(P, [{ h: 'Date', w: 30 }, { h: 'Method', w: 50 }, { h: 'Reference', w: 60 }, { h: 'Amount', w: 40, a: 'right' }], t.pays.map(p => [p.received_at.slice(0, 10), p.method, p.ref || '', money(p.amount, p.currency)])); }
   if (d.notes) { K.heading(P, 'Notes'); P.setFont('helvetica', 'normal'); P.setFontSize(9.5); P.setTextColor(...lk.ink); const n = P.splitTextToSize(d.notes, K.R - K.L - 6); K.need(P, n.length * 4.6); P.text(n, K.L + 4, P.y); P.y += n.length * 4.6 + 5; }
-  const how = ['Cash in US$ or L$', lk.om ? `Orange Money merchant ${lk.om}  (L$ *144*253#  ·  US$ *144*164#)` : '', lk.momo ? `MTN MoMo merchant ${lk.momo}  (*156*3#)` : '', lk.bank ? 'Bank: ' + lk.bank : ''].filter(Boolean);
+  const W = country().w, lr = isLiberia();
+  const how = ['Cash in US$ or ' + LOCAL.sym.trim(), lk.om ? `${W[0]} merchant ${lk.om}${lr ? '  (L$ *144*253#  ·  US$ *144*164#)' : ''}` : '', lk.momo ? `${W[1]} merchant ${lk.momo}${lr ? '  (*156*3#)' : ''}` : '', lk.bank ? 'Bank: ' + lk.bank : ''].filter(Boolean);
   K.heading(P, 'How to pay'); P.setFont('helvetica', 'normal'); P.setFontSize(9.5); P.setTextColor(...lk.ink); K.need(P, how.length * 5); P.text(how, K.L + 4, P.y); P.y += how.length * 5 + 4;
   if (d.terms) { K.heading(P, 'Terms'); P.setFont('helvetica', 'normal'); P.setFontSize(9); P.setTextColor(90); const n = P.splitTextToSize(d.terms, K.R - K.L - 6); K.need(P, n.length * 4.4); P.text(n, K.L + 4, P.y); P.y += n.length * 4.4 + 4; }
   if (d.type !== 'invoice') K.signatures(P, ['For ' + lk.name, 'Client acceptance (name, signature, date)']);

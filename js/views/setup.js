@@ -7,7 +7,9 @@ import { STARTER } from '../seed.js';
 import * as MOD from '../modules.js';
 import { APP, TERMS_VERSION } from '../config.js';
 import { $, esc, toast, uuid } from '../util.js';
-import { A, acts, render } from '../ui.js';
+import { A, acts, inputs, render } from '../ui.js';
+import { COUNTRIES, countrySettings, applyCountry } from '../country.js';
+import { LANGS, setDeviceLang, current } from '../lang.js';
 
 let step = 'signin', busy = '', err = '', note = '', email = '', agreed = false;
 const legal = `<a href="terms.html" target="_blank" rel="noopener">Terms of use</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy note</a>`;
@@ -60,7 +62,10 @@ export function vSetup() {
     <button class="btn pri block lg" data-act="su_device">Continue</button>`);
   if (step === 'owner') return wrap(`<h2>Your owner PIN</h2>
     <p class="mut small" style="margin-top:0">The owner uses this name and PIN to open the app on any device. Staff are added later in Settings.</p>${e}
-    <label class="f">Owner name<input id="su-name" autofocus></label>
+    <div class="grid2"><label class="f">Country<select id="su-country" data-in="su_country">${Object.entries(COUNTRIES).map(([k, v]) => `<option value="${k}" ${suCountry() === k ? 'selected' : ''}>${v.flag} ${esc(v.name)}</option>`).join('')}</select></label>
+    <label class="f">Language<select id="su-lang" data-in="su_lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${current() === k ? 'selected' : ''} data-notr>${esc(v)}</option>`).join('')}</select></label></div>
+    <p class="mut small" style="margin:-4px 0 12px">The country sets your local money (${esc(COUNTRIES[suCountry()].cur)}), phone numbers and mobile money. You can change it later in Settings.</p>
+    <label class="f">Owner name<input id="su-name" autofocus value="${esc(suName)}"></label>
     <label class="f">PIN (4 to 6 numbers)<input id="su-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6"></label>
     <label class="f">Type the PIN again<input id="su-pin2" type="password" inputmode="numeric" autocomplete="off" maxlength="6" data-enter="su_owner"></label>
     <button class="btn pri block lg" data-act="su_owner">Create owner profile</button>`);
@@ -167,12 +172,25 @@ acts.su_device = async () => {
   render();
 };
 
+// Country and language at the first setup. A guess from the phone's own settings (fr-CI → Côte d'Ivoire).
+let suC = '', suName = '';
+const suCountry = () => suC || (k => COUNTRIES[k] ? k : 'LR')(String(navigator.language || '').split('-')[1] || '');
+inputs.su_country = el => { suC = el.value; suName = ($('#su-name') || {}).value || suName; const c = COUNTRIES[suC]; if (c && LANGS[c.lang]) setDeviceLang(c.lang); render(); };
+inputs.su_lang = el => { suName = ($('#su-name') || {}).value || suName; setDeviceLang(el.value); render(); };
 acts.su_owner = async () => {
   const n = $('#su-name').value.trim(), p = $('#su-pin').value.trim(), p2 = $('#su-pin2').value.trim();
   if (!n) { err = 'Enter the owner name.'; return render(); }
   if (!/^\d{4,6}$/.test(p)) { err = 'The PIN must be 4 to 6 numbers.'; return render(); }
   if (p !== p2) { err = 'The two PINs are not the same.'; return render(); }
-  const st = S.save('staff', { name: n, role: 'owner', active: true, staff_no: 'ST-0001', ...(await M.makePin(p)) });
+  const k = suCountry(), lang = ($('#su-lang') || {}).value || current();
+  const st = S.save('staff', { name: n, role: 'owner', active: true, staff_no: 'ST-0001', lang, ...(await M.makePin(p)) });
+  // the business's country and language (only when they differ from the start: Liberia, English)
+  const was = (S.meta.business || {}).settings || {};
+  if (k !== (was.country || 'LR') || lang !== (was.lang || 'en')) {
+    const next = { ...M.DEFAULTS, ...was, ...(k !== (was.country || 'LR') ? countrySettings(k) : {}), lang };
+    if (k !== (was.country || 'LR')) M.setRate(next.rate);
+    Y.saveBusinessSettings(next).then(applyCountry).catch(() => {});
+  }
   err = ''; step = 'done'; A.user = st; A.view = 'today'; S.ctx.actor = st.name; M.clockIn(st); M.log('Logged in');
   toast('Welcome, ' + n); render();
 };

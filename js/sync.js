@@ -8,6 +8,7 @@ export const configured = () => !!(window.__MOCK_SB__ || (SUPABASE_URL && SUPABA
 import * as S from './store.js';
 import * as MOD from './modules.js';
 import { debounce } from './util.js';
+import * as Lite from './lite.js';
 
 export const TABLES = ['staff', 'devices', 'customers', 'suppliers', 'categories', 'menu_items', 'floor_tables',
   'orders', 'order_items', 'payments', 'kitchen_tickets', 'reservations', 'rooms', 'stays', 'documents',
@@ -78,6 +79,7 @@ async function push() {
     const list = byTable[t];
     for (let i = 0; i < list.length; i += 200) {
       const chunk = list.slice(i, i + 200);
+      Lite.count(JSON.stringify(chunk.map(([, o]) => o.row)).length * 2 + 800);
       const { data, error } = await client().from(t).upsert(chunk.map(([, o]) => o.row), { onConflict: 'id' }).select();
       if (!error) {
         for (const [key, o] of chunk) await S.markPushed(key, o.rev);
@@ -111,14 +113,39 @@ let pullSchemaErr = false;
 // an earlier time than records we already have (its upload finished a moment later), and must not be missed.
 const OVERLAP_MS = 2 * 60 * 1000;
 const back = cur => { const d = Date.parse(cur); return isNaN(d) || d < OVERLAP_MS ? cur : new Date(d - OVERLAP_MS).toISOString(); };
+// Which tables changed since the last check: one small question instead of one per table (DB part 29).
+// A table is downloaded when its newest change is new to us, and again for 2 minutes after a change
+// (a record saved just before can arrive a moment later). Every 10 minutes (30 in tiny data mode)
+// everything is checked the old way, to be safe. Without part 29 in the database: always the old way.
+let lastFull = 0;
+async function changedTables() {
+  if (Date.now() - lastFull > (Lite.isOn() ? 1800000 : 600000)) return null;
+  try {
+    const r = await client().rpc('sync_changes', { p_tables: TABLES });
+    if (r.error || !r.data || typeof r.data !== 'object') return null;
+    Lite.count(JSON.stringify(r.data).length + 400);
+    const seen = S.meta.changes || {}, now = Date.now(), next = {}, out = [];
+    for (const t of TABLES) {
+      const v = r.data[t] === undefined ? '?' : String(r.data[t]), was = seen[t];
+      next[t] = was && was.v === v ? was : { v, at: now };
+      if (!was || was.v !== v || now - was.at < OVERLAP_MS) out.push(t);
+    }
+    await S.setMeta('changes', next);
+    return out;
+  } catch (e) { return null; }
+}
+let lastInfo = 0;
 async function pull() {
   pullSchemaErr = false;
-  for (const t of TABLES) {
+  const want = await changedTables();
+  if (!want) lastFull = Date.now();
+  for (const t of want || TABLES) {
     let cur = S.meta['cur_' + t] || '1970-01-01T00:00:00Z';
     for (let guard = 0; guard < 200; guard++) {
       const { data, error } = await client().from(t).select('*').gt('updated_at', guard === 0 ? back(cur) : cur).order('updated_at', { ascending: true }).limit(1000);
       if (error && (SCHEMA.test(error.message || '') || /^(PGRST205|42P01)$/.test(error.code || ''))) { await S.setMeta('dbUpdate', { at: Date.now(), table: t, msg: error.message }); pullSchemaErr = true; break; }
       if (error) throw error;
+      Lite.count(data ? JSON.stringify(data).length + 400 : 400);
       if (!data || !data.length) break;
       await S.applyRemote(t, data);
       cur = data[data.length - 1].updated_at;
@@ -128,7 +155,8 @@ async function pull() {
   }
   const { data, error } = await client().from('businesses').select('*').limit(1);
   if (!error && data && data[0]) await S.setMeta('business', data[0]);
-  await licenceInfo();
+  // the licence check: every time, or every 10 minutes in tiny data mode
+  if (!Lite.isOn() || Date.now() - lastInfo > 600000) { lastInfo = Date.now(); await licenceInfo(); }
 }
 export async function licenceInfo() {
   try { const r = await client().rpc('licence_info'); if (!r.error && r.data) await S.setMeta('licenceInfo', r.data); } catch (e) {}
@@ -146,14 +174,17 @@ function startLive() {
     .subscribe();
 }
 
-export async function run() {
+// force: always download too (the sync button). In tiny data mode an upload after a sale does not
+// also download, unless the last download was 2 minutes ago or more.
+let lastPull = 0;
+export async function run(force) {
   status.online = navigator.onLine;
   if (status.syncing || !status.online) { S.emit('sync'); return; }
   status.syncing = true; S.emit('sync');
   try {
     if (!(await hasSession())) throw new Error('This device is signed out. Sign in again in Settings → Device.');
     await push();
-    await pull();
+    if (force === true || !Lite.isOn() || Date.now() - lastPull >= Lite.pullEvery() - 5000) { lastPull = Date.now(); await pull(); }
     startLive();
     status.last = Date.now(); status.error = keepErr || (pullSchemaErr ? 'Database update needed (see Settings → Device & sync)' : '');
     if (!keepErr && !pullSchemaErr && S.meta.dbUpdate) await S.setMeta('dbUpdate', null);
@@ -168,7 +199,7 @@ export function start() {
   S.ctx.kick = debounce(run, 700);
   addEventListener('online', () => { status.online = true; run(); });
   addEventListener('offline', () => { status.online = false; S.emit('sync'); });
-  clearInterval(timer); timer = setInterval(run, 20000);
+  clearInterval(timer); timer = setInterval(() => { if (!Lite.isOn() || S.pendingCount() || Date.now() - lastPull >= Lite.pullEvery() - 5000) run(); }, 20000);
   run();
 }
 

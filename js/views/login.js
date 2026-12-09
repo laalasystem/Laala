@@ -1,11 +1,13 @@
 // Staff choose their name and type their PIN. Logging in also clocks them in.
 import * as S from '../store.js';
+import { langButton } from './language.js';
 import * as M from '../model.js';
 import * as Y from '../sync.js';
 import { $, esc, toast, tm, icon } from '../util.js';
 import { A, acts, render, openModal, closeModal, mhead } from '../ui.js';
 import * as MOD from '../modules.js';
 
+export const picked = () => pick ? S.get('staff', pick) : null;
 let pick = null, pin = '', msg = '', bad = false, outMode = false, tries = 0, lockUntil = 0;
 // A wrong-PIN wait survives a page reload on this device.
 try { const l = JSON.parse(localStorage.getItem('bd-pinlock') || '{}'); tries = l.tries || 0; lockUntil = l.until || 0; } catch (e) {}
@@ -66,7 +68,7 @@ const msgText = () => waitLeft() ? `Too many wrong PINs. Try again in ${waitLeft
 export function vLogin() {
   const all = M.loginStaff(), byName = (a, b) => shownName(a).localeCompare(shownName(b));
   const at = all.filter(s => M.openShift(s.id)).sort(byName), rest = all.filter(s => !M.openShift(s.id)).sort(byName);
-  if (!pick) return `<div class="lg" style="${brandVars()}">${brandPanel()}<main class="lg-main"><div class="lg-card">
+  if (!pick) return `<div class="lg" style="${brandVars()}">${brandPanel()}<main class="lg-main"><div class="lg-card" style="position:relative"><span class="lg-lang">${langButton()}</span>
     <p class="lg-hi">${greet()} 👋</p><h1>Who is working?</h1><p class="lg-sub">Tap your name, then type your PIN.</p>
     <div class="lg-grid">${at.length && rest.length ? `<h2 class="lg-sec">At work now</h2>` : ''}${at.map(personBtn).join('')}${at.length && rest.length ? `<h2 class="lg-sec">Starting a shift</h2>` : ''}${rest.map(personBtn).join('') || (at.length ? '' : '<p class="lg-sub">No staff yet.</p>')}</div>
     <details class="lg-scanbox"${all.length > 12 ? ' open' : ''}><summary>${icon('id')} Use a staff ID card instead</summary>

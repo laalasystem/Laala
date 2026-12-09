@@ -4,7 +4,10 @@ export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 export const uuid = () => (crypto.randomUUID ? crypto.randomUUID() :
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
 export const usd = n => { const v = Number(n || 0); return (v < -0.004 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-export const lrd = n => { const v = Math.round(Number(n || 0)); return (v < 0 ? '-' : '') + 'L$' + Math.abs(v).toLocaleString('en-US'); };
+// The second money is the local one. In Liberia it is L$; the business's country can change its sign
+// (stored amounts still say 'LRD', which means "local money" in every country). See js/country.js.
+export const LOCAL = { sym: 'L$', step: 5 };
+export const lrd = n => { const v = Math.round(Number(n || 0)); return (v < 0 ? '-' : '') + LOCAL.sym + Math.abs(v).toLocaleString('en-US'); };
 export const money = (v, cur) => cur === 'LRD' ? lrd(v) : usd(v);
 export const pad = n => String(n).padStart(2, '0');
 export const nowIso = () => new Date().toISOString();

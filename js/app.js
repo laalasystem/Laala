@@ -44,6 +44,11 @@ import { nightBar } from './views/nightly.js';
 import { helpBtn } from './views/delight.js';
 import { vWatch } from './views/watch.js';
 import { vMine, hasMany } from './views/mine.js';
+import { applyCountry } from './country.js';
+import * as Lang from './lang.js';
+import * as Lite from './lite.js';
+import { langButton } from './views/language.js';
+import { picked } from './views/login.js';
 
 const LOCK_MIN = 10;              // lock the screen after 10 minutes without use
 let started = false, lastUse = Date.now();
@@ -158,6 +163,8 @@ function vMore() {
     <div class="mgrid">${rest.map(([v, l, ic]) => `<button class="mtile" data-act="sh_nav" data-v="${v}">${icon(ic)}<span>${esc(label(v, l))}</span></button>`).join('')}</div>
     ${NAV.some(n => navLocked(n, u)) ? `<h2 style="margin:20px 2px 4px">Add to your plan</h2><p class="mut small" style="margin:0 2px 10px">Your business type can use these too. Tap one to see the price.</p>
     <div class="mgrid">${NAV.filter(n => navLocked(n, u)).map(([v, l, ic, , part]) => `<button class="mtile locked" data-act="sh_locked" data-v="${part}">${icon(ic)}<span>${esc(label(v, l))}</span>${LOCK}</button>`).join('')}</div>` : ''}
+    <h2 style="margin:20px 2px 10px">This phone and me</h2>
+    <div class="row" style="flex-wrap:wrap">${langButton('btn')}<button class="btn" data-act="sh_lite">${Lite.isOn() ? '📶 Tiny data mode: on' : '📶 Tiny data mode: off'}</button></div>
     <div class="row" style="margin-top:20px"><button class="btn" data-act="sh_lock">Lock the screen</button><button class="btn" data-act="sh_out">Clock out</button></div>
     ${helpBtn('btn ghost block') ? `<div style="margin-top:12px">${helpBtn('btn ghost block')}</div>` : ''}`;
 }
@@ -174,6 +181,8 @@ function screen() {
 
 function draw() {
   if (S.meta.account && !started) { started = true; Y.start(); }
+  applyCountry();
+  Lang.apply(A.user || picked());
   const main = $('#main'), y = main ? main.scrollTop : 0, view = A.view;
   // keep what someone is typing (search boxes, notes)
   const f = document.activeElement, fid = f && f.id && $('#app').contains(f) ? f.id : null, sel = fid && f.selectionStart;
@@ -209,8 +218,9 @@ S.on(t => {
 acts.sh_nav = (el, ev) => { ev && ev.preventDefault(); A.view = el.dataset.v; A.orderId = null; A.tab = el.dataset.tab || null; render(); };
 acts.sh_locked = (el, ev) => { ev && ev.preventDefault(); A.view = 'licence'; A.want = el.dataset.v; A.orderId = null; render(); };
 acts.sh_cur = el => { M.setCur(el.dataset.v); render(); };
-acts.sh_sync = async () => { await Y.run(); toast(Y.status.error ? 'Sync problem: ' + Y.status.error : !Y.status.online ? 'Offline. Sales are saved on this device and upload when the internet is back.' : 'Up to date'); };
+acts.sh_sync = async () => { await Y.run(true); toast(Y.status.error ? 'Sync problem: ' + Y.status.error : !Y.status.online ? 'Offline. Sales are saved on this device and upload when the internet is back.' : 'Up to date'); };
 acts.sh_lock = () => lock();
+acts.sh_lite = () => { Lite.set(!Lite.isOn()); toast(Lite.isOn() ? 'Tiny data mode is on: less data, faster on slow phones' : 'Tiny data mode is off'); render(); };
 acts.sh_out = async () => {
   const { ask } = await import('./ui.js');
   if (!(await ask('Clock out?', esc(A.user.name) + ', this ends your shift.', 'Clock out'))) return;
@@ -246,6 +256,9 @@ async function boot() {
     console.error(e);
     $('#app').innerHTML = `<div class="login"><h1>Could not start</h1><p class="sub">${esc(e.message || e)}</p><p class="sub">Private browsing can block storage. Open the app in a normal browser window.</p></div>`;
   }
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => setTimeout(Lite.applyLite, 500)).catch(() => {});
+  Lite.applyLite();
+  // the internet got slower or faster: tiny data mode on Automatic follows it
+  const c = navigator.connection; if (c && c.addEventListener) c.addEventListener('change', () => { const was = document.documentElement.classList.contains('lite'); if (Lite.applyLite() !== was) render(); });
 }
 boot();

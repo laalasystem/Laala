@@ -11,6 +11,7 @@ import { stockForOrder } from './stock.js';
 import { addPoints, custDatalist, fromLabel } from './customers.js';
 import { shiftId, canCharge, shiftGate } from './shifts.js';
 import * as MOD from '../modules.js';
+import { localFirst, isLiberia } from '../country.js';
 import { insurers } from './insurance.js';
 import { findCard, canTake, leftOn, stateOf, masked, spendCards, giveBackUses, camBtn, expOf, maskedPlain } from './giftcards.js';
 
@@ -43,7 +44,8 @@ export function openPay(orderId, skipGate) {
   const o = S.get('orders', orderId), t = M.totals(o, M.orderLines(o.id));
   // an exchange where the new items cost less than what came back: the difference is given back
   if (t.exact < -0.005) return giveBack(o, t);
-  P = { orderId, m: t.onlyLrd ? 'cash_lrd' : 'cash_usd', cur: t.onlyLrd ? 'LRD' : 'USD', list: [] };
+  const loc = t.onlyLrd || localFirst();
+  P = { orderId, m: loc ? 'cash_lrd' : 'cash_usd', cur: loc ? 'LRD' : 'USD', list: [] };
   draw();
 }
 async function giveBack(o, t) {
@@ -66,7 +68,7 @@ function draw() {
     ${P.chg ? changeBox(s) : s.done ? `<button class="btn go block lg" data-act="py_finish">Complete sale</button>` : `
     <div class="methods">${METHODS.filter(x => (x.k !== 'account' || MOD.has('credit')) && (x.k !== 'ins' || MOD.has('insurance')) && (x.k !== 'gift' || MOD.has('giftcards') || cardsHeld())).map(x => `<button class="${P.m === x.k ? 'on' : ''}" data-act="py_m" data-v="${x.k}">${x.label}</button>`).join('')}</div>
     ${m.method === 'Gift card' ? giftPanel(s) : `${m.cur ? '' : `<div class="chips" style="margin-bottom:10px"><button class="chip${cur === 'LRD' ? ' on' : ''}" data-act="py_cur" data-v="LRD">Paid in L$</button><button class="chip${cur === 'USD' ? ' on' : ''}" data-act="py_cur" data-v="USD">Paid in US$</button></div>`}
-    ${m.method === 'Orange Money' ? `<div class="info">Merchant code <b>${esc(st.om)}</b> · guest dials <b>*144*253#</b> (L$) or <b>*144*164#</b> (US$), or scans the QR.</div>` : ''}
+    ${m.method === 'Orange Money' ? `<div class="info">Merchant code <b>${esc(st.om)}</b> · ${isLiberia() ? 'guest dials <b>*144*253#</b> (L$) or <b>*144*164#</b> (US$), or scans the QR.' : 'or the customer scans the QR.'}</div>` : ''}
     ${m.method === 'Insurance' ? `<div class="info">The insurance company pays this part later (Insurance claims). The patient pays any rest now.</div>
       <div class="grid2"><label class="f">Insurance company<input id="py-ins" list="py-insl" autocomplete="off" value="${esc(P.ins || '')}"><datalist id="py-insl">${insurers().map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
       <label class="f">Card number<input id="py-card" autocomplete="off"></label><label class="f">Patient name<input id="py-pat" value="${esc(((s.o.rx || [])[0] || {}).patient || '')}"></label></div>` : ''}

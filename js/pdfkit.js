@@ -1,6 +1,8 @@
 // Letterhead and page design shared by every A4 document (reports, receipts, quotations,
 // invoices, event sheets) for the business and, when switched on, its events brand.
 import * as M from './model.js';
+import { country, isLiberia } from './country.js';
+import { LOCAL } from './util.js';
 import { loadPdf, logoData, plainPdf } from './print.js';
 
 export const W = 210, H = 297, L = 15, R = 195;
@@ -216,7 +218,8 @@ export async function receiptA4(order, opts = {}) {
   if (isBill) {
     heading(P, 'How to pay');
     const lk = P.lk; P.setFont('helvetica', 'normal'); P.setFontSize(9.5); P.setTextColor(...lk.ink);
-    const how = ['Cash in US$ or L$ at the counter.', lk.om ? `Orange Money: merchant ${lk.om}  (L$ *144*253#  ·  US$ *144*164#)` : '', lk.momo ? `MTN MoMo: merchant ${lk.momo}  (*156*3#)` : '', 'Please send the transaction ID to the cashier.'].filter(Boolean);
+    const W = country().w, lr = isLiberia();
+    const how = ['Cash in US$ or ' + LOCAL.sym.trim() + ' at the counter.', lk.om ? `${W[0]}: merchant ${lk.om}${lr ? '  (L$ *144*253#  ·  US$ *144*164#)' : ''}` : '', lk.momo ? `${W[1]}: merchant ${lk.momo}${lr ? '  (*156*3#)' : ''}` : '', 'Please send the transaction ID to the cashier.'].filter(Boolean);
     P.text(how, L + 4, P.y + 2); P.y += how.length * 5 + 6;
   }
   need(P, 14);

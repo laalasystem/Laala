@@ -3,16 +3,10 @@ import * as M from './model.js';
 import { $, esc, toast } from './util.js';
 import { acts, openModal, mhead } from './ui.js';
 import { capturePdf, downloadBlob } from './print.js';
+import { waDigits } from './country.js';
 
-// Liberian numbers: 0777 123 456 → 231777123456 (WhatsApp needs the country code, no + or spaces).
-export function waNumber(phone) {
-  let d = String(phone || '').replace(/\D/g, '');
-  if (!d) return '';
-  if (d.startsWith('00')) d = d.slice(2);
-  if (d.startsWith('0') && d.length === 10) d = '231' + d.slice(1);
-  else if (d.length === 9 && /^[78]/.test(d)) d = '231' + d;
-  return d;
-}
+// Phone numbers for WhatsApp need the country code, no + or spaces (Liberia: 0777 123 456 → 231777123456).
+export const waNumber = phone => waDigits(phone);
 
 let job = null;
 /**

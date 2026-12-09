@@ -1,6 +1,7 @@
 // Bar tools: tabs with a spending limit, crates and empties with deposits, the night count of bottles,
 // gate fees at the door, and happy hour (a % off drinks at set hours, see M.happyNow).
 import * as S from '../store.js';
+import { waDigits } from '../country.js';
 import * as M from '../model.js';
 import * as MOD from '../modules.js';
 import { $, esc, usd, lrd, nowIso, toast, ago, dayKey } from '../util.js';
@@ -71,7 +72,7 @@ export function vEmpties() {
       <div class="card"><span class="td-lab">With customers</span><div class="num" style="font-size:26px;font-weight:800;margin:6px 0" id="em-out">${cb(n.outCrates, n.outBottles)}</div><span class="mut small">Deposit money you are holding: <b>${heldTxt}</b></span></div></div>
     <h2 style="margin:0 2px 10px">Customers who have your crates</h2>
     <div class="list">${n.outs.map(e => `<div class="li"><div class="grow"><b>${esc(e.customer)}</b> ${e.phone ? '· ' + esc(e.phone) : ''}<br><span class="mut small">${cb(Number(e.crates), Number(e.bottles))} · deposit ${curMoney(e.amount, e.currency)} · ${fmtD(e.at)}</span></div>
-      ${e.phone ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/${String(e.phone).replace(/\D/g, '').replace(/^0/, '231')}?text=${encodeURIComponent(`Hello ${e.customer}, please bring back the ${cb(Number(e.crates), Number(e.bottles))} to ${M.bizName()} to get your deposit of ${curMoney(e.amount, e.currency)} back. Thank you!`)}">WhatsApp</a>` : ''}
+      ${e.phone ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/${waDigits(e.phone)}?text=${encodeURIComponent(`Hello ${e.customer}, please bring back the ${cb(Number(e.crates), Number(e.bottles))} to ${M.bizName()} to get your deposit of ${curMoney(e.amount, e.currency)} back. Thank you!`)}">WhatsApp</a>` : ''}
       <button class="btn sm go" data-act="em_back" data-id="${e.id}">Brought back</button></div>`).join('') || '<p class="empty">No crates out with customers.</p>'}</div>
     <h2 style="margin:20px 2px 10px">History</h2>
     <div class="list">${[...n.E].reverse().slice(0, 25).map(e => `<div class="li"><div class="grow">${KIND[e.kind] || e.kind}${e.customer ? ' · ' + esc(e.customer) : ''}${e.ref ? ' · ' + esc(e.ref) : ''}<br><span class="mut small">${fmtD(e.at)} · ${esc(e.by_name || '')}</span></div><span class="num">${cb(Number(e.crates), Number(e.bottles))}</span>${Number(e.amount) ? `<b class="num" style="margin-left:10px">${curMoney(e.amount, e.currency)}</b>` : ''}</div>`).join('') || '<p class="empty">Nothing yet.</p>'}</div>`;

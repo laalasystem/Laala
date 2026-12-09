@@ -1931,6 +1931,122 @@ try {
   ok((await G.textContent('.addon[data-addon=online]')).includes('Free gift') && await G.locator('nav.nav a[data-v=online]:not(.locked)').count() === 1, 'the owner sees Online orders as a free gift, and it opens');
   await shot(adm, 'pl-8-console-client');
 
+  // ---------- languages, countries, voice search and tiny data mode ----------
+  {
+    // pure checks: voice matching, phone numbers
+    const { page: U } = await newPage('voice-unit');
+    await U.goto(BASE + '/');
+    const vm = await U.evaluate(async () => {
+      const V = await import('/js/voice.js');
+      const items = [{ id: 1, name: 'Club beer' }, { id: 2, name: 'Club Shandy' }, { id: 3, name: 'Rice 25kg bag' }, { id: 4, name: 'Bar soap' }, { id: 5, name: 'Fanta orange' }];
+      const r = g => { const x = V.match(g, items); return [x.sure ? x.best[0].item.id : 0, x.qty, x.best.map(b => b.item.id).join('')]; };
+      return { two: r(['two club beer', 'to club beer']), club: r(['club']), rice: r(['rice']), soap: r(['3 bar soap']), slip: r(['fanta orang']), fr: r(['deux riz', 'deux rice']), none: r(['motorbike']) };
+    });
+    ok(vm.two[0] === 1 && vm.two[1] === 2, 'voice: "two club beer" adds 2 Club beer');
+    ok(vm.club[0] === 0 && vm.club[2].includes('1') && vm.club[2].includes('2'), 'voice: just "club" fits two items, so it shows both to tap instead of guessing');
+    ok(vm.rice[0] === 3 && vm.soap[0] === 4 && vm.soap[1] === 3, 'voice: "rice" finds the rice bag, "3 bar soap" adds 3 soap');
+    ok(vm.slip[0] === 5, 'voice: a small hearing slip ("fanta orang") still finds Fanta orange');
+    ok(vm.fr[1] === 2 && vm.fr[0] === 3, 'voice: French numbers work ("deux rice" → 2 rice)');
+    ok(vm.none[0] === 0 && vm.none[2] === '', 'voice: a word that fits nothing adds nothing');
+  }
+  {
+    // a new client in Côte d'Ivoire who reads French
+    await adm.click('[data-act=new]');
+    await adm.fill('#c-name', 'Boutique Awa'); await adm.selectOption('#c-type', 'shop'); await adm.fill('#c-email', 'awa@abidjan.test');
+    await adm.click('[data-act=save]'); await adm.waitForSelector('td:has-text("Boutique Awa")');
+    const { ctx: actx, page: W } = await newPage('awa', { width: 390, height: 844 });
+    await W.goto(BASE + '/');
+    await W.click('text=Create your login');
+    await W.fill('#su-email', 'awa@abidjan.test'); await W.fill('#su-pw', 'owner-pass-1'); await W.fill('#su-pw2', 'owner-pass-1');
+    await W.check('#su-terms'); await W.click('[data-act=su_signup]');
+    await W.waitForSelector('#su-dev', { timeout: 20000 });
+    await W.fill('#su-dev', 'Caisse'); await W.click('[data-act=su_device]');
+    await W.waitForSelector('#su-country');
+    ok(await W.locator('#su-country option').count() >= 10, 'setup asks for the country (' + await W.locator('#su-country option').count() + ' countries)');
+    await W.selectOption('#su-country', 'CI');
+    await W.waitForFunction(() => document.documentElement.lang === 'fr');
+    ok((await W.textContent('.su-card')).includes('Votre PIN de patron') && await W.inputValue('#su-lang') === 'fr', 'choosing Côte d\'Ivoire switches the setup to French at once');
+    await shot(W, 'lc-1-setup-country');
+    await W.fill('#su-name', 'Awa'); await W.fill('#su-pin', '2468'); await W.fill('#su-pin2', '2468');
+    await W.click('[data-act=su_owner]');
+    await W.waitForSelector('nav.tabs');
+    await synced(W);
+    await W.waitForTimeout(800);
+    const bz = (await db(`select settings from businesses where name = 'Boutique Awa'`))[0].settings;
+    ok(bz.country === 'CI' && bz.lang === 'fr' && bz.rate === 600 && bz.wallets[1] === 'Wave', 'the business is saved as Côte d\'Ivoire, French, with a starting rate and Orange Money + Wave');
+    ok((await db(`select lang from staff s join businesses b on b.id = s.business_id where b.name = 'Boutique Awa'`))[0].lang === 'fr', 'Awa\'s own language (French) is saved with her staff record');
+    const tabs = await W.locator('nav.tabs button span').allTextContents();
+    ok(tabs.includes('Aujourd’hui') && tabs.includes('Vendre') && tabs.includes('Argent'), 'the tabs are in French: ' + tabs.join(', '));
+    ok((await W.textContent('.seg.cur')).includes('F CFA') && await W.locator('.seg.cur button.on').textContent() !== 'US$', 'the money switch shows F CFA, and local money is chosen first');
+    await local(W, async () => { const S = await import('/js/store.js'); const c = S.all('categories')[0].id;
+      S.save('menu_items', { name: 'Attiéké poisson', category_id: c, area: 'Products', station: 'none', price: 1500, currency: 'LRD', active: true, options: [], sort: 0 });
+      S.save('menu_items', { name: 'Sac de riz 25kg', category_id: c, area: 'Products', station: 'none', price: 18000, currency: 'LRD', active: true, options: [], sort: 1 }); });
+    await W.click('nav.tabs button[data-v=sell]');
+    await W.waitForSelector('.it');
+    ok((await W.textContent('.it:has-text("Attiéké")')).includes('F CFA 1,500'), 'prices show in F CFA');
+    ok(await W.getAttribute('input.search', 'placeholder') === 'Scannez un code-barres ou cherchez', 'the search box is in French too');
+    // voice search: what the phone heard goes into the bill
+    const vr = await local(W, async () => { const O = await import('/js/views/order.js'); const r = O.heardSaid(['deux sac de riz']); return { sure: r.sure, qty: r.qty }; });
+    await W.waitForTimeout(300);
+    ok(vr.sure && vr.qty === 2, 'voice: "deux sac de riz" is clear');
+    const lines = await local(W, async () => (await import('/js/store.js')).all('order_items').map(l => l.name + ' x' + l.qty));
+    ok(lines.includes('Sac de riz 25kg x2'), 'voice: the bill gets 2 bags of rice: ' + lines.join(', '));
+    await local(W, async () => { const O = await import('/js/views/order.js'); O.heardSaid(['ati']); });
+    await W.waitForSelector('#od-voice .voice-hint');
+    ok((await W.textContent('#od-voice')).includes('Entendu'), 'voice: when it is not sure, it says what it heard (in French) and shows the closest items');
+    await W.waitForTimeout(2800); await shot(W, 'lc-2-sell-french-voice');
+    await W.click('[data-act=od_voice_clear]');
+    await W.click('.mbar'); await W.click('[data-act=od_pay]');
+    if (await W.locator('[data-act=sh_skip]').count()) await W.click('[data-act=sh_skip]');
+    await W.waitForSelector('.methods');
+    const meth = await W.locator('.methods button').allTextContents();
+    ok(meth.includes('Espèces F CFA') && meth.includes('Wave') && !meth.includes('MTN MoMo'), 'payment buttons in French with Wave instead of MTN MoMo: ' + meth.join(', '));
+    ok((await W.textContent('.methods button.on')).includes('F CFA'), 'cash in F CFA is chosen first');
+    ok((await W.textContent('.due strong')).includes('F CFA 36,000'), 'amount due: F CFA 36,000');
+    await W.waitForTimeout(500); await shot(W, 'lc-3-pay-french');
+    await W.click('[data-act=mclose]');
+    // a choice list keeps the English value behind the French words (so records stay the same)
+    const opt = await local(W, async () => { const d = document.createElement('div'); d.innerHTML = '<select id="t-sel"><option>MTN MoMo</option><option>Cash</option></select>'; document.querySelector('#app').appendChild(d); await new Promise(r => setTimeout(r, 50)); const s = document.querySelector('#t-sel'); const r = [s.options[0].text, s.options[0].value]; d.remove(); return r; });
+    ok(opt[0] === 'Wave' && opt[1] === 'MTN MoMo', 'a list shows "Wave" but still saves the same payment kind as before');
+    ok(await local(W, async () => (await import('/js/send.js')).waNumber('07 07 12 34 56')) === '2250707123456', 'WhatsApp numbers get the Côte d\'Ivoire code (and keep the 0)');
+    // each person has their own language: Awa switches to English
+    await W.click('nav.tabs button[data-v=more]');
+    await W.click('[data-act=lg_lang]'); await W.click('[data-act=lg_lang_set][data-v=en]');
+    await W.waitForFunction(() => document.documentElement.lang === 'en');
+    ok((await W.locator('nav.tabs button span').allTextContents()).includes('Sell'), 'Awa switches herself to English: the tabs say Sell');
+    await synced(W);
+    ok((await db(`select lang from staff s join businesses b on b.id = s.business_id where b.name = 'Boutique Awa'`))[0].lang === 'en', 'her choice is saved for every device');
+    ok((await W.textContent('.seg.cur')).includes('F CFA'), 'in English the money is still F CFA (it follows the country, not the language)');
+    await W.click('[data-act=lg_lang]'); await W.click('[data-act=lg_lang_set][data-v=fr]');
+    await W.waitForFunction(() => document.documentElement.lang === 'fr');
+    // Settings: country card (owner)
+    await W.click('nav.tabs button[data-v=more]'); await W.click('.mtile[data-v=settings]');
+    await W.waitForSelector('#cn-card');
+    ok(await W.inputValue('#cn-country') === 'CI' && (await W.textContent('#cn-card')).includes('Pays et langue'), 'Settings shows the country card in French');
+    await W.waitForTimeout(2800); await shot(W, 'lc-4-settings-country');
+    // tiny data mode
+    await W.click('[data-act=st_tab][data-v=device]'); await W.waitForSelector('#lt-card');
+    await W.click('[data-act=lt_set][data-v="1"]');
+    ok(await W.evaluate(() => document.documentElement.classList.contains('lite')), 'tiny data mode switches on (lighter screens)');
+    ok((await W.textContent('#lt-card')).includes('Données utilisées'), 'it shows how much data this device used for syncing this month');
+    await shot(W, 'lc-5-tiny-data');
+    await W.click('nav.tabs button[data-v=sell]'); await W.waitForSelector('.it');
+    await local(W, async () => { const S = await import('/js/store.js'); const m = S.all('menu_items')[0]; m.image = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; S.save('menu_items', m); });
+    await W.waitForTimeout(500);
+    ok(await W.locator('.it .ph').count() === 0, 'in tiny data mode the till shows no product photos');
+    const ch = await local(W, async () => { const Y = await import('/js/sync.js'); return (await Y.client().rpc('sync_changes', { p_tables: ['menu_items', 'orders', 'not_a_table'] })).data; });
+    ok(ch && ch.menu_items && !('not_a_table' in ch), 'one small sync question tells which tables changed (and ignores names that are not tables)');
+    await local(W, async () => (await import('/js/lite.js')).set(null));
+    await actx.close();
+  }
+  {
+    // the Liberian shop is unchanged: English, L$, Orange Money and MTN MoMo, no word swapping at all
+    await shop.page.click('nav.nav a[data-v=sell]');
+    await shop.page.waitForSelector('.it');
+    ok(await shop.page.evaluate(() => document.documentElement.lang) === 'en' && (await shop.page.textContent('.seg.cur')).includes('L$'), 'a Liberian business stays in English with US$ and L$');
+    ok(await local(shop.page, async () => (await import('/js/send.js')).waNumber('0777 123 456')) === '231777123456', 'Liberian WhatsApp numbers still get 231');
+  }
+
   // ---------- 5. a stranger ----------
   const { page: st } = await newPage('stranger');
   await st.goto(BASE + '/');

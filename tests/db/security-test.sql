@@ -369,10 +369,19 @@ select test.ok((admin_platform()->'plans'->'Starter'->>'devices')::int = 2, 'Abe
 select test.ok((select (c->>'devices')::int from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Chain 1') = 10, 'a client on its free trial may use as many devices as Pro (10)');
 reset role;
 
+-- ===== the small "what changed" question (part 30) =====
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000011';
+select test.ok((sync_changes('["menu_items","orders","pg_authid","members"]')->>'orders')::timestamptz is not distinct from (select max(updated_at) from orders),
+  'a client asks which tables changed and gets only its own newest change');
+select test.ok(not (sync_changes('["pg_authid","members","businesses"]') ?| array['pg_authid','members','businesses']), 'the question only answers for business tables, nothing else');
+reset role;
+
 -- ===== public pages (no login) only reach the business they name =====
 reset role;
 set role anon;
 reset request.jwt.claim.sub;
+select test.fails($$select sync_changes('["orders"]')$$, 'a visitor with no login cannot ask what changed');
 select test.fails($$select * from menu_items$$, 'a visitor with no login cannot read products');
 select test.fails($$select admin_list_clients()$$, 'a visitor with no login cannot open the console');
 reset role;

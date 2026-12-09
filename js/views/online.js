@@ -3,6 +3,7 @@
 // or book a table (book.html). Orders arrive here as "new": staff accept (they go to the kitchen) or reject,
 // then mark them ready, out for delivery and delivered. Each step can send the customer a WhatsApp message.
 import * as S from '../store.js';
+import { country, isLiberia } from '../country.js';
 import * as M from '../model.js';
 import { $, esc, usd, lrd, money, nowIso, toast, ago, dtm, tm } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, ask } from '../ui.js';
@@ -42,7 +43,8 @@ export function waOpen(phone, text) {
 }
 function payLines() {
   const s = M.settings();
-  return `Pay by *Orange Money*: merchant code *${s.om}* (dial *144*253# for L$ or *144*164# for US$)\nor *MTN MoMo*: merchant number *${s.momo}* (dial *156*3#).\nThen reply here with the transaction ID.`;
+  const W = country().w, lr = isLiberia();
+  return `Pay by *${W[0]}*: merchant code *${s.om}*${lr ? ' (dial *144*253# for L$ or *144*164# for US$)' : ''}\nor *${W[1]}*: merchant number *${s.momo}*${lr ? ' (dial *156*3#)' : ''}.\nThen reply here with the transaction ID.`;
 }
 
 export const goTab = t => { tab = t; };
