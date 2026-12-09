@@ -653,3 +653,14 @@ div.lg{grid-template-columns:minmax(340px,40%) 1fr}
 /* good news on Today: best day, milestones, tell a friend */
 .cheer{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px;background:linear-gradient(135deg,#FFF7E0,#E8F6EF);border-color:#F1D58A}
 .cheer .grow{flex:1 1 260px}.cheer-b{gap:8px;flex:1 1 220px;max-width:360px}.cheer-b .btn{flex:1}
+/* plans and add-ons */
+.nav a.locked{opacity:.62}.nav a.locked:hover{opacity:1}.nav a .lk,.mtile .lk{width:14px;height:14px;margin-left:auto;flex:none}
+.mtile.locked{position:relative;border-style:dashed;color:var(--muted,#667085)}.mtile.locked .lk{position:absolute;top:12px;right:12px;color:var(--muted,#667085)}
+.plan{position:relative;display:flex;flex-direction:column}.plan .btn{margin-top:auto}.plan.pop{border-color:var(--brand,#14315F)}
+.plan-tag{position:absolute;top:12px;right:12px}
+.pl-list{list-style:none;margin:0 0 14px;padding:0;font-size:13.5px}.pl-list li{padding:3px 0 3px 22px;position:relative}
+.pl-list li::before{content:"";position:absolute;left:2px;top:8px;width:10px;height:6px;border-left:2px solid var(--pay,#12805c);border-bottom:2px solid var(--pay,#12805c);transform:rotate(-45deg)}
+.pl-list li.all,.pl-list li.dev{font-weight:700}.pl-list li.all::before{display:none}.pl-list li.all{padding-left:0}
+.addon.want{background:var(--pay-l,#e7f6ef);border-radius:10px;box-shadow:0 0 0 2px var(--pay,#12805c)}
+.lc-ads{margin-bottom:12px}.lc-ads .li{padding:8px 0}.qty{display:flex;align-items:center;gap:8px}.qty b{min-width:20px;text-align:center}
+.login.su .su-rep .btn{color:var(--ink)}

@@ -52,7 +52,7 @@ export function profitLoss(D) {
   const momo = S.all('momo_tx', x => inP(x.at) && Number(x.commission)).reduce((a, x) => a + toUsd(x.commission, x.currency, M.rateOn(dayKey(x.at, st.dayEnd))), 0);
   if (momo) other['Mobile money commission'] = momo;
   // gift cards that ended with money still on them: the business keeps that money
-  const gcGone = MOD.has('giftcards') ? expiredLeft(D) : 0;
+  const gcGone = MOD.has('giftcards') || S.all('gift_cards').length ? expiredLeft(D) : 0;
   if (gcGone > 0.004) other['Gift cards ended, not spent'] = gcGone;
   const otherTot = Object.values(other).reduce((a, v) => a + v, 0);
   // costs: every expense except stock bought (already in "cost of goods") and salaries (from payroll)

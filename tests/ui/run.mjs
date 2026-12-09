@@ -1710,6 +1710,91 @@ try {
   await local(G, async () => { (await import('/js/config.js')).APP.support = ''; });
 
   }
+
+  // ---------- plans and add-ons ----------
+  await adm.click('[data-act=reload]'); await adm.click('[data-act=rules]');
+  ok(await adm.inputValue('[data-pdev=Starter]') === '1' && await adm.inputValue('[data-pdev=Business]') === '3' && await adm.isChecked('[data-pf=Business][data-f=giftcards]') && !(await adm.isChecked('[data-pf=Starter][data-f=giftcards]')),
+    'the console shows what each plan includes: Starter 1 device without gift cards, Business 3 devices with them');
+  ok((await adm.locator('[data-ak]').count()) >= 10 && (await adm.inputValue('[data-ak=device] [data-ap]')) === '3', 'the console lists the add-ons with their prices (extra till $3)');
+  await adm.waitForTimeout(600); await adm.locator('#r-plans').scrollIntoViewIfNeeded(); await adm.waitForTimeout(300); await shot(adm, 'pl-1-console-plans');
+  await adm.click('[data-act=rclose]');
+  await G.click('nav.nav a[data-v=licence]'); await G.waitForSelector('#lc-mine');
+  ok((await G.textContent('#lc-mine')).includes('Free trial: everything in Pro') && (await G.textContent('.plan[data-plan=Business]')).includes('Gift cards'), 'on the free trial the owner has everything, and each plan lists what it includes');
+  ok((await G.textContent('.plan[data-plan=Starter]')).includes('Sizes and colours') && !(await G.textContent('.plan[data-plan=Starter]')).includes('Gift cards'), 'Starter includes the boutique\'s sizes and colours, not gift cards');
+  await shot(G, 'pl-2-plans');
+  // the boutique pays for Starter: parts not in Starter get a lock
+  await db(`update businesses set plan = 'Starter', billing = 'monthly', licence_until = current_date + 30 where name = 'Kula Fashion'`);
+  await local(G, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
+  await G.click('nav.nav a[data-v=today]'); await G.waitForSelector('nav.nav a.locked[data-v=giftcards]');
+  ok(await G.locator('nav.nav a[data-v=books].locked, nav.nav a.locked[data-v=books]').count() >= 1 && await G.locator('nav.nav a.locked[data-v=layaway]').count() === 1, 'on Starter, Gift cards, Books and Keep-it-for-me show with a lock');
+  ok(await local(G, async () => { const M = await import('/js/modules.js'); return !M.has('giftcards') && M.has('variants'); }), 'gift cards are off on Starter; sizes and colours stay on');
+  await G.waitForTimeout(300); await shot(G, 'pl-3-locked-nav');
+  // customers keep what they hold: the gift card already sold can still be spent
+  await G.click('nav.nav a[data-v=sell]'); await G.click('.it:has-text("Lappa skirt")'); await G.click('[data-act=od_pay]');
+  if (await G.locator('#sh-fu').count()) { await G.fill('#sh-fu', '0'); await G.fill('#sh-fl', '0'); await G.click('[data-act=sh_opengo]'); }
+  await G.waitForSelector('#py-amt');
+  ok(await G.locator('[data-act=py_m][data-v=gift]').count() === 1, 'a gift card a customer already holds can still pay on Starter');
+  await G.click('#modal [data-act=mclose]');
+  // tap the locked part: the Licence page offers the add-on
+  await G.click('nav.nav a.locked[data-v=giftcards]'); await G.waitForSelector('.addon.want[data-addon=giftpoints]');
+  ok(true, 'tapping a locked part opens Licence with its add-on picked out');
+  await G.waitForTimeout(600); await shot(G, 'pl-4-addon-offer');
+  await G.click('[data-act=lc_addon][data-v=giftpoints]');
+  const addAmt = Number((await G.textContent('#lc-amt')).replace(/[^0-9.]/g, ''));
+  ok(addAmt > 0 && addAmt <= 5 && (await G.textContent('#modal')).includes('days left'), 'the add-on costs only the days left on the licence: $' + addAmt);
+  await G.fill('#lc-ref-in', 'MP2612.0901.ADD1'); await G.fill('#lc-phone', '0777 333 222');
+  await G.waitForTimeout(500); await shot(G, 'pl-5-addon-pay');
+  await G.click('[data-act=lc_send]'); await G.waitForSelector('text=Payment waiting to be confirmed');
+  const addRow = await db(`select amount_usd::float a, kind from licence_payments where ref = 'MP2612.0901.ADD1'`);
+  ok(addRow[0].kind === 'addon' && Math.abs(addRow[0].a - addAmt) < 0.011, 'the database charges the same amount the owner saw');
+  await adm.click('[data-act=reload]'); await adm.waitForSelector('text=Add-on: Gift cards and loyalty points');
+  adm.once('dialog', d => d.accept());
+  await adm.click('[data-act=confirm]'); await adm.waitForSelector('text=is paid until');
+  await local(G, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
+  await G.click('nav.nav a[data-v=today]'); await G.waitForSelector('nav.nav a[data-v=giftcards]:not(.locked)');
+  ok(await G.locator('nav.nav a.locked[data-v=books]').count() >= 1, 'after Abel confirms, Gift cards opens again; Books is still locked');
+  // a second phone: Starter allows 1 device
+  const { page: G2 } = await newPage('kula-2');
+  await G2.goto(BASE + '/'); await G2.fill('#su-email', 'owner9@gift.test'); await G2.fill('#su-pw', 'owner-pass-1'); await G2.click('[data-act=su_signin]');
+  await G2.waitForSelector('#su-dev', { timeout: 20000 }); await G2.fill('#su-dev', 'Back phone'); await G2.click('[data-act=su_device]');
+  await G2.waitForSelector('#su-full');
+  ok((await G2.textContent('#su-full')).includes('allows 1 till') && await G2.locator('[data-act=su_replace]').count() === 1, 'a second phone on Starter is told the plan allows 1 till, and may replace the old one');
+  await shot(G2, 'pl-6-device-full');
+  // renew on Business with one extra device
+  await G.click('nav.nav a[data-v=licence]'); await G.click('[data-act=lc_pay][data-v=Business]');
+  ok(await G.locator('#lc-ads [data-q=device]').count() === 1, 'renewing shows the add-ons that are not in Business (gift cards are in it already)');
+  await G.click('[data-act=lc_q][data-v=device][data-d="1"]');
+  const pct = Number((await db(`select case when founding then 30 else 0 end p from businesses where name = 'Kula Fashion'`))[0].p);
+  const want = Math.round((25 + 3) * (100 - pct)) / 100;
+  ok(Number((await G.textContent('#lc-amt')).replace(/[^0-9.]/g, '')) === want, `Business + 1 extra device = $${want.toFixed(2)} a month`);
+  await G.fill('#lc-ref-in', 'MP2612.0902.BIZ1');
+  await G.waitForTimeout(500); await G.evaluate(() => document.getElementById('toast')?.classList.remove('show')); await shot(G, 'pl-7-renew-addons');
+  await G.click('[data-act=lc_send]'); await G.waitForSelector('text=Payment waiting to be confirmed');
+  await adm.click('[data-act=reload]'); adm.once('dialog', d => d.accept());
+  await adm.click('[data-act=confirm]'); await adm.waitForSelector('text=is paid until');
+  const kb = (await db(`select plan, addons from businesses where name = 'Kula Fashion'`))[0];
+  ok(kb.plan === 'Business' && kb.addons.device === 1 && !kb.addons.giftpoints, 'confirmed: Business with 1 extra device (the gift card add-on is now part of the plan)');
+  await G2.click('[data-act=su_device]'); await G2.waitForSelector('#su-full', { state: 'detached' }).catch(() => {});
+  await G2.waitForFunction(() => !document.querySelector('#su-full') && !document.querySelector('#su-dev'), null, { timeout: 15000 });
+  await local(G2, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
+  ok((await db(`select count(*)::int n from devices d join businesses b on b.id = d.business_id where b.name = 'Kula Fashion' and not d.deleted`))[0].n === 2, 'now the second phone is set up');
+  // back on Starter with no extra device: the newest phone is extra and cannot sell; the first one still can
+  await db(`update businesses set plan = 'Starter', addons = '{}' where name = 'Kula Fashion'`);
+  for (const pg of [G, G2]) await local(pg, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
+  ok(await local(G, async () => !(await import('/js/modules.js')).deviceOver()) && await local(G2, async () => (await import('/js/modules.js')).deviceOver()),
+    'if the plan allows fewer devices than are set up, only the newest is stopped (the first till keeps selling)');
+  ok(await local(G2, async () => { const L = await import('/js/views/licence.js'), U = await import('/js/ui.js'); U.A.user = { name: 'Kula', role: 'owner' }; const r = [L.allowTap('od_pay'), L.allowTap('dv_remove'), L.allowTap('sh_nav')]; U.A.user = null; return r.join(); }) === 'false,true,true',
+    'on the extra device, selling is refused but removing an old device and moving around still work');
+  await db(`update businesses set plan = 'Business', addons = '{"device":1}' where name = 'Kula Fashion'`);
+  for (const pg of [G, G2]) await local(pg, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
+  // the console shows the plan, add-ons and devices; Abel can give an add-on by hand
+  await adm.click('[data-act=reload]'); await adm.waitForTimeout(500);
+  await adm.click(`tr:has-text("Kula Fashion")`); await adm.waitForSelector('#c-adds');
+  ok((await adm.textContent('#c-adds')).includes('Extra till') && (await adm.textContent('.box')).includes('2</b> in use of <b>4'.replace(/<\/?b>/g, '')) , 'the console shows Kula uses 2 of 4 devices');
+  await adm.check('[data-add=online]'); await adm.click('[data-act=save]'); await adm.waitForSelector('text=Saved');
+  ok((await db(`select addons from businesses where name = 'Kula Fashion'`))[0].addons.online === 1, 'Abel gives Kula online orders by hand');
+  await shot(adm, 'pl-8-console-client');
+
   // ---------- 5. a stranger ----------
   const { page: st } = await newPage('stranger');
   await st.goto(BASE + '/');

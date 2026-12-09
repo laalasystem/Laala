@@ -1,7 +1,7 @@
 // The product owner's console (admin.html): add client businesses, choose their type and parts,
 // and keep their plan and licence date. It never shows a client's sales or records.
 import { APP, SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { TYPES, MODULES, has } from './modules.js';
+import { TYPES, MODULES, switched, PLANS_START, ADDONS_START, PLAN_NAMES } from './modules.js';
 import { esc, toast } from './util.js';
 
 const $ = s => document.querySelector(s);
@@ -76,7 +76,7 @@ function consoleHtml() {
       <div class="card"><small class="mut">Licence expired</small><div class="big num">${late}</div></div>
       <div class="card"><small class="mut">Payments to check</small><div class="big num" id="a-wait">${waiting.length}</div></div></div>
     ${waiting.length ? `<div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">Payments to check</h2><p class="mut small" style="margin-top:0">Look for each transaction ID in your Orange Money or MTN MoMo messages. Confirm only what you received.</p>
-      <table><tbody>${waiting.map(p => `<tr><td><b>${esc(p.business)}</b><br><span class="mut small">${esc(p.plan)} · ${p.billing === 'annual' ? '12 months' : '1 month'}${Number(p.discount_pct) ? ' · ' + p.discount_pct + '% off' : ''}</span></td>
+      <table><tbody>${waiting.map(p => `<tr><td><b>${esc(p.business)}</b><br><span class="mut small">${p.kind === 'addon' ? 'Add-on: ' + esc(addonText(p.addons)) + (p.note ? ' · ' + esc(p.note) : '') : esc(p.plan) + ' · ' + (p.billing === 'annual' ? '12 months' : '1 month') + (p.addons && Object.keys(p.addons).length ? ' + ' + esc(addonText(p.addons)) : '')}${Number(p.discount_pct) ? ' · ' + p.discount_pct + '% off' : ''}</span></td>
         <td><b>${usd(p.amount_usd)}</b><br><span class="mut small">${esc(p.method)}</span></td><td>ID <b>${esc(p.ref)}</b><br><span class="mut small">${esc(p.payer_phone || '')} · ${esc(String(p.created_at).slice(0, 16).replace('T', ' '))}</span></td>
         <td style="text-align:right;white-space:nowrap"><button class="btn sm" data-act="reject" data-id="${p.id}">Not received</button> <button class="btn sm go" data-act="confirm" data-id="${p.id}">Confirm</button></td></tr>`).join('')}</tbody></table></div>` : ''}
     ${V.reqs.length ? `<div class="card" id="a-reqs" style="margin-bottom:14px"><h2 style="margin-top:0">Asked to delete their business</h2><p class="mut small" style="margin-top:0">Call or WhatsApp the owner first to be sure. Deleting removes the business and all its records and cannot be undone. Then remove their logins in Supabase → Authentication.</p>
@@ -86,7 +86,7 @@ function consoleHtml() {
     <div class="row" style="margin-bottom:12px"><input id="a-q" placeholder="Search by name, email or phone" value="${esc(V.q)}" data-in="q"><button class="btn pri" style="flex:none" data-act="new">+ Add a client</button></div>
     <div class="card" style="padding:6px 10px;overflow-x:auto"><table><thead><tr><th>Business</th><th>Type</th><th>Plan</th><th>Paid until</th><th>Owner</th><th>Last used</th></tr></thead><tbody>
     ${L.length ? L.map(c => `<tr class="click" data-act="open" data-id="${c.id}"><td><b>${esc(c.name)}</b>${c.contact_phone ? '<br><span class="mut small">' + esc(c.contact_phone) + '</span>' : ''}</td>
-      <td>${esc((TYPES[c.type] || {}).label || c.type)}</td><td>${esc(c.plan || '—')}${c.billing && c.plan !== 'Trial' ? '<br><span class="mut small">' + (c.billing === 'annual' ? 'Annual' : 'Monthly') + (c.price_monthly != null ? ' · ' + usd(c.price_monthly) + '/mo' : '') + '</span>' : ''}${c.founding ? '<br><span class="tag blue">Founding</span>' : ''}${c.discount && Number(c.discount.pct) && !c.founding ? '<br><span class="tag">' + c.discount.pct + '% off</span>' : ''}${c.pending ? '<br><span class="tag gold">payment to check</span>' : ''}</td>
+      <td>${esc((TYPES[c.type] || {}).label || c.type)}</td><td>${esc(c.plan || '—')}${c.billing && c.plan !== 'Trial' ? '<br><span class="mut small">' + (c.billing === 'annual' ? 'Annual' : 'Monthly') + (c.price_monthly != null ? ' · ' + usd(c.price_monthly) + '/mo' : '') + '</span>' : ''}${c.addons && Object.keys(c.addons).length ? '<br><span class="mut small">+ ' + esc(addonText(c.addons)) + '</span>' : ''}${c.devices != null && c.devices_used > c.devices ? `<br><span class="tag red">${c.devices_used} devices, plan allows ${c.devices}</span>` : ''}${c.founding ? '<br><span class="tag blue">Founding</span>' : ''}${c.discount && Number(c.discount.pct) && !c.founding ? '<br><span class="tag">' + c.discount.pct + '% off</span>' : ''}${c.pending ? '<br><span class="tag gold">payment to check</span>' : ''}</td>
       <td>${esc(c.licence_until || '—')}<br>${statusTag(c)}${c.contact_phone && (soonOf(c) || c.state === 'grace' || c.state === 'readonly') ? `<br><a class="small" target="_blank" rel="noopener" href="https://wa.me/${wa(c.contact_phone)}?text=${encodeURIComponent(reminder(c))}" data-act="nop">WhatsApp reminder</a>` : ''}</td>
       <td>${esc(c.owner_email || '')}<br>${c.owner_joined ? `<span class="tag green">Joined · ${c.logins} login${c.logins === 1 ? '' : 's'}</span>` : '<span class="tag gold">Not signed up yet</span>'}</td>
       <td class="small">${c.last_used ? esc(new Date(c.last_used).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })) : '<span class="mut">never</span>'}</td></tr>`).join('')
@@ -114,7 +114,8 @@ function formHtml() {
     <div class="row" style="margin:-4px 0 14px;flex-wrap:wrap"><span class="mut small" style="flex:none">Payment received:</span>
       <button class="btn sm" style="flex:none" data-act="add" data-m="1">+ 1 month</button><button class="btn sm" style="flex:none" data-act="add" data-m="3">+ 3 months</button><button class="btn sm" style="flex:none" data-act="add" data-m="12">+ 12 months</button></div>
     <h3>Parts switched on</h3><p class="mut small" style="margin:2px 0 0">Ticked by the business type. Change any box for this client only. Selling, products, stock, customers, staff, money and reports are always on.</p>
-    <div class="mods" id="c-mods">${modsHtml(b)}</div>
+    <div class="mods" id="c-mods">${modsHtml({ ...b, plan: c.plan, addons: c.addons })}</div>
+    ${clientAddonsHtml(c)}
     <label class="f">Notes (only you see these)<textarea id="c-notes" rows="2">${esc(c.notes || '')}</textarea></label>
     ${isNew ? '' : `<div class="info">To start, the owner opens <b>${esc(appUrl())}</b>, taps <b>“Create your login”</b> and uses <b>${esc(c.owner_email || '')}</b>.</div>`}
     <button class="btn pri block lg" data-act="save">${isNew ? 'Add client' : 'Save changes'}</button></div></div>`;
@@ -123,13 +124,56 @@ function rulesHtml() {
   const s = V.plat, pr = s.prices || {}, f = (id, l, v, t = 'number') => `<label class="f">${l}<input id="r-${id}" type="${t}" value="${esc(v ?? '')}"></label>`;
   return `<div class="ov"><div class="box wide" role="dialog" aria-modal="true"><div class="mh"><h2>Prices and rules</h2><button class="btn sm ghost" data-act="rclose">Close</button></div>
     <h3>Prices (US$ a month). Yearly = 10 months.</h3><div class="grid2">${PLANS.slice(1).map(k => f('p' + k, k, pr[k])).join('')}</div>
+    ${plansRulesHtml()}
     <h3>Trial, reminder and grace</h3><div class="grid2">${f('trial', 'Free trial (days)', s.trial_days)}${f('remind', 'Remind before the end (days)', s.remind_days)}${f('grace', 'Grace after the end, then read-only (days)', s.grace_days)}</div>
     <h3>Discounts</h3><div class="grid2">${f('mmin', 'Owners with this many businesses or more…', s.multi_min)}${f('mpct', '…get this % off each', s.multi_pct)}${f('flim', 'Founding offer: first how many clients', s.founding_limit)}${f('fpct', 'Founding: % off for life', s.founding_pct)}${f('ref', 'Referral: free months', s.referral_months)}</div>
     <p class="mut small">A client gets the bigger of its discounts, not both.</p>
     <h3>Where clients pay you</h3><div class="grid2">${f('om', 'Your Orange Money number', s.orange_number, 'tel')}${f('mtn', 'Your MTN MoMo number', s.mtn_number, 'tel')}${f('name', 'Name on the account', s.pay_name, 'text')}${f('sup', 'Support WhatsApp number', s.support_phone, 'tel')}</div>
     <button class="btn pri block lg" data-act="rsave">Save</button></div></div>`;
 }
-const modsHtml = b => Object.entries(MODULES).map(([k, m]) => `<label><input type="checkbox" data-mod="${k}" ${has(k, b) ? 'checked' : ''}><span>${esc(m.label)}<small>${esc(m.note)}</small></span></label>`).join('');
+const modsHtml = b => Object.entries(MODULES).map(([k, m]) => `<label><input type="checkbox" data-mod="${k}" ${switched(k, b) ? 'checked' : ''}><span>${esc(m.label)}${notInPlan(k, b) ? ' <em class="tag gold" style="font-style:normal">not in plan</em>' : ''}<small>${esc(m.note)}</small></span></label>`).join('');
+// ---------- plans and add-ons ----------
+const plansOf = () => V.plat.plans || PLANS_START, addonsOf = () => V.plat.addons || ADDONS_START;
+// A part switched on but not in the client's plan or add-ons: the client sees it locked, with an offer to add it.
+function notInPlan(k, b) {
+  if (!b.plan || b.plan === 'Trial' || !plansOf()[b.plan] || !switched(k, b)) return false;
+  if ((plansOf()[b.plan].features || []).includes(k) || !Object.values(plansOf()).some(p => (p.features || []).includes(k))) return false;
+  return !addonsOf().some(a => (b.addons || {})[a.key] && (a.features || []).includes(k));
+}
+const addonText = ad => addonsOf().filter(a => (ad || {})[a.key]).map(a => a.qty && ad[a.key] > 1 ? ad[a.key] + ' × ' + a.label : a.label).join(', ');
+function clientAddonsHtml(c) {
+  const ad = c.addons || {};
+  return `<h3>Add-ons</h3><p class="mut small" style="margin:2px 0 6px">Clients buy these in the app (Licence). You can also give one here, for example a free extra till.${c.id ? ` Devices: <b>${c.devices_used || 0}</b> in use of <b>${c.devices == null ? 'no limit' : c.devices}</b>.` : ''}</p>
+    <div class="mods" id="c-adds">${addonsOf().map(a => a.qty
+      ? `<label><span>${esc(a.label)} <input type="number" min="0" max="50" data-add="${esc(a.key)}" value="${Number(ad[a.key]) || 0}" style="width:70px;display:inline-block"><small>${usd(a.price)} a month each</small></span></label>`
+      : `<label><input type="checkbox" data-add="${esc(a.key)}" ${ad[a.key] ? 'checked' : ''}><span>${esc(a.label)}<small>${usd(a.price)} a month${a.on === false ? ' · not offered now' : ''}</small></span></label>`).join('')}</div>`;
+}
+const readAddons = () => { const ad = {}; for (const el of document.querySelectorAll('[data-add]')) { const v = el.type === 'checkbox' ? (el.checked ? 1 : 0) : Math.max(0, Math.floor(Number(el.value) || 0)); if (v) ad[el.dataset.add] = v; } return ad; };
+function plansRulesHtml() {
+  const P = plansOf(), A = addonsOf(), feats = Object.entries(MODULES);
+  return `<h3>Plans: what each one includes</h3><p class="mut small" style="margin:2px 0 8px">Selling, stock, customers, staff, money in US$ and L$, all payment methods, working offline, receipts, reports, the day summary and backups are in every plan. A free trial gets everything in Pro. Leave devices empty for no limit.</p>
+    <div style="overflow-x:auto"><table class="pm" id="r-plans"><thead><tr><th>Part</th>${PLAN_NAMES.map(k => `<th style="text-align:center">${k}</th>`).join('')}</tr>
+      <tr><td><b>Tills and phones</b></td>${PLAN_NAMES.map(k => `<td style="text-align:center"><input type="number" min="1" data-pdev="${k}" value="${P[k] && P[k].devices != null ? P[k].devices : ''}" placeholder="no limit" style="width:80px"></td>`).join('')}</tr></thead>
+      <tbody>${feats.map(([f, m]) => `<tr><td>${esc(m.label)}</td>${PLAN_NAMES.map(k => `<td style="text-align:center"><input type="checkbox" data-pf="${k}" data-f="${f}" ${((P[k] || {}).features || []).includes(f) ? 'checked' : ''} style="width:auto"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <h3>Add-ons (US$ a month)</h3><p class="mut small" style="margin:2px 0 8px">A client on a smaller plan can buy these on top. Untick "Offered" to stop selling one (clients who have it keep it).</p>
+    <div id="r-adds">${A.map(a => `<div class="card" style="padding:10px;margin-bottom:8px" data-ak="${esc(a.key)}"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">
+      <input data-al value="${esc(a.label)}" style="flex:2 1 200px"><label style="flex:none" class="small">US$ <input type="number" min="0" step="0.5" data-ap value="${esc(a.price)}" style="width:80px;display:inline-block"></label>
+      <label class="small" style="flex:none"><input type="checkbox" data-aon ${a.on !== false ? 'checked' : ''} style="width:auto"> Offered</label></div>
+      ${Number(a.devices) ? `<p class="mut small" style="margin:6px 0 0">Each one adds ${a.devices} till or phone.</p>` : `<details><summary class="small">Parts it gives (${(a.features || []).length})</summary><div class="mods">${feats.map(([f, m]) => `<label><input type="checkbox" data-af="${f}" ${(a.features || []).includes(f) ? 'checked' : ''}><span>${esc(m.label)}</span></label>`).join('')}</div></details>`}</div>`).join('')}</div>`;
+}
+function readPlans() {
+  const plans = {};
+  for (const k of PLAN_NAMES) {
+    const dv = $(`[data-pdev="${k}"]`).value.trim();
+    plans[k] = { devices: dv === '' ? null : Math.max(1, Math.floor(Number(dv))), features: [...document.querySelectorAll(`[data-pf="${k}"]`)].filter(x => x.checked).map(x => x.dataset.f) };
+  }
+  const addons = [...document.querySelectorAll('[data-ak]')].map(el => {
+    const old = addonsOf().find(a => a.key === el.dataset.ak) || {};
+    return { ...old, label: el.querySelector('[data-al]').value.trim(), price: Number(el.querySelector('[data-ap]').value) || 0, on: el.querySelector('[data-aon]').checked,
+      features: old.devices ? [] : [...el.querySelectorAll('[data-af]')].filter(x => x.checked).map(x => x.dataset.af) };
+  });
+  return { plans, addons };
+}
 const appUrl = () => location.href.replace(/admin\.html.*$/, '');
 
 // Only the boxes that differ from the type's normal set are stored.
@@ -192,7 +236,9 @@ const acts = {
     if (Object.values(prices).some(v => !(v > 0))) return toast('Enter every price');
     const p = { prices, trial_days: n('trial'), remind_days: n('remind'), grace_days: n('grace'), multi_min: n('mmin'), multi_pct: n('mpct'), founding_limit: n('flim'), founding_pct: n('fpct'), referral_months: n('ref'),
       orange_number: $('#r-om').value, mtn_number: $('#r-mtn').value, pay_name: $('#r-name').value, support_phone: $('#r-sup').value };
-    try { await rpc('admin_save_platform', { p }); toast('Saved'); V.rules = false; await load(); } catch (e) { toast(e.message); }
+    const pl = readPlans();
+    if (pl.addons.some(a => !a.label)) return toast('Give every add-on a name');
+    try { await rpc('admin_save_platform', { p }); await rpc('admin_save_plans', { p_plans: pl.plans, p_addons: pl.addons }); toast('Saved'); V.rules = false; await load(); } catch (e) { toast(e.message); }
   },
   new: () => { const t = new Date(); t.setUTCDate(t.getUTCDate() + (V.plat.trial_days || 30)); V.edit = { type: 'shop', plan: 'Trial', billing: 'monthly', licence_until: t.toISOString().slice(0, 10), modules: {} }; draw(); },
   open: el => { const c = V.clients.find(x => x.id === el.dataset.id); if (c) { V.edit = { ...c }; draw(); } },
@@ -204,8 +250,10 @@ const acts = {
     if (!p.name) return toast('Enter the business name');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.owner_email)) return toast("Enter the owner's email");
     try {
+      const ad = readAddons();
       if (V.edit.id) await rpc('admin_update_client', { p_id: V.edit.id, p });
-      else await rpc('admin_create_client', { p });
+      const id = V.edit.id || await rpc('admin_create_client', { p });
+      if (V.edit.id ? JSON.stringify(ad) !== JSON.stringify(V.edit.addons || {}) : Object.keys(ad).length) await rpc('admin_set_addons', { p_id: id, p_addons: ad });
       toast(V.edit.id ? 'Saved' : 'Client added. Tell the owner to create their login with ' + p.owner_email);
       V.edit = null; await load();
     } catch (e) { toast(e.message); }
@@ -213,7 +261,7 @@ const acts = {
 };
 const inputs = {
   q: el => { V.q = el.value; const keep = el.selectionStart; draw(); const n = $('#a-q'); n.focus(); n.setSelectionRange(keep, keep); },
-  type: el => { $('#c-mods').innerHTML = modsHtml({ type: el.value, modules: {} }); },
+  type: el => { $('#c-mods').innerHTML = modsHtml({ type: el.value, modules: {}, plan: V.edit.plan, addons: V.edit.addons }); },
 };
 
 async function enter() {

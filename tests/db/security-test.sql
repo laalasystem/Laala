@@ -203,6 +203,8 @@ set role authenticated;
 
 -- ===== gift cards: never spent twice, never below zero =====
 set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select admin_set_addons((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'), '{"device":1}');   -- Starter has 1 device: one extra for these two tills
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
 insert into devices (id, name, code) values ('60000000-0000-0000-0000-00000000000a', 'Front till', 'G'), ('60000000-0000-0000-0000-00000000000b', 'Owner phone', 'H');
 insert into gift_cards (id, code, value, currency, to_name) values ('60000000-0000-0000-0000-000000000001', 'ABCDEFGHJKLM', 20, 'USD', 'Musu');
@@ -278,6 +280,58 @@ select test.ok(gift_balance(:'shop', 'MNPQRSTUVWXY')->>'error' like '%busy%', 'a
 select test.fails($$select * from gift_checks$$, 'nobody can read the list of balance checks');
 select test.ok(gift_balance('00000000-0000-0000-0000-0000000000ee', 'MNPQRSTUVWXY')->>'error' like 'This link%', 'a made-up business gets nothing');
 reset request.headers;
+reset role;
+
+-- ===== plans and add-ons =====
+reset role;
+reset request.headers;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select test.ok((admin_platform()->'plans'->'Starter'->>'devices')::int = 1 and (admin_platform()->'plans'->'Pro'->'features') ? 'online'
+  and not ((admin_platform()->'plans'->'Starter'->'features') ? 'giftcards'), 'plans start as: Starter 1 device without gift cards, Pro with online orders');
+select admin_update_client((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'), jsonb_build_object('plan', 'Starter'));
+select admin_set_addons((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'), '{}');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000011';
+select test.ok((licence_info()->>'devices')::int = 1 and licence_info()->'my_addons' = '{}'::jsonb, 'the Starter shop may use 1 device and has no add-ons');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select test.fails($$update businesses set addons = '{"online":1}'$$, 'the owner cannot give itself an add-on');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000011';
+reset role;
+delete from devices where business_id = (select id from businesses where name = 'Mama Shop');
+set role authenticated;
+insert into devices (id, name, code) values ('00000000-0000-0000-0000-0000000000d1', 'Front counter', 'A');
+select test.ok(true, 'the first device of a Starter shop is set up');
+select test.fails($$insert into devices (id, name, code) values (gen_random_uuid(), 'Back office', 'B')$$, 'a second device is refused on Starter (1 device)');
+insert into devices (id, name, code) values ('00000000-0000-0000-0000-0000000000d1', 'Front counter', 'A') on conflict (id) do update set last_seen = now();
+select test.ok(true, 'the first device can still upload itself again');
+select test.fails($$select request_addon('{"madeup":1}', 'Orange Money', 'OM-ADDON-0000', '')$$, 'an add-on that does not exist is refused');
+select test.ok((request_addon('{"device":1}', 'Orange Money', 'OM-ADDON-0001', '0777123456')->>'amount_usd')::numeric > 0, 'the shop pays for an extra device for the days left');
+select test.ok((select kind = 'addon' and months = 0 from licence_payments where ref = 'OM-ADDON-0001'), 'it is an add-on payment: it does not extend the licence');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select test.ok(admin_confirm_payment((select (p->>'id')::uuid from jsonb_array_elements(admin_list_payments()) p where p->>'ref' = 'OM-ADDON-0001'))
+  = (select (c->>'licence_until')::date from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'), 'Abel confirms the add-on: the end date stays the same');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000011';
+select test.ok((licence_info()->>'devices')::int = 2 and licence_info()->'my_addons' = '{"device":1}'::jsonb, 'now the shop may use 2 devices');
+insert into devices (id, name, code) values (gen_random_uuid(), 'Back office', 'B');
+select test.ok(true, 'the second device is set up');
+-- a renewal with add-ons: (Business $25 + Books $5 + 2 extra devices $6) less 30% founding = $25.20
+select test.ok((request_renewal('Business', 'monthly', 'MTN MoMo', 'MP-ADD-0002', null, '{"books":1,"device":2,"madeup":1}')->>'amount_usd')::numeric = 25.2,
+  'renewal on Business with Books and 2 extra devices costs $25.20 (30% founding discount); made-up add-ons are dropped');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select admin_confirm_payment((select (p->>'id')::uuid from jsonb_array_elements(admin_list_payments()) p where p->>'ref' = 'MP-ADD-0002'));
+select test.ok((select c->>'plan' = 'Business' and c->'addons' = '{"books":1,"device":2}'::jsonb and (c->>'devices')::int = 5 and (c->>'devices_used')::int = 2
+  and (c->>'price_monthly')::numeric = 25.2 from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'), 'after the renewal: Business, Books, 5 devices allowed, 2 used, $25.20 a month');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000011';
+select test.ok((request_renewal('Business', 'monthly', 'Orange Money', 'OM-OLD-APP-01', '')->'addons') = '{"books":1,"device":2}'::jsonb, 'an older app that sends no add-ons keeps the ones the shop has');
+select test.fails($$select admin_save_plans('{}', '[]')$$, 'a client cannot change the plans');
+select test.fails($$select admin_set_addons(my_business(), '{"online":1}')$$, 'a client cannot use the console to give itself add-ons');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select admin_reject_payment((select (p->>'id')::uuid from jsonb_array_elements(admin_list_payments()) p where p->>'ref' = 'OM-OLD-APP-01'), 'test');
+select test.ok(admin_set_addons((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Chain 2'), '{"online":true,"device":"3"}') = '{"online":1,"device":3}'::jsonb, 'Abel gives a client add-ons by hand');
+select test.fails($$select admin_save_plans('{"Starter":{"devices":0,"features":[]}}', '[]')$$, 'a plan needs at least 1 device');
+select admin_save_plans(jsonb_set(admin_platform()->'plans', '{Starter,devices}', '2'), admin_platform()->'addons');
+select test.ok((admin_platform()->'plans'->'Starter'->>'devices')::int = 2, 'Abel changes Starter to 2 devices');
+select test.ok((select (c->>'devices')::int from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Chain 1') = 10, 'a client on its free trial may use as many devices as Pro (10)');
 reset role;
 
 -- ===== public pages (no login) only reach the business they name =====

@@ -339,9 +339,19 @@ function device() {
       <p class="mut small">Staff phones and tablets sign in with a separate login, so the owner's password stays private. Type an email for the staff devices here and allow it. Then, on each staff device, choose “Create your login” with that email (once), and sign in.</p>
       <div class="row"><label class="f" style="margin:0">Login email<input id="dv-email" type="email" value="" placeholder="e.g. shop.devices@gmail.com"></label></div>
       <div class="row" style="margin-top:10px"><button class="btn go" data-act="dv_allow">Allow this login</button><button class="btn danger" data-act="dv_block">Block this login</button></div></div>` : ''}
-    <div class="card" style="max-width:720px"><h2>Devices</h2><div class="list" style="margin-top:10px">${S.all('devices').map(x => `<div class="li"><div class="grow"><b>${esc(x.name)}</b> <span class="tag">${esc(x.code)}</span></div></div>`).join('')}</div>
+    <div class="card" style="max-width:720px" id="dv-list"><h2>Devices</h2>${devLimitLine()}<div class="list" style="margin-top:10px">${S.all('devices').map(x => `<div class="li"><div class="grow"><b>${esc(x.name)}</b> <span class="tag">${esc(x.code)}</span>${x.id === d.id ? ' <span class="tag blue">this device</span>' : ''}</div>${x.id !== d.id && M.isMgr(A.user) ? `<button class="btn sm" data-act="dv_remove" data-id="${x.id}">Remove</button>` : ''}</div>`).join('')}</div>
     ${errs.length ? `<h3 style="margin-top:14px">Upload problems</h3><p class="mut small">${errs.slice(-5).map(e => esc(dtm(e.at) + ' · ' + e.table + ' · ' + e.msg)).join('<br>')}</p>` : ''}</div>`;
 }
+function devLimitLine() {
+  const lim = MOD.deviceLimit(), n = S.all('devices').length;
+  if (lim == null) return '';
+  return `<p class="mut small" style="margin:4px 0 0">${n} of ${lim} allowed by your plan are in use. Remove a device you no longer use (a lost or broken phone) to free its place. Its sales stay in your records.${MOD.deviceOver() ? ' <b>This device is over the limit.</b>' : ''}</p>`;
+}
+acts.dv_remove = async el => {
+  const x = S.get('devices', el.dataset.id); if (!x) return;
+  if (!(await ask('Remove ' + x.name + '?', 'It can no longer be used until it is set up again. Its sales and records stay.', 'Remove', true))) return;
+  S.remove('devices', x); M.log('Removed a device', x.name + ' (' + x.code + ')'); toast(x.name + ' removed'); render();
+};
 acts.dv_sync = async () => { await Y.run(); toast(Y.status.error ? 'Sync problem: ' + Y.status.error : 'Up to date'); render(); };
 acts.dv_allow = async () => {
   try {

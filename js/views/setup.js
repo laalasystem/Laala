@@ -54,8 +54,9 @@ export function vSetup() {
     <button class="btn pri block lg" data-act="su_terms">Continue</button>`);
   if (step === 'device') return wrap(`<h2>Name this device</h2>
     <p class="mut small" style="margin-top:0">So you know which device took each sale.</p>${e}
-    <label class="f">Device name<input id="su-dev" placeholder="Front till, Counter 2, Owner phone…" autofocus data-enter="su_device"></label>
+    <label class="f">Device name<input id="su-dev" placeholder="Front till, Counter 2, Owner phone…" autofocus data-enter="su_device" value="${esc(devName)}"></label>
     <div class="chips su-names">${['Front till', 'Counter 2', 'Owner phone', 'Bar till', 'Office laptop'].map(x => `<button class="chip" data-act="su_devname" data-v="${x}">${x}</button>`).join('')}</div>
+    ${full ? fullBox() : ''}
     <button class="btn pri block lg" data-act="su_device">Continue</button>`);
   if (step === 'owner') return wrap(`<h2>Your owner PIN</h2>
     <p class="mut small" style="margin-top:0">The owner uses this name and PIN to open the app on any device. Staff are added later in Settings.</p>${e}
@@ -134,10 +135,30 @@ function seed() {
   Y.saveBusinessSettings({ ...M.DEFAULTS }).catch(() => {});
 }
 
+// The plan allows a number of tills/phones. When they are all set up, this device can replace an old one
+// (the owner's login only), or the owner adds an extra device on the Licence page.
+let full = false, devName = '';
+const fullBox = () => {
+  const lim = MOD.deviceLimit(), owner = (S.meta.account || {}).role === 'owner';
+  return `<div class="warnbox" id="su-full">Your plan allows ${lim} till${lim === 1 ? '' : 's'} or phone${lim === 1 ? '' : 's'}, and ${lim === 1 ? 'it is' : 'they are all'} set up already.
+    ${owner ? 'If this device replaces an old one, tap it below. Its sales stay in your records.' : 'Ask the owner to remove an old device, or to add an extra device on the Licence page.'}</div>
+    ${owner ? `<div class="list su-rep" style="margin-bottom:12px">${S.all('devices').map(d => `<div class="li"><div class="grow"><b>${esc(d.name)}</b> <span class="tag">${esc(d.code)}</span></div><button class="btn sm" data-act="su_replace" data-id="${d.id}">Replace this one</button></div>`).join('')}</div>
+    <p class="mut small">Need more devices? Sign in on a device you already use, open <b>Licence</b> and add an extra till or phone.</p>` : ''}`;
+};
+acts.su_replace = async el => {
+  const d = S.get('devices', el.dataset.id); if (!d) return;
+  devName = ($('#su-dev') || {}).value || devName;
+  S.remove('devices', d); M.log('Removed a device', d.name + ' (' + d.code + ')');
+  full = false; toast(d.name + ' removed'); render();
+};
 acts.su_device = async () => {
-  const name = $('#su-dev').value.trim();
+  const name = $('#su-dev').value.trim(); devName = name;
   if (!name) { err = 'Give this device a name.'; return render(); }
-  const used = new Set(S.all('devices').map(d => d.code));
+  if (MOD.deviceLimit() != null && S.all('devices').length >= MOD.deviceLimit() && navigator.onLine) await Y.licenceInfo();   // maybe an extra device was just added
+  const lim = MOD.deviceLimit();
+  if (lim != null && S.all('devices').length >= lim) { full = true; err = ''; return render(); }
+  full = false;
+  const used = new Set(S.rawAll('devices').map(d => d.code));   // never reuse a removed device's letter: receipt numbers stay unique
   let code = 'A'; for (const c of 'ABCDEFGHJKLMNPQRSTUVWXYZ') if (!used.has(c)) { code = c; break; }
   const d = S.save('devices', { id: uuid(), name, code, last_seen: new Date().toISOString() });
   await S.setMeta('device', { id: d.id, name, code });

@@ -80,13 +80,16 @@ const NAV = [
   ['customers', 'Customers', 'customers', till],
   ['stock', 'Stock', 'stock', u => u.role !== 'server'],
   ['money', 'Money', 'money', till],
-  ['books', 'Books', 'book', u => M.isMgr(u)],
-  ['taxes', 'Taxes', 'tax', u => M.isMgr(u) && !MOD.has('church')],
+  ['books', 'Books', 'book', u => M.isMgr(u), 'books'],
+  ['taxes', 'Taxes', 'tax', u => M.isMgr(u) && !MOD.switched('church'), 'books'],
   ['team', 'Staff', 'team', u => M.isMgr(u)],
   ['settings', 'Settings', 'settings', u => M.isMgr(u)],
   ['licence', 'Licence', 'id', u => M.isMgr(u)],
 ];
 const navOn = n => !n[4] || MOD.has(n[4]) || (n[0] === 'docs' && MOD.has('events'));
+// Parts this business type uses but its plan does not include: managers see them with a lock, to add them.
+const navLocked = (n, u) => !navOn(n) && n[4] && MOD.locked(n[4]) && M.isMgr(u) && n[3](u) && !(n[0] === 'docs' && MOD.switched('events'));
+const LOCK = '<svg class="lk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-label="Not in your plan"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>';
 const allowed = (u, v) => v === 'more' ? true : v === 'order' ? floor(u) : (n => !!n && navOn(n) && n[3](u))(NAV.find(n => n[0] === v));
 const label = (v, l) => v === 'docs' && MOD.has('events') ? M.brand('bailey').name : v === 'orders' && !MOD.has('tables') ? 'Held sales' : l;
 
@@ -125,7 +128,9 @@ function shell(body) {
   const tabs = tabsFor(u), logo = M.settings().logo, cur = M.cur();
   return `<div class="shell">
     <nav class="nav" aria-label="Screens"><div class="brand">${logo ? `<img src="${esc(logo)}" alt="">` : `<span class="bmark">${esc(initials(M.bizName()))}</span>`}<div><b>${esc(M.bizName())}</b><small>${esc(APP.name)}</small></div></div>
-      ${NAV.filter(n => navOn(n) && n[3](u)).map(([v, l, ic]) => `<a href="#" class="${A.view === v || (v === 'tables' && A.view === 'order') ? 'on' : ''}" data-act="sh_nav" data-v="${v}">${icon(ic)}<span>${label(v, l)}</span>${badge[v] ? `<span class="bd">${badge[v]}</span>` : ''}</a>`).join('')}
+      ${NAV.filter(n => (navOn(n) && n[3](u)) || navLocked(n, u)).map(([v, l, ic, , part]) => navLocked(NAV.find(n => n[0] === v), u)
+        ? `<a href="#" class="locked" data-act="sh_locked" data-v="${part}" title="Not in your plan: tap to add it">${icon(ic)}<span>${label(v, l)}</span>${LOCK}</a>`
+        : `<a href="#" class="${A.view === v || (v === 'tables' && A.view === 'order') ? 'on' : ''}" data-act="sh_nav" data-v="${v}">${icon(ic)}<span>${label(v, l)}</span>${badge[v] ? `<span class="bd">${badge[v]}</span>` : ''}</a>`).join('')}
       <div class="nav-foot">Rate today<br><b>L$${M.rate()} = $1</b></div></nav>
     <header class="top"><div class="tt"><small>${esc(M.bizName())} · ${esc((S.meta.device || {}).name || '')}</small><b>${esc(titleOf(A.view))}</b></div>
       <div class="seg cur" role="group" aria-label="Show money in"><button class="${cur === 'USD' ? 'on' : ''}" data-act="sh_cur" data-v="USD">US$</button><button class="${cur === 'LRD' ? 'on' : ''}" data-act="sh_cur" data-v="LRD">L$</button></div>
@@ -147,6 +152,8 @@ function vMore() {
     <div class="list" style="margin-bottom:20px">${atWork.map(a => { const st = S.get('staff', a.staff_id) || {}; return `<div class="li"><span class="av2">${esc(initials(a.staff_name))}</span><div class="grow"><b>${esc(a.staff_name)}</b><br><span class="mut small">${esc(M.ROLES[st.role] || '')}</span></div><span class="tag green">In since ${new Date(a.clock_in).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></div>`; }).join('') || '<p class="empty">Nobody is clocked in.</p>'}</div>
     <h2 style="margin:0 2px 10px">Everything else</h2>
     <div class="mgrid">${rest.map(([v, l, ic]) => `<button class="mtile" data-act="sh_nav" data-v="${v}">${icon(ic)}<span>${esc(label(v, l))}</span></button>`).join('')}</div>
+    ${NAV.some(n => navLocked(n, u)) ? `<h2 style="margin:20px 2px 4px">Add to your plan</h2><p class="mut small" style="margin:0 2px 10px">Your business type can use these too. Tap one to see the price.</p>
+    <div class="mgrid">${NAV.filter(n => navLocked(n, u)).map(([v, l, ic, , part]) => `<button class="mtile locked" data-act="sh_locked" data-v="${part}">${icon(ic)}<span>${esc(label(v, l))}</span>${LOCK}</button>`).join('')}</div>` : ''}
     <div class="row" style="margin-top:20px"><button class="btn" data-act="sh_lock">Lock the screen</button><button class="btn" data-act="sh_out">Clock out</button></div>
     ${helpBtn('btn ghost block') ? `<div style="margin-top:12px">${helpBtn('btn ghost block')}</div>` : ''}`;
 }
@@ -196,6 +203,7 @@ S.on(t => {
 });
 
 acts.sh_nav = (el, ev) => { ev && ev.preventDefault(); A.view = el.dataset.v; A.orderId = null; A.tab = el.dataset.tab || null; render(); };
+acts.sh_locked = (el, ev) => { ev && ev.preventDefault(); A.view = 'licence'; A.want = el.dataset.v; A.orderId = null; render(); };
 acts.sh_cur = el => { M.setCur(el.dataset.v); render(); };
 acts.sh_sync = async () => { await Y.run(); toast(Y.status.error ? 'Sync problem: ' + Y.status.error : !Y.status.online ? 'Offline. Sales are saved on this device and upload when the internet is back.' : 'Up to date'); };
 acts.sh_lock = () => lock();

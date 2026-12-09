@@ -3,8 +3,8 @@
 Both test sets run on a computer with PostgreSQL 16 and Google Chrome. No internet or Supabase account needed.
 
 1. Start a throw-away PostgreSQL (example: `initdb -D /tmp/pg/data -A trust -U postgres && pg_ctl -D /tmp/pg/data -o "-k /tmp/pg -p 5433" start`).
-2. Database security tests (132): `PGHOST=/tmp/pg PGPORT=5433 tests/db/run.sh`
-3. Browser tests (370): `cd tests/ui && npm install && cd ../.. && PGHOST=/tmp/pg PGPORT=5433 node tests/ui/run.mjs`
+2. Database security tests (154): `PGHOST=/tmp/pg PGPORT=5433 tests/db/run.sh`
+3. Browser tests (390): `cd tests/ui && npm install && cd ../.. && PGHOST=/tmp/pg PGPORT=5433 node tests/ui/run.mjs`
 
 The browser tests run the real app in Chrome against the real database rules
 (`tests/ui/server.mjs` imitates only Supabase's network layer). Screenshots go to `tests/ui/shots/`.

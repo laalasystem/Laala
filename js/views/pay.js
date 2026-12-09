@@ -64,7 +64,7 @@ function draw() {
     ${P.chg || s.done || !MOD.has('rewards') ? '' : `<div class="row" style="margin-bottom:10px"><input id="py-code" placeholder="🎁 Reward code (e.g. 9CCMV6)" style="text-transform:uppercase" data-enter="py_code"><button class="btn sm" style="flex:none" data-act="py_code">Use code</button></div>`}
     ${P.list.length ? `<table style="margin-bottom:12px"><tbody>${P.list.map((p, i) => `<tr><td>${p.amount < 0 ? (p.method === 'Cash' ? 'Change given' : 'Change sent by ' + esc(p.method)) : esc(p.method) + (p.method === 'Cash' ? ' ' + (p.currency === 'LRD' ? 'L$' : 'US$') : '') + (p.ref ? ' · ' + esc(p.ref) : '')}</td><td class="n">${p.amount < 0 ? '−' + money(-p.amount, p.currency) : money(p.amount, p.currency)}</td><td class="n"><button class="btn sm ghost" data-act="py_rm" data-i="${i}">Remove</button></td></tr>`).join('')}</tbody></table>` : ''}
     ${P.chg ? changeBox(s) : s.done ? `<button class="btn go block lg" data-act="py_finish">Complete sale</button>` : `
-    <div class="methods">${METHODS.filter(x => (x.k !== 'account' || MOD.has('credit')) && (x.k !== 'ins' || MOD.has('insurance')) && (x.k !== 'gift' || MOD.has('giftcards'))).map(x => `<button class="${P.m === x.k ? 'on' : ''}" data-act="py_m" data-v="${x.k}">${x.label}</button>`).join('')}</div>
+    <div class="methods">${METHODS.filter(x => (x.k !== 'account' || MOD.has('credit')) && (x.k !== 'ins' || MOD.has('insurance')) && (x.k !== 'gift' || MOD.has('giftcards') || cardsHeld())).map(x => `<button class="${P.m === x.k ? 'on' : ''}" data-act="py_m" data-v="${x.k}">${x.label}</button>`).join('')}</div>
     ${m.method === 'Gift card' ? giftPanel(s) : `${m.cur ? '' : `<div class="chips" style="margin-bottom:10px"><button class="chip${cur === 'LRD' ? ' on' : ''}" data-act="py_cur" data-v="LRD">Paid in L$</button><button class="chip${cur === 'USD' ? ' on' : ''}" data-act="py_cur" data-v="USD">Paid in US$</button></div>`}
     ${m.method === 'Orange Money' ? `<div class="info">Merchant code <b>${esc(st.om)}</b> · guest dials <b>*144*253#</b> (L$) or <b>*144*164#</b> (US$), or scans the QR.</div>` : ''}
     ${m.method === 'Insurance' ? `<div class="info">The insurance company pays this part later (Insurance claims). The patient pays any rest now.</div>
@@ -220,11 +220,13 @@ acts.py_code = () => {
   if (err) return toast(err);
   toast('🎁 Reward applied'); draw();
 };
+// Gift cards customers already hold can always be spent, even when the plan no longer sells new ones.
+const cardsHeld = () => MOD.locked('giftcards') && S.all('gift_cards', g => stateOf(g) === 'active').length > 0;
 // ---------- loyalty points ----------
 function custBox(s) {
   const L = M.loyal(), c = s.o.customer_id && S.get('customers', s.o.customer_id);
-  if (!L.on) return '';
-  if (!c) return s.done ? '' : `<div class="row" style="margin-bottom:10px"><input id="py-cust" list="py-custs" placeholder="Customer name or phone (earns points)">${custDatalist('py-custs')}<button class="btn sm" style="flex:none" data-act="py_link">Link</button></div>`;
+  if (!L.on && !L.spendOnly) return '';
+  if (!c) return s.done ? '' : `<div class="row" style="margin-bottom:10px"><input id="py-cust" list="py-custs" placeholder="${L.on ? 'Customer name or phone (earns points)' : 'Customer name or phone (to use their points)'}">${custDatalist('py-custs')}<button class="btn sm" style="flex:none" data-act="py_link">Link</button></div>`;
   const used = P.list.some(p => p.method === 'Loyalty points'), pts = M.pointsOf(c), can = pts >= L.min && M.pointsWorth(pts, L) > 0;
   return `<div class="info" id="py-pts" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>⭐ <b>${esc(c.name)}</b> has <b>${pts}</b> points${can ? ` (worth ${M.pointsMoney(pts, L)})` : pts ? ` · can pay from ${L.min} points` : ''}</span>
     ${!used && !s.done && can ? '<button class="btn sm go" data-act="py_pts">Use points</button>' : ''}</div>`;

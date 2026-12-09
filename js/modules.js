@@ -41,6 +41,7 @@ export const MODULES = {
   commission:{ label: 'Commission', note: 'Record who did each service and pay them a % of it with their salary.' },
   points:   { label: 'Loyalty points', note: 'Customers earn points when they buy and pay with them later, in US$ or L$.' },
   giftcards:{ label: 'Gift cards', note: 'Sell gift cards in US$ or L$; customers spend them at the till, a bit at a time.' },
+  books:    { label: 'Books and taxes', note: 'Profit and loss, what you own and owe, and the taxes worked out for you.' },
 };
 
 // What each business type starts with. "areas" are the groups on the selling screen.
@@ -62,7 +63,76 @@ export const TYPES = {
   church:      { label: 'Church or ministry', word: 'Products', areas: ['Products'], modules: ['church'] },
   boutique:    { label: 'Clothing store or boutique', word: 'Products', areas: ['Products'], modules: ['barcode', 'variants', 'layaway', 'tailoring', 'credit', 'rewards', 'giftcards', 'points'] },
 };
+// Every type has Books and taxes (it is a part so plans can include it or not).
+for (const t of Object.values(TYPES)) t.modules.push('books');
 export const DEFAULT_TYPE = 'shop';
+
+// ---------- plans and add-ons ----------
+// The product owner sets these in the console; the database sends them with the licence (licence_info).
+// These are the starting values, used only until this device has fetched the real ones.
+const CORE = ['tables', 'kitchen', 'bar', 'rooms', 'credit', 'barcode', 'expiry', 'rx', 'variants', 'cartons', 'tabs', 'happyhour', 'serials', 'repairs', 'agent', 'measure', 'production', 'rentals', 'church', 'appointments'];
+const GROW = ['books', 'invoices', 'points', 'giftcards', 'layaway', 'tailoring', 'wholesale', 'empties', 'nightcount', 'gate', 'delivery', 'distributors', 'commission'];
+export const PLAN_NAMES = ['Starter', 'Business', 'Pro'];
+export const PLANS_START = {
+  Starter: { devices: 1, features: CORE },
+  Business: { devices: 3, features: [...CORE, ...GROW] },
+  Pro: { devices: 10, features: [...CORE, ...GROW, 'online', 'rewards', 'insurance', 'events'] },
+};
+export const ADDONS_START = [
+  { key: 'device', label: 'Extra till or phone', price: 3, devices: 1, qty: true, features: [], on: true },
+  { key: 'books', label: 'Books and taxes', price: 5, features: ['books'], on: true },
+  { key: 'giftpoints', label: 'Gift cards and loyalty points', price: 5, features: ['giftcards', 'points'], on: true },
+  { key: 'invoices', label: 'Quotes and invoices', price: 3, features: ['invoices'], on: true },
+  { key: 'trade', label: 'Wholesale, deliveries and distributors', price: 4, features: ['wholesale', 'delivery', 'distributors'], on: true },
+  { key: 'barcontrol', label: 'Bar control: night count, crates, gate', price: 4, features: ['nightcount', 'empties', 'gate'], on: true },
+  { key: 'keepsew', label: 'Keep-it-for-me and tailoring', price: 3, features: ['layaway', 'tailoring'], on: true },
+  { key: 'commission', label: 'Staff commission', price: 3, features: ['commission'], on: true },
+  { key: 'online', label: 'Online orders and bookings', price: 8, features: ['online'], on: true },
+  { key: 'rewards', label: 'Rewards club', price: 4, features: ['rewards'], on: true },
+  { key: 'insurance', label: 'Insurance claims', price: 8, features: ['insurance'], on: true },
+  { key: 'events', label: 'Events and catering', price: 5, features: ['events'], on: true },
+];
+// What every plan gives, whatever the product owner sets: selling, stock, customers, staff and PINs, money,
+// US$ and L$, cash / Orange / MTN, working offline, receipts, Today and reports, the nightly summary,
+// backups and records download. These are never locked.
+export const ALWAYS = ['Sell, stock and customers', 'Staff with PINs', 'Money in US$ and L$', 'Cash, Orange Money and MTN MoMo, split as the customer likes',
+  'Works with no internet', 'Receipts by WhatsApp or print', 'Today screen and reports', 'Day summary to the owner', 'Daily backup and records download'];
+export const plans = () => (S.meta.licenceInfo || {}).plans || PLANS_START;
+export const addonList = () => (S.meta.licenceInfo || {}).addons || ADDONS_START;
+export const myAddons = (b = business()) => b.addons || (S.meta.licenceInfo || {}).my_addons || {};
+// The plan whose parts this business gets: a free trial (or no plan) gets everything in Pro.
+export function planOf(b = business()) {
+  const P = plans(), k = b.plan && b.plan !== 'Trial' && P[b.plan] ? b.plan : null;
+  return { key: k || 'Pro', trial: !k, ...(P[k || 'Pro'] || PLANS_START.Pro) };
+}
+// Does the plan (or a paid add-on) include this part? A part that no plan mentions is never locked.
+export function planAllows(mod, b = business()) {
+  const P = plans(), p = planOf(b);
+  if (p.trial || (p.features || []).includes(mod)) return true;
+  if (!Object.values(P).some(x => (x.features || []).includes(mod))) return true;
+  const mine = myAddons(b);
+  return addonList().some(a => mine[a.key] && (a.features || []).includes(mod));
+}
+// Add-ons that would unlock this part.
+export const addonsFor = mod => addonList().filter(a => a.on !== false && (a.features || []).includes(mod));
+// The cheapest plan that includes this part.
+export const planFor = mod => PLAN_NAMES.find(k => ((plans()[k] || {}).features || []).includes(mod)) || null;
+// How many tills/phones this business may use (null = no limit).
+export function deviceLimit(b = business()) {
+  const info = S.meta.licenceInfo || {};
+  if (info.devices !== undefined && b === business()) return info.devices;
+  const p = planOf(b); if (p.devices == null) return null;
+  const mine = myAddons(b);
+  return Number(p.devices) + addonList().reduce((a, x) => a + (Number(x.devices) || 0) * (Number(mine[x.key]) || 0), 0);
+}
+// Is this device beyond the plan's number of devices? The oldest devices keep working.
+export function deviceOver() {
+  const lim = deviceLimit(), me = (S.meta.device || {}).id;
+  if (lim == null || !me) return false;
+  const list = S.all('devices').sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || String(a.code).localeCompare(String(b.code)));
+  const i = list.findIndex(d => d.id === me);
+  return i >= lim;
+}
 
 export const business = () => S.meta.business || {};
 // Licence on this device (works offline): trial / paid / grace / readonly / suspended.
@@ -78,13 +148,17 @@ export function licence() {
 export const typeKey = () => (TYPES[business().type] ? business().type : DEFAULT_TYPE);
 export const type = () => TYPES[typeKey()];
 
-// Is this part switched on for this business?
-export function has(mod, b = business()) {
+// Is this part switched on for this business (by its type, or by the product owner)?
+export function switched(mod, b = business()) {
   const t = TYPES[b.type] || TYPES[DEFAULT_TYPE];
   const o = b.modules || {};
   if (Object.prototype.hasOwnProperty.call(o, mod)) return !!o[mod];
   return t.modules.includes(mod);
 }
+// Can this business use this part now: switched on, and in its plan or an add-on it paid for?
+export const has = (mod, b = business()) => switched(mod, b) && planAllows(mod, b);
+// Switched on for this business type, but its plan does not include it: shown with a lock, to add.
+export const locked = (mod, b = business()) => switched(mod, b) && !planAllows(mod, b);
 export const modulesOn = (b = business()) => Object.keys(MODULES).filter(m => has(m, b));
 
 // Groups on the selling screen: the type's list, plus Rooms when the rooms part is on.

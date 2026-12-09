@@ -8,6 +8,9 @@ its own data. The parts a client gets switch on by business type.
 - US$ and L$, with the day's exchange rate. Cash, Orange Money, MTN MoMo, card, bank, pay later.
 - Gift cards in US$ or L$ (Settings → Gift cards chooses how tills take them, so no card is spent twice offline).
 - Product owner console (`admin.html`): add clients, choose type and parts, plan, paid-until date.
+- Plans and add-ons: each plan (Starter, Business, Pro) includes a set of parts and a number of tills/phones;
+  clients can buy add-ons on top (Licence page, paid by Orange Money / MTN MoMo, confirmed in the console).
+  The product owner changes all of it in the console under Prices and rules. A free trial gets everything in Pro.
 
 ## Folders
 - `index.html`, `js/`, `css/`, `img/` – the app clients use.

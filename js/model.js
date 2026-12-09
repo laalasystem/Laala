@@ -128,6 +128,8 @@ export function loyal() {
   const s = settings(), L = s.loyal || (Number(s.pts) > 0 ? { on: true, earn: 1, cur: 'USD', value: Number(s.pts), min: 100 } : { on: false });
   const out = { earn: 1, cur: 'USD', value: 1, min: 100, ...L };
   out.on = !!L.on && Number(out.value) > 0 && MOD.has('points');
+  // The plan no longer includes points: customers can still spend what they earned, but earn no more.
+  out.spendOnly = !out.on && !!L.on && Number(out.value) > 0 && MOD.locked('points');
   return out;
 }
 // A customer's points: what they had before the points list existed, plus every earn and use since.
