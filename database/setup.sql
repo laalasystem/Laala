@@ -260,8 +260,8 @@ alter table cash_counts add column if not exists closed_at timestamptz, add colu
 -- LaaLa · part 2: events and catering
 -- Run once in Supabase → SQL Editor → New query → paste all → Run. Safe to run again.
 
--- Who issued a quotation / invoice: 'cg' = the business itself, 'bailey' = its events brand
-alter table documents add column if not exists brand text not null default 'cg';
+-- Who issued a quotation / invoice: 'main' = the business itself, 'events' = its events brand
+alter table documents add column if not exists brand text not null default 'main';
 
 -- Staff: which business they work for, event staff roles, and their pay rate
 alter table staff add column if not exists unit text not null default 'main',
@@ -281,7 +281,7 @@ create table if not exists events (
   deleted     boolean not null default false,
   created_by  text,
   device      text,
-  name text not null, brand text not null default 'bailey', customer_id uuid,
+  name text not null, brand text not null default 'events', customer_id uuid,
   client jsonb not null default '{}'::jsonb, document_id uuid, date date, start_time text, end_time text, venue text,
   guests int, status text not null default 'Enquiry', menu text, notes text,
   tasks jsonb not null default '[]'::jsonb, staff jsonb not null default '[]'::jsonb, costs jsonb not null default '[]'::jsonb
@@ -385,10 +385,11 @@ $$;
 -- ---------- public functions for the sign-up and feedback pages (no login) ----------
 create or replace function club_info(b uuid) returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object('name', name, 'enabled', coalesce((settings->'club'->>'enabled')::boolean, false),
-    'welcome', coalesce(settings->'club'->>'welcome_title', 'Free appetizer'), 'days', coalesce((settings->'club'->>'valid_days')::int, 14),
+    'welcome', coalesce(settings->'club'->>'welcome_title', 'Welcome gift'), 'days', coalesce((settings->'club'->>'valid_days')::int, 14),
     'birthday', coalesce(settings->'club'->>'birthday_title', 'Free dessert on your birthday'), 'friend', coalesce((settings->'club'->>'friend_pct')::numeric, 15),
     'wa', coalesce(settings->'club'->>'wa', ''), 'review', coalesce(settings->'club'->>'review_url', ''),
-    'address', coalesce(settings->>'address', ''), 'phone', coalesce(settings->>'phone', ''))
+    'address', coalesce(settings->>'address', ''), 'phone', coalesce(settings->>'phone', ''),
+    'logo', coalesce(settings->>'logo', ''), 'color', coalesce(settings->>'color', ''))
   from businesses where id = b
 $$;
 
@@ -425,7 +426,7 @@ begin
     days := greatest(1, least(90, coalesce((st->'club'->>'valid_days')::int, 14)));
     loop v_code := club_code(6); exit when not exists (select 1 from rewards x where x.business_id = b and x.code = v_code); end loop;
     insert into rewards (id, business_id, customer_id, code, kind, title, offer, value, valid_from, valid_until, status, created_by)
-      values (gen_random_uuid(), b, c.id, v_code, 'welcome', coalesce(st->'club'->>'welcome_title', 'Free appetizer'), 'free_item',
+      values (gen_random_uuid(), b, c.id, v_code, 'welcome', coalesce(st->'club'->>'welcome_title', 'Welcome gift'), 'free_item',
               coalesce((st->'club'->>'welcome_value')::numeric, 5), current_date, current_date + days, 'active', 'Rewards Club sign-up')
       returning * into r;
   end if;
@@ -635,7 +636,7 @@ alter table customers add column if not exists blocked boolean not null default 
 
 create or replace function public_menu(b uuid) returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
-    'name', bz.name, 'online', coalesce(bz.settings->'online', '{}'::jsonb), 'rate', coalesce((select rate from rates where business_id = b and not deleted order by day desc limit 1), (bz.settings->>'rate')::numeric, 160),
+    'name', bz.name, 'logo', coalesce(bz.settings->>'logo', ''), 'color', coalesce(bz.settings->>'color', ''), 'online', coalesce(bz.settings->'online', '{}'::jsonb), 'rate', coalesce((select rate from rates where business_id = b and not deleted order by day desc limit 1), (bz.settings->>'rate')::numeric, 160),
     'address', coalesce(bz.settings->>'address', ''), 'phone', coalesce(bz.settings->>'phone', ''), 'om', coalesce(bz.settings->>'om', ''), 'momo', coalesce(bz.settings->>'momo', ''),
     'categories', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'area', area) order by sort) from categories where business_id = b and not deleted and area <> 'Rooms'), '[]'::jsonb),
     'items', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'category_id', category_id, 'area', area, 'price', price, 'currency', currency,
@@ -732,7 +733,7 @@ alter table reservations add column if not exists kind text not null default 'ta
 -- Room types with photos, description, prices (from the Rooms menu) and how many are free now. No room names or guests.
 create or replace function public_rooms(b uuid) returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
-    'name', bz.name, 'address', coalesce(bz.settings->>'address', ''), 'phone', coalesce(bz.settings->>'phone', ''),
+    'name', bz.name, 'logo', coalesce(bz.settings->>'logo', ''), 'color', coalesce(bz.settings->>'color', ''), 'address', coalesce(bz.settings->>'address', ''), 'phone', coalesce(bz.settings->>'phone', ''),
     'open', coalesce((bz.settings->'online'->>'rooms')::boolean, false), 'note', coalesce(bz.settings->'online'->>'rooms_note', ''),
     'types', coalesce((select jsonb_agg(t order by t->>'type') from (
       select jsonb_build_object(
@@ -2764,3 +2765,27 @@ grant execute on function admin_save_reseller(jsonb), admin_list_resellers(), ad
   reseller_claim(), my_reseller(), reseller_home(), reseller_add_client(jsonb) to authenticated;
 
 select 'Part 31 done' as result;
+
+-- ===================== parts/32-clean-names.sql =====================
+-- LaaLa · part 32 (December 2026): plain names for "the business itself" and "its events brand" on
+-- quotations, invoices and events ('main' and 'events'; older rows said 'cg' and 'bailey').
+-- The customer pages (order, book a table, rooms, rewards club, feedback) now get the business's own logo
+-- and colour from public_menu, public_rooms and club_info (parts 3, 6 and 7). Safe to run again.
+
+alter table documents alter column brand set default 'main';
+alter table events alter column brand set default 'events';
+update documents set brand = 'main' where brand = 'cg';
+update documents set brand = 'events' where brand = 'bailey';
+update events set brand = 'main' where brand = 'cg';
+update events set brand = 'events' where brand = 'bailey';
+
+-- the events brand's details move from settings.bailey to settings.events_brand
+update businesses set settings = (settings - 'bailey') || jsonb_build_object('events_brand', settings->'bailey')
+  where settings ? 'bailey' and not settings ? 'events_brand';
+update businesses set settings = settings - 'bailey' where settings ? 'bailey';
+
+-- staff ID numbers all start ST- (cards printed by the older app said CG-)
+update staff set staff_no = 'ST-' || substring(staff_no from 4) where staff_no like 'CG-%'
+  and not exists (select 1 from staff s2 where s2.business_id = staff.business_id and s2.staff_no = 'ST-' || substring(staff.staff_no from 4));
+
+select 'Part 32 done' as result;

@@ -132,7 +132,7 @@ acts.pu_send = el => {
 };
 async function poPdf(p) {
   const sup = p.supplier_id && S.get('suppliers', p.supplier_id);
-  const P = await K.newDoc('cg', 'Purchase order', [['Number', p.number], ['Date', p.date], ['Status', p.status]], { subtitle: 'To: ' + (p.supplier_name || '') + (sup && sup.phone ? ' · ' + sup.phone : '') });
+  const P = await K.newDoc('main', 'Purchase order', [['Number', p.number], ['Date', p.date], ['Status', p.status]], { subtitle: 'To: ' + (p.supplier_name || '') + (sup && sup.phone ? ' · ' + sup.phone : '') });
   K.table(P, [{ h: 'Item', w: 80 }, { h: 'Qty', w: 24, a: 'right' }, { h: 'Each', w: 28, a: 'right' }, { h: 'Total', w: 30, a: 'right' }],
     (p.lines || []).map(l => [l.name, fmtQ(l.qty) + ' ' + (l.unit || ''), money(l.cost, p.currency), money(l.qty * l.cost, p.currency)]), { total: ['Total', '', '', money(p.total, p.currency)] });
   if (p.status === 'received') { K.heading(P, 'Payments'); K.table(P, [{ h: 'Date', w: 30 }, { h: 'Method', w: 80 }, { h: 'Amount', w: 40, a: 'right' }], (p.payments || []).map(x => [x.date, x.method + (x.ref ? ' · ' + x.ref : ''), money(x.amount, p.currency)]), { total: ['', 'Still to pay', money(owedOf(p), p.currency)] }); }

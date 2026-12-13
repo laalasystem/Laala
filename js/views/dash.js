@@ -25,7 +25,7 @@ function bcCard(D) {
   const set = new Set(D), t = M.today(), wk = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
   const ev = S.all('events', e => e.status !== 'Cancelled' && set.has(e.date)), mm = ev.map(eventMoney);
   const next = S.all('events', e => e.date >= t && e.date <= wk && !['Cancelled', 'Done'].includes(e.status)).sort((a, b) => a.date.localeCompare(b.date));
-  return `<div class="card" style="border-color:#e2cf94"><small class="mut">${esc(M.brand('bailey').name)}</small><div class="big num">${usd(mm.reduce((a, m) => a + m.income, 0))}</div>
+  return `<div class="card" style="border-color:#e2cf94"><small class="mut">${esc(M.brand('events').name)}</small><div class="big num">${usd(mm.reduce((a, m) => a + m.income, 0))}</div>
     <span class="mut small">${ev.length} event(s) · profit ${usd(mm.reduce((a, m) => a + m.profit, 0))}${next.length ? '<br>Next: ' + esc(next[0].name) + ' on ' + esc(next[0].date) + (next.length > 1 ? ' (+' + (next.length - 1) + ' this week)' : '') : ''}</span></div>`;
 }
 
@@ -177,7 +177,7 @@ export async function reportPdf(D) {
   const fmtDay = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
   const counts = s.money.map(m => m.count).filter(Boolean), closed = counts.filter(c => c.closed_at);
   const period = one ? fmtDay(D[0]) : fmtDay(D[0]) + ' – ' + fmtDay(D[D.length - 1]);
-  const P = await K.newDoc('cg', one ? 'Daily business report' : 'Business report', [
+  const P = await K.newDoc('main', one ? 'Daily business report' : 'Business report', [
     ['Period', one ? D[0] : D[0] + ' to ' + D[D.length - 1]], ['Business day ends', st.dayEnd + ':00 next morning'], ['Exchange rate', 'L$' + r + ' = US$1'],
     ['Status', one ? (closed.length ? 'Closed by ' + closed[0].closed_by + ' ' + tm(closed[0].closed_at) : 'Not closed yet') : closed.length + ' of ' + D.length + ' days closed'],
     ['Printed', dtm(Date.now()) + (A.user ? ' · ' + A.user.name : '')]], { subtitle: period });
@@ -199,7 +199,7 @@ export async function reportPdf(D) {
     { label: 'Voids', value: String(s.voided.length + s.voidItems), sub: `${s.voided.length} sale(s) · ${s.voidItems} item(s)`, tone: s.voided.length + s.voidItems ? 'bad' : undefined },
     ...(MOD.has('rewards') || M.loyal().on ? [{ label: 'Loyalty points used', value: usd(ptsU), sub: 'paid with points, not cash' }] : []),
     ...(MOD.has('giftcards') ? [{ label: 'Paid with gift cards', value: usd(S.all('payments', p => !p.void && p.method === 'Gift card' && D.includes(dayKey(p.received_at, st.dayEnd))).reduce((a, p) => a + M.payUsd(p), 0)), sub: 'cards were paid for when sold' }] : []),
-    ...(MOD.has('events') ? [{ label: M.brand('bailey').name, value: usd(ev.reduce((a, m) => a + m.income, 0)), sub: `${ev.length} event(s) · profit ${usd(ev.reduce((a, m) => a + m.profit, 0))}` }] : [])]);
+    ...(MOD.has('events') ? [{ label: M.brand('events').name, value: usd(ev.reduce((a, m) => a + m.income, 0)), sub: `${ev.length} event(s) · profit ${usd(ev.reduce((a, m) => a + m.profit, 0))}` }] : [])]);
   // ----- how customers paid -----
   K.heading(P, 'How customers paid', 'after change given back');
   const meth = Object.entries(s.methods);

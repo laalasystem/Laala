@@ -3,56 +3,53 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Capital Grill Rewards Club</title>
-<meta name="description" content="Join the Capital Grill Rewards Club and get a free appetizer on your next visit.">
-<meta name="theme-color" content="#0b0807">
+<title>Rewards Club</title>
+<meta name="description" content="Join our Rewards Club and get a welcome gift on your next visit.">
+<meta name="theme-color" content="#0F1B2D">
 <link rel="icon" href="img/icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
 <style>
-  :root{--ink:#1b1513;--mut:#7a6d68;--line:#eadfd8;--flame:#cf3a22;--gold:#f2b040;--gold-d:#b9821f;--pay:#11865a;--bg:#f6f1ec}
+  :root{--c:#0F1B2D;--on:#fff;--ink:#14201B;--mut:#5d6762;--line:#e3e5e1;--flame:var(--c);--gold:#F2A900;--gold-d:#8A5A00;--pay:#11865a;--bg:#f4f5f2}
   *{box-sizing:border-box}html,body{margin:0}
-  body{font-family:Manrope,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);min-height:100dvh}
-  .hero{background:radial-gradient(700px 420px at 30% -10%,#5a2214 0%,#1b0f0b 50%,#0b0807 100%);color:#fff;padding:28px 20px 70px;text-align:center;position:relative}
-  .hero:after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:linear-gradient(90deg,var(--flame),var(--gold))}
-  .hero img{width:118px;border-radius:16px;box-shadow:0 14px 40px rgba(0,0,0,.6)}
-  .eyebrow{margin:18px 0 6px;color:var(--gold);font-weight:800;letter-spacing:.14em;font-size:12px;text-transform:uppercase}
-  h1{font-family:"Playfair Display",Georgia,serif;font-size:31px;line-height:1.15;margin:0 auto;max-width:460px}
-  .hero p{color:#e5d7c9;margin:12px auto 0;max-width:440px;font-size:16px;line-height:1.5}
-  .gift{display:inline-flex;align-items:center;gap:8px;margin-top:16px;background:rgba(242,176,64,.14);border:1px solid rgba(242,176,64,.45);color:#ffd88a;font-weight:800;padding:9px 16px;border-radius:99px}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);min-height:100dvh}
+  .hero{background:linear-gradient(160deg,var(--c),color-mix(in srgb,var(--c) 62%,#000));color:var(--on);padding:28px 20px 70px;text-align:center;position:relative}
+    .blogo{width:118px;height:118px;border-radius:16px;background:#fff;color:var(--c);display:inline-grid;place-items:center;font-weight:800;font-size:42px;overflow:hidden;flex:none;box-shadow:0 10px 30px rgba(0,0,0,.25)}.blogo img{width:100%;height:100%;object-fit:contain}
+  .eyebrow{margin:18px 0 6px;color:var(--on);opacity:.8;font-weight:800;letter-spacing:.14em;font-size:12px;text-transform:uppercase}
+  h1{font-weight:800;font-size:31px;line-height:1.15;margin:0 auto;max-width:460px}
+  .hero p{color:color-mix(in srgb,var(--on) 82%,transparent);margin:12px auto 0;max-width:440px;font-size:16px;line-height:1.5}
+  .gift{display:inline-flex;align-items:center;gap:8px;margin-top:16px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.4);color:var(--on);font-weight:800;padding:9px 16px;border-radius:99px}
   main{max-width:520px;margin:-46px auto 0;padding:0 14px 40px;position:relative}
-  .card{background:#fff;border-radius:22px;box-shadow:0 16px 50px rgba(30,15,10,.14);padding:22px 20px}
+  .card{background:#fff;border-radius:22px;box-shadow:0 16px 50px rgba(0,0,0,.14);padding:22px 20px}
   .perks{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 20px}
-  .perk{background:#fbf7f3;border:1px solid var(--line);border-radius:14px;padding:12px;font-size:13.5px;line-height:1.35}
+  .perk{background:#f6f7f5;border:1px solid var(--line);border-radius:14px;padding:12px;font-size:13.5px;line-height:1.35}
   .perk b{display:block;font-size:20px;margin-bottom:4px}
   label{display:block;font-weight:700;font-size:14px;margin:0 0 14px}
   label small{font-weight:600;color:var(--mut)}
-  input,select{width:100%;margin-top:6px;font:inherit;font-size:16px;padding:13px 14px;border:1.5px solid #dccfc6;border-radius:12px;background:#fff;color:var(--ink);outline:0}
-  input:focus,select:focus{border-color:var(--flame);box-shadow:0 0 0 3px rgba(207,58,34,.12)}
+  input,select{width:100%;margin-top:6px;font:inherit;font-size:16px;padding:13px 14px;border:1.5px solid #d5d9d4;border-radius:12px;background:#fff;color:var(--ink);outline:0}
+  input:focus,select:focus{border-color:var(--flame);box-shadow:0 0 0 3px rgba(0,0,0,.08)}
   .row{display:flex;gap:10px}.row>*{flex:1}
-  .phone{display:flex;align-items:stretch;margin-top:6px}.phone span{display:flex;align-items:center;padding:0 12px;border:1.5px solid #dccfc6;border-right:0;border-radius:12px 0 0 12px;background:#fbf7f3;font-weight:700;color:var(--mut)}
+  .phone{display:flex;align-items:stretch;margin-top:6px}.phone span{display:flex;align-items:center;padding:0 12px;border:1.5px solid #d5d9d4;border-right:0;border-radius:12px 0 0 12px;background:#f6f7f5;font-weight:700;color:var(--mut)}
   .phone input{margin:0;border-radius:0 12px 12px 0}
-  .check{display:flex;gap:10px;align-items:flex-start;font-weight:600;font-size:13.5px;color:#4b403c;line-height:1.4}
+  .check{display:flex;gap:10px;align-items:flex-start;font-weight:600;font-size:13.5px;color:#3f4743;line-height:1.4}
   .check input{width:22px;height:22px;margin:1px 0 0;flex:none;accent-color:var(--flame)}
   button{font:inherit;cursor:pointer}
-  .cta{width:100%;border:0;border-radius:14px;padding:17px;background:linear-gradient(135deg,#d8452b,#a92b17);color:#fff;font-size:18px;font-weight:800;box-shadow:0 10px 24px rgba(169,43,23,.35)}
+  .cta{width:100%;border:0;border-radius:14px;padding:17px;background:var(--c);color:var(--on);font-size:18px;font-weight:800;box-shadow:0 10px 24px rgba(0,0,0,.18)}
   .cta:disabled{opacity:.6}
   .err{color:#b3261e;font-weight:700;min-height:20px;margin:4px 0 10px;text-align:center}
   .fine{color:var(--mut);font-size:12.5px;text-align:center;margin:14px 6px 0;line-height:1.5}
   .friend{background:#fff6e3;border:1px solid #f1d79a;color:#7a5410;border-radius:14px;padding:12px 14px;margin-bottom:16px;font-weight:700;font-size:14px}
   /* reward ticket */
-  .ticket{position:relative;border-radius:20px;overflow:hidden;background:linear-gradient(160deg,#1b0f0b,#3a1a10);color:#fff;text-align:center;padding:22px 18px 18px}
+  .ticket{position:relative;border-radius:20px;overflow:hidden;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 60%,#000),var(--c));color:#fff;text-align:center;padding:22px 18px 18px}
   .ticket .t1{color:var(--gold);font-weight:800;letter-spacing:.14em;font-size:12px}
-  .ticket .t2{font-family:"Playfair Display",Georgia,serif;font-size:30px;margin:6px 0 12px}
+  .ticket .t2{font-weight:800;font-size:30px;margin:6px 0 12px}
   .ticket .qr{background:#fff;border-radius:14px;padding:10px;display:inline-block}
   .ticket .qr img,.ticket .qr canvas{display:block;width:150px;height:150px;image-rendering:pixelated}
   .ticket .code{font-size:30px;font-weight:800;letter-spacing:.2em;margin:12px 0 2px}
-  .ticket .until{color:#e5d7c9;font-size:14px}
+  .ticket .until{color:color-mix(in srgb,var(--on) 82%,transparent);font-size:14px}
   .ticket:before,.ticket:after{content:"";position:absolute;top:54%;width:26px;height:26px;border-radius:50%;background:#fff}
   .ticket:before{left:-13px}.ticket:after{right:-13px}
   .steps{margin:18px 0 0;padding:0;list-style:none;display:grid;gap:10px}
   .steps li{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.45}
-  .steps b.n{flex:none;width:26px;height:26px;border-radius:50%;background:#fbe9e5;color:var(--flame);display:grid;place-items:center;font-size:13px}
+  .steps b.n{flex:none;width:26px;height:26px;border-radius:50%;background:color-mix(in srgb,var(--c) 12%,#fff);color:var(--flame);display:grid;place-items:center;font-size:13px}
   .btns{display:grid;gap:10px;margin-top:18px}
   .btn{display:flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;padding:15px;font-weight:800;font-size:16px;text-decoration:none;border:1.5px solid var(--line);color:var(--ink);background:#fff}
   .btn.wa{background:#1fa855;border-color:#1fa855;color:#fff}
@@ -63,19 +60,20 @@
 </head>
 <body>
 <header class="hero">
-  <img src="img/logo-hd.jpg" alt="Capital Grill">
+  <span class="blogo" id="blogo" hidden></span>
   <div class="eyebrow" id="eb">Rewards Club</div>
-  <h1 id="h1">Your next appetizer is on us</h1>
-  <p id="lead">Join the Capital Grill Rewards Club in 30 seconds and get a welcome gift, a birthday treat and member-only offers.</p>
-  <div class="gift" id="giftline">🎁 Free appetizer on your next visit</div>
+  <h1 id="h1">Join our Rewards Club</h1>
+  <p id="lead">Join in 30 seconds and get a welcome gift, a birthday treat and member-only offers.</p>
+  <div class="gift" id="giftline" hidden></div>
 </header>
 <main><div class="card" id="box"><div class="loading">Loading…</div></div></main>
-<footer id="foot">Capital Grill · Restaurant · Bar · Lodge · Monrovia</footer>
+<footer id="foot"></footer>
 
 <script src="vendor/supabase.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script type="module">
 import { SUPABASE_URL, SUPABASE_KEY } from './js/config.js';
+import { brandPage } from './js/brandpage.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const q = new URLSearchParams(location.search), B = q.get('b'), REF = (q.get('ref') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
@@ -93,10 +91,10 @@ async function start() {
   if (!B) { $('#box').innerHTML = '<div class="loading">This link is not complete. Please scan the QR code again.</div>'; return; }
   const { data, error } = await sb.rpc('club_info', { b: B });
   if (error || !data) { $('#box').innerHTML = '<div class="loading">We could not open the club right now. Please check your internet and try again.</div>'; return; }
-  info = data;
+  info = data; brandPage(info);
   document.title = info.name + ' Rewards Club';
-  $('#h1').textContent = REF ? 'Your friend invited you to ' + info.name : 'Your next ' + info.welcome.toLowerCase().replace(/^free /, '') + ' is on us';
-  $('#giftline').textContent = '🎁 ' + info.welcome + ' on your next visit';
+  $('#h1').textContent = REF ? 'Your friend invited you to ' + info.name : 'Join the ' + info.name + ' Rewards Club';
+  $('#giftline').textContent = '🎁 ' + info.welcome + ' on your next visit'; $('#giftline').hidden = false;
   $('#foot').innerHTML = esc(info.name) + (info.address ? ' · ' + esc(info.address) : '') + (info.phone ? '<br>Tel ' + esc(info.phone) : '');
   if (!info.enabled) { $('#box').innerHTML = '<div class="loading">Our Rewards Club opens soon. Ask our staff about it on your next visit! 🙂</div>'; return; }
   form();

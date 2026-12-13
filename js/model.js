@@ -7,24 +7,27 @@ import { localFirst, country, isLiberia } from './country.js';
 
 export const ROLES = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', server: 'Server', kitchen: 'Kitchen', bar: 'Bar', event_lead: 'Event supervisor', event: 'Event staff' };
 // Staff can work for the main business or for its events brand (when the events part is on).
-export const UNITS = () => MOD.has('events') ? [['main', bizName()], ['events', brand('bailey').name]] : [['main', bizName()]];
-export const isEventsUnit = u => u === 'events' || u === 'Bailey Caters';
-export const unitName = u => isEventsUnit(u) ? brand('bailey').name : bizName();
+export const UNITS = () => MOD.has('events') ? [['main', bizName()], ['events', brand('events').name]] : [['main', bizName()]];
+export const isEventsUnit = u => u === 'events' || u === 'Bailey Caters';   // second name: staff imported from the older app
+export const unitName = u => isEventsUnit(u) ? brand('events').name : bizName();
 export const isEventRole = r => r === 'event' || r === 'event_lead';
 // Roles offered when adding staff (event roles only when the events part is on).
 export const roleList = () => Object.entries(ROLES).filter(([k]) => MOD.has('events') || !isEventRole(k));
-// Who issues documents: the business itself, or its events/catering brand (key 'bailey' kept for old records).
+// Who issues documents: the business itself ('main'), or its events/catering brand ('events').
+// Records made before December 2026 may still say 'cg' / 'bailey' for these two: isEventsBrand reads both.
+export const isEventsBrand = k => k === 'events' || k === 'bailey';
+const rgbOf = h => /^#[0-9a-f]{6}$/i.test(h || '') ? [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) : null;
 export function brand(key) {
-  const s = settings();
-  if (key === 'bailey') {
-    const b = { ...BAILEY, ...(s.bailey || {}) };
+  const s = settings(), color = rgbOf(s.color) || [15, 27, 45];
+  if (isEventsBrand(key)) {
+    const b = { ...EVENTS_BRAND, ...(s.bailey || {}), ...(s.events_brand || {}) };
     for (const k of ['address', 'om', 'momo', 'bank', 'tin']) if (!b[k]) b[k] = s[k];
-    return { key: 'bailey', logo: b.logo || s.logo || 'img/logo.jpg', color: [184, 146, 42], dark: [17, 20, 32], ...b };
+    return { key: 'events', logo: b.logo || s.logo || '', hex: s.color || '', color, dark: [17, 20, 32], ...b };
   }
-  return { key: 'cg', name: bizName(), tagline: s.tagline || MOD.type().label, logo: s.logo || 'img/logo.jpg', color: [21, 94, 117], dark: [15, 23, 42],
+  return { key: 'main', name: bizName(), tagline: s.tagline || MOD.type().label, logo: s.logo || '', hex: s.color || '', color, dark: [15, 23, 42],
     address: s.address, phone: s.phone, email: s.email, om: s.om, momo: s.momo, bank: s.bank, tin: s.tin };
 }
-export const BAILEY = { name: 'Events & Catering', tagline: 'Events · Catering', phone: '', email: '', address: '', om: '', momo: '', bank: '', tin: '',
+export const EVENTS_BRAND = { name: 'Events & Catering', tagline: 'Events · Catering', phone: '', email: '', address: '', om: '', momo: '', bank: '', tin: '',
   terms_quote: 'Prices valid until the date above. A deposit confirms your event date.', terms_proforma: 'Please pay the deposit to confirm the booking. The balance is due before the event.' };
 // Groups on the selling screen and places for tables depend on the business type.
 export const areas = () => MOD.areas();

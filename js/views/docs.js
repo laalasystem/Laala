@@ -14,9 +14,9 @@ import * as MOD from '../modules.js';
 
 const TYPES = { quote: 'Quotation', proforma: 'Proforma invoice', invoice: 'Invoice' };
 const PREFIX = { quote: 'Q', proforma: 'PF', invoice: 'INV' };
-const prefixFor = (brandKey, type) => (brandKey === 'bailey' ? 'BC' : '') + PREFIX[type];
-const brandOf = d => M.brand(d.brand === 'bailey' ? 'bailey' : 'cg');
-const brandTag = d => !MOD.has('events') ? '' : d.brand === 'bailey' ? `<span class="tag gold">${esc(M.brand('bailey').name)}</span>` : `<span class="tag">${esc(M.bizName())}</span>`;
+const prefixFor = (brandKey, type) => (M.isEventsBrand(brandKey) ? 'EV' : '') + PREFIX[type];
+const brandOf = d => M.brand(M.isEventsBrand(d.brand) ? 'events' : 'main');
+const brandTag = d => !MOD.has('events') ? '' : M.isEventsBrand(d.brand) ? `<span class="tag gold">${esc(M.brand('events').name)}</span>` : `<span class="tag">${esc(M.bizName())}</span>`;
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const addDays = (d, n) => new Date(new Date(d).getTime() + n * 86400000).toISOString().slice(0, 10);
 const r2 = v => Math.round(v * 100) / 100;
@@ -44,8 +44,8 @@ const tagFor = s => ({ Paid: 'green', 'Part paid': 'gold', Unpaid: 'red', Accept
 let q = '';
 function tabsHtml() {
   const all = S.all('documents'), ev = S.all('events', e => e.status !== 'Cancelled' && e.status !== 'Done').length;
-  const ebn = M.brand('bailey').name, evOn = MOD.has('events');
-  return `${evOn ? `<div class="bc-head"><img src="${esc(M.brand('bailey').logo)}" alt=""><div><h1 style="margin:0">${esc(ebn)}</h1><span class="mut small">Events, quotes and invoices · part of ${esc(M.bizName())}</span></div></div>` : '<h1 style="margin:0 0 10px">Quotes and invoices</h1>'}
+  const ebn = M.brand('events').name, evOn = MOD.has('events');
+  return `${evOn ? `<div class="bc-head">${M.brand('events').logo ? `<img src="${esc(M.brand('events').logo)}" alt="">` : ''}<div><h1 style="margin:0">${esc(ebn)}</h1><span class="mut small">Events, quotes and invoices · part of ${esc(M.bizName())}</span></div></div>` : '<h1 style="margin:0 0 10px">Quotes and invoices</h1>'}
     <div class="chips" style="margin-bottom:12px">${[...(evOn ? [['events', 'Events (' + ev + ')']] : []), ['quote', 'Quotations'], ['proforma', 'Proformas'], ['invoice', 'Invoices'], ...(evOn ? [['team', 'Event staff']] : [])].map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="dc_tab" data-v="${k}">${l}</button>`).join('')}</div>`;
 }
 export let tab = 'events';
@@ -71,7 +71,7 @@ inputs.dc_q = el => { q = el.value; render(); };
 
 // ---------------- editor ----------------
 let D = null;   // document being edited (a copy)
-const blank = (type, brandKey = 'bailey') => ({
+const blank = (type, brandKey = 'events') => ({
   id: null, type, brand: brandKey, number: '', doc_date: todayIso(), valid_until: type === 'quote' ? addDays(todayIso(), 14) : null, due_date: type === 'invoice' ? addDays(todayIso(), 14) : null,
   currency: 'USD', customer: {}, event: {}, lines: [{ desc: '', qty: 1, price: 0 }], discount_pct: 0, service_pct: 0, tax_pct: Number(M.settings().tax) || 0,
   deposit_pct: type === 'proforma' ? 50 : 0, notes: '', terms: termsFor(type, brandKey), status: 'Draft',
@@ -80,14 +80,14 @@ function termsFor(type, brandKey) {
   const b = M.brand(brandKey);
   return type === 'quote' ? (b.terms_quote || 'Prices valid until the date above. A deposit confirms the booking.') : type === 'proforma' ? (b.terms_proforma || 'Please pay the deposit to confirm the booking. The balance is due on the day of the event.') : 'Please pay by the due date.';
 }
-export function newDoc(type, preset = {}) { D = { ...blank(type, preset.brand || 'cg'), ...preset }; edit(); }
+export function newDoc(type, preset = {}) { D = { ...blank(type, preset.brand || 'main'), ...preset }; edit(); }
 acts.dc_new = el => newDoc(el.dataset.v);
 acts.dc_open = el => view(el.dataset.id);
 
 function edit() {
   const c = D.customer, e = D.event, t = docTotals(D);
   openModal(`${mhead((D.id ? 'Edit ' : 'New ') + TYPES[D.type].toLowerCase() + (D.number ? ' ' + esc(D.number) : ''))}
-    ${D.id ? `<p style="margin-top:0">${brandTag(D)}</p>` : !MOD.has('events') ? '' : `<div class="chips" style="margin-bottom:6px"><span class="mut small" style="align-self:center">Issued by:</span>${[['cg', M.bizName()], ['bailey', M.brand('bailey').name]].map(([k, l]) => `<button class="chip${(D.brand || 'cg') === k ? ' on' : ''}" data-act="dc_brand" data-v="${k}">${l}</button>`).join('')}</div>`}
+    ${D.id ? `<p style="margin-top:0">${brandTag(D)}</p>` : !MOD.has('events') ? '' : `<div class="chips" style="margin-bottom:6px"><span class="mut small" style="align-self:center">Issued by:</span>${[['main', M.bizName()], ['events', M.brand('events').name]].map(([k, l]) => `<button class="chip${(M.isEventsBrand(D.brand) ? 'events' : 'main') === k ? ' on' : ''}" data-act="dc_brand" data-v="${k}">${l}</button>`).join('')}</div>`}
     <h3>Customer</h3><div class="grid2">
     <label class="f">Name<input data-in="dc_f" data-k="customer.name" value="${esc(c.name || '')}" autofocus></label>
     <label class="f">Company / organisation<input data-in="dc_f" data-k="customer.org" value="${esc(c.org || '')}"></label>
@@ -235,7 +235,7 @@ acts.dc_old = () => {
     <label class="f">Currency<select id="oi-c"><option value="USD">US$</option><option value="LRD">L$</option></select></label>
     <label class="f">Total amount<input id="oi-a" type="number" inputmode="decimal"></label>
     <label class="f">Already paid before (if any)<input id="oi-paid" type="number" inputmode="decimal" value="0"></label>
-    ${MOD.has('events') ? `<label class="f">Business<select id="oi-b"><option value="cg">${esc(M.bizName())}</option><option value="bailey">${esc(M.brand('bailey').name)}</option></select></label>` : '<input type="hidden" id="oi-b" value="cg">'}</div>
+    ${MOD.has('events') ? `<label class="f">Business<select id="oi-b"><option value="main">${esc(M.bizName())}</option><option value="events">${esc(M.brand('events').name)}</option></select></label>` : '<input type="hidden" id="oi-b" value="cg">'}</div>
     <button class="btn pri block lg" data-act="dc_oldgo">Save old invoice</button>`);
 };
 acts.dc_oldgo = () => {
@@ -265,7 +265,7 @@ acts.bi_go = async el => {
   if (!phone) return toast('Enter a phone number so we can follow up');
   const ok = await approve(`Put bill ${o.number} (${usd(o.total_usd)}) on an invoice for ${name || org}`); if (!ok) return;
   const r = o.rate || M.rate(), lines = M.orderLines(o.id).filter(l => !l.void);
-  const d = S.save('documents', { ...blank('invoice', 'cg'), id: undefined, number: M.nextNumber('INV'), currency: 'USD', due_date: due, customer: { name, org, phone },
+  const d = S.save('documents', { ...blank('invoice', 'main'), id: undefined, number: M.nextNumber('INV'), currency: 'USD', due_date: due, customer: { name, org, phone },
     lines: lines.map(l => ({ desc: l.name, qty: Number(l.qty), price: l.currency === 'LRD' ? r2(l.price / r) : Number(l.price) })),
     discount_pct: o.discount_pct, service_pct: o.service_pct, tax_pct: o.tax_pct, status: 'Unpaid', from_number: o.number, from_order_id: o.id, notes: 'From bill ' + o.number + (o.table_label ? ' (' + o.table_label + ')' : '') });
   { const cu = findOrCreate(d.customer); if (cu) { d.customer_id = cu.id; S.save('documents', d); o.customer_id = cu.id; } }
@@ -285,7 +285,7 @@ acts.dc_pdf = el => {
   sendMenu({ title: TYPES[d.type] + ' ' + d.number, phone: d.customer.phone, message: msg, makePdf: () => docPdf(d) });
 };
 export async function docPdf(d) {
-  const t = docTotals(d), cur = d.currency, key = d.brand === 'bailey' ? 'bailey' : 'cg', r = M.rate();
+  const t = docTotals(d), cur = d.currency, key = M.isEventsBrand(d.brand) ? 'events' : 'main', r = M.rate();
   const f = v => (cur === 'LRD' ? 'L$' + Math.round(v).toLocaleString('en-US') : '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const P = await K.newDoc(key, TYPES[d.type], [['Number', d.number], ['Date', d.doc_date], d.type === 'quote' && d.valid_until ? ['Valid until', d.valid_until] : null,
     d.type !== 'quote' && d.due_date ? ['Payment due', d.due_date] : null, d.from_number ? ['Reference', d.from_number] : null].filter(Boolean));
@@ -324,6 +324,6 @@ export async function docPdf(d) {
   if (d.type !== 'invoice') K.signatures(P, ['For ' + lk.name, 'Client acceptance (name, signature, date)']);
   if (d.type === 'invoice' && t.balance <= 0.004 && t.paid > 0) K.stamp(P, 'PAID', [17, 134, 90], 150, 120);
   if (d.status === 'Cancelled') K.stamp(P, 'CANCELLED', [190, 40, 20], 110, 140);
-  K.finish(P, 'Thank you for choosing ' + lk.name + '.' + (lk.key === 'bailey' ? '  Great Food · Good People.' : ''));
+  K.finish(P, 'Thank you for choosing ' + lk.name + '.' + (lk.key === 'events' ? '  Great Food · Good People.' : ''));
   await saveBlob(P.output('blob'), `${TYPES[d.type]} ${d.number} ${d.customer.name || d.customer.org || ''}.pdf`.replace(/[\/\\:*?"<>|]/g, '-'), 'application/pdf');
 }

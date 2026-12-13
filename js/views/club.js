@@ -12,7 +12,7 @@ import { waNumber } from '../send.js';
 import * as K from '../pdfkit.js';
 import { saveBlob } from '../print.js';
 
-export const CLUB = { enabled: false, welcome_title: 'Free appetizer', welcome_value: 5, valid_days: 14, reminder_days: 7,
+export const CLUB = { enabled: false, welcome_title: 'Welcome gift', welcome_value: 5, valid_days: 14, reminder_days: 7,
   birthday_title: 'Free dessert or birthday cake', birthday_value: 5, friend_pct: 15, friend_days: 30, winback_days: 30, review_url: '', wa: '' };
 export const club = () => ({ ...CLUB, ...(M.settings().club || {}) });
 const today = () => new Date().toISOString().slice(0, 10);
@@ -347,14 +347,14 @@ export function drawQr(P, text, x, y, size) {
   for (let r = 0; r < n; r++) { let c = 0; while (c < n) { if (dark(r, c)) { let e = c; while (e < n && dark(r, e)) e++; P.rect(x + c * m, y + r * m, (e - c) * m + 0.02, m + 0.02, 'F'); c = e; } else c++; } }
 }
 
-// A4 poster: "Scan to get a free appetizer"
+// A4 poster: "Scan & get a welcome gift"
 acts.cl_poster = async () => {
   const k = club(), url = joinUrl();
   if (!(S.meta.business || {}).id) return toast('Sync first');
-  const P = await K.newDoc('cg', '', []), lk = P.lk, W = 210;
+  const P = await K.newDoc('main', '', []), lk = P.lk, W = 210;
   P.y = 66;
   P.setFont('helvetica', 'bold'); P.setFontSize(11); P.setTextColor(...lk.accent); P.text('REWARDS CLUB  ·  JOIN IN 30 SECONDS', W / 2, 52, { align: 'center' });
-  P.setFont('times', 'bold'); P.setFontSize(40); P.setTextColor(...lk.accent); P.text('SCAN & GET A', W / 2, P.y, { align: 'center' });
+  P.setFont('helvetica', 'bold'); P.setFontSize(40); P.setTextColor(...lk.accent); P.text('SCAN & GET A', W / 2, P.y, { align: 'center' });
   P.setFontSize(52); P.setTextColor(...lk.ink); P.text(k.welcome_title.toUpperCase(), W / 2, P.y + 20, { align: 'center', maxWidth: 190 });
   P.setFont('helvetica', 'normal'); P.setFontSize(16); P.setTextColor(90); P.text('on your next visit', W / 2, P.y + 31, { align: 'center' });
   const qs = 92; drawQr(P, url, (W - qs) / 2, P.y + 40, qs);
@@ -371,14 +371,14 @@ acts.cl_poster = async () => {
 // Table cards: 4 per A4 page to cut and fold
 acts.cl_tent = async () => {
   const k = club(), url = joinUrl();
-  const P = await K.newDoc('cg', 'Table cards', [], { subtitle: 'Cut along the lines · 4 cards' }), lk = P.lk;
+  const P = await K.newDoc('main', 'Table cards', [], { subtitle: 'Cut along the lines · 4 cards' }), lk = P.lk;
   P.deletePage(1); P.addPage();
   const cw = 105, ch = 148.5;
   for (let i = 0; i < 4; i++) {
     const x = (i % 2) * cw, y = Math.floor(i / 2) * ch;
     P.setFillColor(...lk.band); P.rect(x, y, cw, 30, 'F'); if (P.logo) try { P.addImage(P.logo, 'JPEG', x + (cw - 29) / 2, y + 2.5, 29, 29 / lk.ratio); } catch (e) {}
     P.setFillColor(...lk.accent); P.rect(x, y + 30, cw, 1.2, 'F');
-    P.setFont('times', 'bold'); P.setFontSize(16); P.setTextColor(...lk.accent); P.text('SCAN & GET A', x + cw / 2, y + 42, { align: 'center' });
+    P.setFont('helvetica', 'bold'); P.setFontSize(16); P.setTextColor(...lk.accent); P.text('SCAN & GET A', x + cw / 2, y + 42, { align: 'center' });
     P.setFontSize(20); P.setTextColor(...lk.ink); P.text(P.splitTextToSize(k.welcome_title.toUpperCase(), cw - 12), x + cw / 2, y + 51, { align: 'center' });
     drawQr(P, url, x + (cw - 52) / 2, y + 62, 52);
     P.setFont('helvetica', 'normal'); P.setFontSize(9); P.setTextColor(90);

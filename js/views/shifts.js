@@ -211,7 +211,7 @@ acts.ac_stmt = el => {
 };
 export async function statementPdf(c) {
   const a = accountOf(c), today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-  const P = await K.newDoc('cg', 'Statement of account', [['Customer', c.name], ['Date', today], ['Balance due', usd(a.bal)]], { subtitle: [c.org, c.phone, c.address].filter(Boolean).join(' · ') });
+  const P = await K.newDoc('main', 'Statement of account', [['Customer', c.name], ['Date', today], ['Balance due', usd(a.bal)]], { subtitle: [c.org, c.phone, c.address].filter(Boolean).join(' · ') });
   K.table(P, [{ h: 'Date', w: 26 }, { h: 'Details', w: 70 }, { h: 'Charges', w: 28, a: 'right' }, { h: 'Payments', w: 28, a: 'right' }, { h: 'Balance', w: 28, a: 'right' }],
     a.rows.map(r => [new Date(r.at).toLocaleDateString('en-GB'), r.ref + (r.cur === 'LRD' ? ' (' + lrd(r.amt) + ')' : ''), r.charge ? usd(r.charge) : '', r.paid ? usd(r.paid) : '', usd(r.bal)]),
     { total: ['', 'Balance due', '', '', usd(a.bal)] });

@@ -7,7 +7,7 @@ alter table reservations add column if not exists kind text not null default 'ta
 -- Room types with photos, description, prices (from the Rooms menu) and how many are free now. No room names or guests.
 create or replace function public_rooms(b uuid) returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
-    'name', bz.name, 'address', coalesce(bz.settings->>'address', ''), 'phone', coalesce(bz.settings->>'phone', ''),
+    'name', bz.name, 'logo', coalesce(bz.settings->>'logo', ''), 'color', coalesce(bz.settings->>'color', ''), 'address', coalesce(bz.settings->>'address', ''), 'phone', coalesce(bz.settings->>'phone', ''),
     'open', coalesce((bz.settings->'online'->>'rooms')::boolean, false), 'note', coalesce(bz.settings->'online'->>'rooms_note', ''),
     'types', coalesce((select jsonb_agg(t order by t->>'type') from (
       select jsonb_build_object(

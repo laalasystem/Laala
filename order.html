@@ -3,37 +3,34 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Order · Capital Grill</title>
-<meta name="description" content="See the Capital Grill menu and order from your table, for takeaway or delivery.">
-<meta name="theme-color" content="#0b0807">
+<title>Order</title>
+<meta name="description" content="See the menu and order from your table, for takeaway or delivery.">
+<meta name="theme-color" content="#0F1B2D">
 <link rel="icon" href="img/icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
 <style>
-  :root{--ink:#1b1513;--mut:#7a6d68;--line:#eadfd8;--flame:#cf3a22;--flame-d:#a92b17;--gold:#f2b040;--pay:#11865a;--bg:#f6f1ec}
+  :root{--c:#0F1B2D;--on:#fff;--ink:#14201B;--mut:#5d6762;--line:#e3e5e1;--flame:var(--c);--flame-d:var(--c);--gold:#F2A900;--pay:#11865a;--bg:#f4f5f2}
   *{box-sizing:border-box}html,body{margin:0}
-  body{font-family:Manrope,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);min-height:100dvh;padding-bottom:110px}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);min-height:100dvh;padding-bottom:110px}
   button{font:inherit;cursor:pointer;color:inherit}
-  .hero{background:radial-gradient(700px 380px at 30% -10%,#5a2214 0%,#1b0f0b 50%,#0b0807 100%);color:#fff;padding:18px 16px 22px;position:relative}
-  .hero:after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,var(--flame),var(--gold))}
-  .top{display:flex;align-items:center;gap:12px;max-width:760px;margin:0 auto}
-  .top img{width:64px;border-radius:12px}
-  .top h1{font-family:"Playfair Display",Georgia,serif;font-size:24px;margin:0}
-  .top p{margin:2px 0 0;color:#e5d7c9;font-size:13.5px}
+  .hero{background:linear-gradient(160deg,var(--c),color-mix(in srgb,var(--c) 62%,#000));color:var(--on);padding:18px 16px 22px;position:relative}
+    .top{display:flex;align-items:center;gap:12px;max-width:760px;margin:0 auto}
+  .blogo{width:64px;height:64px;border-radius:12px;background:#fff;color:var(--c);display:inline-grid;place-items:center;font-weight:800;font-size:23px;overflow:hidden;flex:none;box-shadow:0 10px 30px rgba(0,0,0,.25)}.blogo img{width:100%;height:100%;object-fit:contain}
+  .top h1{font-weight:800;font-size:24px;margin:0}
+  .top p{margin:2px 0 0;color:color-mix(in srgb,var(--on) 82%,transparent);font-size:13.5px}
   .modes{display:flex;gap:8px;max-width:760px;margin:14px auto 0}
-  .modes button{flex:1;border:1.5px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:#fff;border-radius:12px;padding:11px;font-weight:800}
+  .modes button{flex:1;border:1.5px solid color-mix(in srgb,var(--on) 30%,transparent);background:rgba(255,255,255,.08);color:var(--on);border-radius:12px;padding:11px;font-weight:800}
   .modes button.on{background:#fff;color:var(--ink);border-color:#fff}
-  .where{max-width:760px;margin:14px auto 0;background:rgba(242,176,64,.14);border:1px solid rgba(242,176,64,.45);color:#ffd88a;font-weight:800;padding:10px 14px;border-radius:12px;text-align:center}
+  .where{max-width:760px;margin:14px auto 0;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.4);color:var(--on);font-weight:800;padding:10px 14px;border-radius:12px;text-align:center}
   .wrap{max-width:760px;margin:0 auto;padding:0 12px}
   .cats{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:8px;overflow-x:auto;padding:12px 0;scrollbar-width:none}
   .cats::-webkit-scrollbar{display:none}
-  .cats button{flex:none;border:1.5px solid #dccfc6;background:#fff;border-radius:99px;padding:8px 15px;font-weight:800;font-size:14px}
+  .cats button{flex:none;border:1.5px solid #d5d9d4;background:#fff;border-radius:99px;padding:8px 15px;font-weight:800;font-size:14px}
   .cats button.on{background:var(--ink);border-color:var(--ink);color:#fff}
   h2{font-size:18px;margin:18px 2px 10px}
   .items{display:grid;gap:10px}
-  .item{display:flex;gap:12px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:0 2px 10px rgba(30,15,10,.05);align-items:center}
-  .item .ph{flex:none;width:84px;height:84px;border-radius:12px;background:#f1e9e3 center/cover;display:grid;place-items:center;font-size:30px}
-  .item .ph.lazy{background-image:linear-gradient(100deg,#f1e9e3 30%,#faf5f1 50%,#f1e9e3 70%)!important;background-size:200% 100%!important;animation:shim 1.2s linear infinite}
+  .item{display:flex;gap:12px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:0 2px 10px rgba(0,0,0,.05);align-items:center}
+  .item .ph{flex:none;width:84px;height:84px;border-radius:12px;background:#eceeea center/cover;display:grid;place-items:center;font-size:30px}
+  .item .ph.lazy{background-image:linear-gradient(100deg,#eceeea 30%,#f7f8f6 50%,#eceeea 70%)!important;background-size:200% 100%!important;animation:shim 1.2s linear infinite}
   @keyframes shim{to{background-position:-200% 0}}
   .item .tx{flex:1;min-width:0}
   .item b{display:block;font-size:16px}
@@ -43,31 +40,31 @@
   .hh{display:inline-block;background:#fff1d6;color:#8a5a08;border-radius:99px;padding:1px 8px;font-size:11.5px;font-weight:800;margin-left:6px}
   .qty{flex:none;display:flex;align-items:center;gap:6px}
   .qty button{width:38px;height:38px;border-radius:12px;border:0;background:var(--flame);color:#fff;font-size:22px;font-weight:800;line-height:1}
-  .qty button.m{background:#f3e7e2;color:var(--ink)}
+  .qty button.m{background:#eceeea;color:var(--ink)}
   .qty span{min-width:20px;text-align:center;font-weight:800}
   .bar{position:fixed;left:0;right:0;bottom:0;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%);z-index:10}
-  .bar button{display:flex;justify-content:space-between;align-items:center;width:100%;max-width:736px;margin:0 auto;border:0;border-radius:16px;padding:17px 18px;background:linear-gradient(135deg,#d8452b,#a92b17);color:#fff;font-weight:800;font-size:17px;box-shadow:0 10px 24px rgba(169,43,23,.35)}
-  .ov{position:fixed;inset:0;background:rgba(20,10,8,.55);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+  .bar button{display:flex;justify-content:space-between;align-items:center;width:100%;max-width:736px;margin:0 auto;border:0;border-radius:16px;padding:17px 18px;background:var(--c);color:var(--on);font-weight:800;font-size:17px;box-shadow:0 10px 24px rgba(0,0,0,.18)}
+  .ov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20;display:flex;align-items:flex-end;justify-content:center}
   .sheet{background:#fff;width:100%;max-width:620px;max-height:92dvh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
   .sheet h3{margin:0 0 10px;font-size:20px}
   .line{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
   .line small{color:var(--mut)}
   .tot{display:flex;justify-content:space-between;font-weight:800;font-size:18px;margin:12px 0 4px}
   label{display:block;font-weight:700;font-size:14px;margin:12px 0 0}
-  input,select,textarea{width:100%;margin-top:6px;font:inherit;font-size:16px;padding:12px 13px;border:1.5px solid #dccfc6;border-radius:12px;background:#fff;color:var(--ink);outline:0}
+  input,select,textarea{width:100%;margin-top:6px;font:inherit;font-size:16px;padding:12px 13px;border:1.5px solid #d5d9d4;border-radius:12px;background:#fff;color:var(--ink);outline:0}
   input:focus,select:focus,textarea:focus{border-color:var(--flame)}
   .cta{width:100%;border:0;border-radius:14px;padding:16px;margin-top:16px;background:var(--pay);color:#fff;font-size:17px;font-weight:800}
   .cta:disabled{opacity:.6}
   .ghost{width:100%;border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:13px;margin-top:10px;font-weight:800}
   .err{color:#b3261e;font-weight:700;min-height:20px;margin-top:10px;text-align:center}
   .info{background:#fff8ea;border:1px solid #f1d79a;color:#6b4a0e;border-radius:12px;padding:10px 12px;font-size:14px;margin-top:10px;line-height:1.45}
-  .done{background:#fff;border-radius:22px;box-shadow:0 16px 50px rgba(30,15,10,.14);padding:24px 18px;margin:18px auto;text-align:center;max-width:520px}
+  .done{background:#fff;border-radius:22px;box-shadow:0 16px 50px rgba(0,0,0,.14);padding:24px 18px;margin:18px auto;text-align:center;max-width:520px}
   .done .big{font-size:44px}
-  .done h3{font-family:"Playfair Display",Georgia,serif;font-size:26px;margin:6px 0}
+  .done h3{font-weight:800;font-size:26px;margin:6px 0}
   .track{display:flex;justify-content:space-between;margin:20px 0 6px;position:relative}
-  .track:before{content:"";position:absolute;left:8%;right:8%;top:15px;height:3px;background:#eadfd8}
+  .track:before{content:"";position:absolute;left:8%;right:8%;top:15px;height:3px;background:#e3e5e1}
   .track div{position:relative;flex:1;font-size:12px;font-weight:700;color:var(--mut)}
-  .track i{display:block;width:32px;height:32px;border-radius:50%;margin:0 auto 6px;background:#eadfd8;display:grid;place-items:center;font-style:normal;color:#fff;font-size:15px}
+  .track i{display:block;width:32px;height:32px;border-radius:50%;margin:0 auto 6px;background:#e3e5e1;display:grid;place-items:center;font-style:normal;color:#fff;font-size:15px}
   .track .on{color:var(--ink)}.track .on i{background:var(--pay)}
   .loading{padding:50px;text-align:center;color:var(--mut);font-weight:700}
   .closed{background:#fff;border-radius:18px;padding:24px;text-align:center;margin-top:18px}
@@ -75,7 +72,7 @@
 </style>
 </head>
 <body>
-<header class="hero"><div class="top"><img src="img/logo-hd.jpg" alt=""><div><h1 id="bn">Capital Grill</h1><p id="sub">Restaurant · Bar · Lodge</p></div></div>
+<header class="hero"><div class="top"><span class="blogo" id="blogo" hidden></span><div><h1 id="bn"></h1><p id="sub">Order from your table, for takeaway or delivery</p></div></div>
   <div id="modes"></div></header>
 <div class="wrap" id="app"><div class="loading">Loading the menu…</div></div>
 <div id="bar"></div><div id="ov"></div>
@@ -84,6 +81,7 @@
 <script src="vendor/supabase.js"></script>
 <script type="module">
 import { SUPABASE_URL, SUPABASE_KEY } from './js/config.js';
+import { brandPage } from './js/brandpage.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const usd = v => '$' + Number(v || 0).toFixed(2), lrd = v => 'L$' + Math.round(v || 0).toLocaleString('en-US');
@@ -91,7 +89,7 @@ const money = (v, c) => c === 'LRD' ? lrd(v) : usd(v);
 const q = new URLSearchParams(location.search), B = q.get('b'), T = q.get('t');
 const db = window.__MOCK_SB__ || window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
 let D = null, mode = T ? 'table' : 'takeaway', cat = '', cart = {}, notes = {};
-const KEY = 'cg-order-' + B;
+const KEY = 'laala-order-' + B;
 
 function special(m) {
   const sp = m.special; if (!sp || sp.price == null || sp.price === '') return null;
@@ -117,7 +115,7 @@ async function load() {
   const { data, error } = await db.rpc('public_menu', { b: B });
   if (error || !data) return $('#app').innerHTML = '<div class="closed">Could not load the menu. Check your internet and try again.<br><br><button class="ghost" onclick="location.reload()">Try again</button></div>';
   D = data; D.rate = Number(D.rate) || 160;
-  $('#bn').textContent = D.name; document.title = 'Order · ' + D.name;
+  $('#bn').textContent = D.name; brandPage(D); document.title = 'Order · ' + D.name;
   $('#foot').innerHTML = esc([D.address, D.phone && 'Tel ' + D.phone, D.online.hours].filter(Boolean).join(' · '));
   if (last && last.id && Date.now() - last.at < 4 * 3600000 && !q.has('new')) return track(last);
   draw();
@@ -171,7 +169,7 @@ function drawBar() {
 }
 function sheet() {
   const o = D.online, t = totals(), ids = Object.keys(cart).filter(id => cart[id] > 0);
-  const saved = JSON.parse(localStorage.getItem('cg-me') || '{}');
+  const saved = JSON.parse(localStorage.getItem('laala-me') || '{}');
   $('#ov').innerHTML = `<div class="ov" data-close="1"><div class="sheet"><h3>Your order</h3>
     ${ids.map(id => { const m = item(id); return `<div class="line"><span>${cart[id]} × ${esc(m.name)}<br><small>${notes[id] ? esc(notes[id]) : ''}</small></span><b>${money(cart[id] * price(m), m.currency)}</b></div>`; }).join('')}
     ${mode === 'delivery' ? `<label>Delivery area<select id="o-area">${(o.areas || []).map(a => `<option value="${esc(a.name)}" ${saved.area === a.name ? 'selected' : ''}>${esc(a.name)} · ${usd(a.fee)} delivery</option>`).join('')}</select></label>
@@ -190,7 +188,7 @@ async function place() {
   const err = t => { $('#o-err').textContent = t; };
   if (!T && (name.length < 2 || phone.replace(/\D/g, '').length < 7)) return err('Please type your name and phone number');
   if (mode === 'delivery' && addr.length < 4) return err('Please type the delivery address');
-  localStorage.setItem('cg-me', JSON.stringify({ name, phone, addr, area }));
+  localStorage.setItem('laala-me', JSON.stringify({ name, phone, addr, area }));
   $('#o-go').disabled = true; $('#o-go').textContent = 'Sending…';
   const items = Object.entries(cart).filter(([, k]) => k > 0).map(([id, qty]) => ({ id, qty, note: notes[id] || null }));
   const { data, error } = await db.rpc('place_order', { b: B, p_type: mode, p_table: T || null, p_name: name, p_phone: phone, p_address: addr || null, p_area: area || null, p_items: items, p_note: note || null });

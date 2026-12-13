@@ -22,5 +22,5 @@ its own data. The parts a client gets switch on by business type.
 - `tests/` – database security tests and browser tests. See `tests/README.md`.
 - `docs/GO-LIVE.md` – steps to put it online once the GitHub and Supabase accounts exist.
 
-This product started as a copy of the Capital Grill system. Capital Grill's own code and
+This product grew out of an earlier system built for a single restaurant. That system's own code and
 database are separate and are never changed by this project.

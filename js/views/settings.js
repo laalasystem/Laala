@@ -21,14 +21,14 @@ import { agentSettings } from './momo.js';
 import { giftSettings } from './giftcards.js';
 import { loyaltySettings } from './loyalty.js';
 import { hasOpts, optsText, parseOpts } from './split.js';
-const TABS = () => [['business', 'Business'], ['staff', 'Staff'], ...(MOD.has('tables') ? [['tables', 'Tables']] : []), ['menu', MOD.itemsWord()], ...(MOD.has('events') ? [['bailey', 'Events brand']] : []), ...(['tabs', 'empties', 'gate', 'happyhour'].some(x => MOD.has(x)) ? [['bar', 'Bar']] : []), ...(MOD.has('agent') ? [['agent', 'Mobile money']] : []), ...(MOD.has('points') ? [['points', 'Loyalty points']] : []), ...(MOD.has('giftcards') ? [['gift', 'Gift cards']] : []), ['device', 'Device & sync'], ['import', 'Restore backup']];
+const TABS = () => [['business', 'Business'], ['staff', 'Staff'], ...(MOD.has('tables') ? [['tables', 'Tables']] : []), ['menu', MOD.itemsWord()], ...(MOD.has('events') ? [['events_brand', 'Events brand']] : []), ...(['tabs', 'empties', 'gate', 'happyhour'].some(x => MOD.has(x)) ? [['bar', 'Bar']] : []), ...(MOD.has('agent') ? [['agent', 'Mobile money']] : []), ...(MOD.has('points') ? [['points', 'Loyalty points']] : []), ...(MOD.has('giftcards') ? [['gift', 'Gift cards']] : []), ['device', 'Device & sync'], ['import', 'Restore backup']];
 
 export function vSettings() {
   if (A.tab) { tab = A.tab; A.tab = null; }
   if (!TABS().some(t => t[0] === tab)) tab = 'business';
   return `<div class="page-h"><h1>Settings</h1></div>
     <div class="chips" style="margin-bottom:16px">${TABS().map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="st_tab" data-v="${k}">${l}</button>`).join('')}</div>
-    ${({ business, staff, tables, menu, device, import: importPanel, bailey, bar: barSettings, agent: agentSettings, gift: giftSettings, points: loyaltySettings })[tab]()}`;
+    ${({ business, staff, tables, menu, device, import: importPanel, events_brand: eventsBrand, bar: barSettings, agent: agentSettings, gift: giftSettings, points: loyaltySettings })[tab]()}`;
 }
 acts.st_tab = el => { tab = el.dataset.v; render(); };
 
@@ -115,21 +115,21 @@ function plan() {
 }
 
 // ---------- events brand (an optional second name for events and catering) ----------
-function bailey() {
-  const b = M.brand('bailey'), raw = { ...M.BAILEY, ...(M.settings().bailey || {}) }, owner = (S.meta.account || {}).role === 'owner';
-  return `<div class="card" style="max-width:760px"><div class="bc-head" style="margin-bottom:6px"><img src="img/logo.jpg" alt=""><div><h2 style="margin:0">${esc(b.name)}</h2><span class="mut small">${esc(b.tagline)} · shown on its quotations, proformas, invoices, event sheets and staff ID cards</span></div></div>
+function eventsBrand() {
+  const b = M.brand('events'), raw = { ...M.EVENTS_BRAND, ...(M.settings().bailey || {}), ...(M.settings().events_brand || {}) }, owner = (S.meta.account || {}).role === 'owner';
+  return `<div class="card" style="max-width:760px"><div class="bc-head" style="margin-bottom:6px">${b.logo ? `<img src="${esc(b.logo)}" alt="">` : ''}<div><h2 style="margin:0">${esc(b.name)}</h2><span class="mut small">${esc(b.tagline)} · shown on its quotations, proformas, invoices, event sheets and staff ID cards</span></div></div>
     ${owner ? '' : '<div class="info">Only the owner login can change these.</div>'}
     <p class="mut small">Leave a box empty to use the main business details for it.</p>
     <div class="grid2">${[['name', 'Business name'], ['tagline', 'Slogan'], ['phone', 'Phone'], ['email', 'Email'], ['address', 'Address'], ['tin', 'TIN (tax number)'], ['om', 'Orange Money merchant code'], ['momo', 'MTN MoMo merchant number'], ['bank', 'Bank details']]
       .map(([k, l]) => `<label class="f">${l}<input id="bc-${k}" value="${esc(raw[k] || '')}" placeholder="${esc(k === 'name' || k === 'tagline' ? '' : (M.settings()[k] || ''))}" ${owner ? '' : 'disabled'}></label>`).join('')}</div>
     <label class="f">Terms on quotations<textarea id="bc-terms_quote" rows="2" ${owner ? '' : 'disabled'}>${esc(raw.terms_quote || '')}</textarea></label>
     <label class="f">Terms on proforma invoices<textarea id="bc-terms_proforma" rows="2" ${owner ? '' : 'disabled'}>${esc(raw.terms_proforma || '')}</textarea></label>
-    ${owner ? '<button class="btn pri" data-act="st_bailey">Save events brand details</button>' : ''}</div>`;
+    ${owner ? '<button class="btn pri" data-act="st_events_brand">Save events brand details</button>' : ''}</div>`;
 }
-acts.st_bailey = async () => {
+acts.st_events_brand = async () => {
   const b = {}; for (const k of ['name', 'tagline', 'phone', 'email', 'address', 'tin', 'om', 'momo', 'bank', 'terms_quote', 'terms_proforma']) b[k] = $('#bc-' + k).value.trim();
-  if (!b.name) b.name = M.BAILEY.name;
-  try { await Y.saveBusinessSettings({ ...M.settings(), bailey: b }); M.log('Changed events brand details'); toast('Saved'); render(); }
+  if (!b.name) b.name = M.EVENTS_BRAND.name;
+  try { await Y.saveBusinessSettings({ ...M.settings(), bailey: undefined, events_brand: b }); M.log('Changed events brand details'); toast('Saved'); render(); }
   catch (e) { toast(navigator.onLine ? e.message : 'Connect to the internet to save these details'); }
 };
 
@@ -137,7 +137,7 @@ acts.st_bailey = async () => {
 function staff() {
   const list = S.all('staff').sort((a, b) => a.name.localeCompare(b.name));
   return `<div class="page-h"><h2>Staff</h2><div class="row" style="flex:none"><button class="btn" data-act="sf_cards">Print all ID cards</button><button class="btn pri" data-act="sf_edit" data-id="">+ Add staff</button></div></div>
-    <div class="list">${list.map(s => `<button class="li" data-act="sf_edit" data-id="${s.id}">${s.photo ? `<img src="${s.photo}" alt="" style="width:40px;height:50px;object-fit:cover;border-radius:8px;flex:none">` : ''}<div class="grow"><b>${esc(s.name)}</b> <span class="mut small">${esc(s.staff_no || '')}</span> <span class="tag">${M.ROLES[s.role]}</span>${M.isEventsUnit(s.unit) ? ' <span class="tag gold">' + esc(M.brand('bailey').name) + '</span>' : ''}${!s.pin_hash ? ' <span class="tag">no login</span>' : ''}${s.active === false ? ' <span class="tag red">off</span>' : ''}${M.openShift(s.id) ? ' <span class="tag green">at work</span>' : ''}<br><span class="mut small">${s.shift_start ? 'Shift ' + esc(s.shift_start) : 'No shift time'}${s.phone ? ' · ' + esc(s.phone) : ''}</span></div><span class="mut">Edit ›</span></button>`).join('')}</div>
+    <div class="list">${list.map(s => `<button class="li" data-act="sf_edit" data-id="${s.id}">${s.photo ? `<img src="${s.photo}" alt="" style="width:40px;height:50px;object-fit:cover;border-radius:8px;flex:none">` : ''}<div class="grow"><b>${esc(s.name)}</b> <span class="mut small">${esc(s.staff_no || '')}</span> <span class="tag">${M.ROLES[s.role]}</span>${M.isEventsUnit(s.unit) ? ' <span class="tag gold">' + esc(M.brand('events').name) + '</span>' : ''}${!s.pin_hash ? ' <span class="tag">no login</span>' : ''}${s.active === false ? ' <span class="tag red">off</span>' : ''}${M.openShift(s.id) ? ' <span class="tag green">at work</span>' : ''}<br><span class="mut small">${s.shift_start ? 'Shift ' + esc(s.shift_start) : 'No shift time'}${s.phone ? ' · ' + esc(s.phone) : ''}</span></div><span class="mut">Edit ›</span></button>`).join('')}</div>
     <p class="mut small" style="margin-top:14px"><b>Owner / Manager:</b> everything. <b>Cashier:</b> sell, payments, bills. <b>Server:</b> take orders and send them; cannot take payment. <b>Kitchen / Bar:</b> only their order screen.</p>`;
 }
 let newPhoto;

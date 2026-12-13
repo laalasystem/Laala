@@ -253,7 +253,7 @@ acts.bk_pdf = () => monthlyPdf(ym || thisMonth());
 export async function monthlyPdf(month) {
   const D = monthDays(month).filter(d => d <= M.today()), p = profitLoss(D), cb = cashBook(month), o = ownOwe(), st = M.settings(), r = M.rate();
   const prev = profitLoss(monthDays(addMonths(month, -1)));
-  const P = await K.newDoc('cg', 'Monthly report', [['Month', monthName(month)], ['TIN', st.tin || '—'], ['Exchange rate', 'L$' + r + ' = US$1'], ['Printed', dtm(Date.now()) + (A.user ? ' · ' + A.user.name : '')]], { subtitle: M.bizName() });
+  const P = await K.newDoc('main', 'Monthly report', [['Month', monthName(month)], ['TIN', st.tin || '—'], ['Exchange rate', 'L$' + r + ' = US$1'], ['Printed', dtm(Date.now()) + (A.user ? ' · ' + A.user.name : '')]], { subtitle: M.bizName() });
   const pct = (a, b) => b ? (a >= b ? '+' : '') + Math.round((a - b) / Math.abs(b) * 100) + '% on last month' : '';
   K.tiles(P, [
     { label: 'Sales', value: usd(p.sales), sub: pct(p.sales, prev.sales) || p.paid.length + ' sale(s)' },

@@ -6,10 +6,10 @@ import { printText } from '../print.js';
 
 // ---------- printed tickets ----------
 // Each kitchen or bar device can print tickets on its own receipt printer, by hand or automatically.
-const apKey = st => 'cg-autoprint-' + st;
+const apKey = st => 'laala-autoprint-' + st;
 export const autoPrint = st => { try { return localStorage.getItem(apKey(st)) === '1'; } catch (e) { return false; } };
-const printedSet = () => { try { return new Set(JSON.parse(localStorage.getItem('cg-printed') || '[]')); } catch (e) { return new Set(); } };
-const markPrinted = ids => { const p = printedSet(); ids.forEach(i => p.add(i)); try { localStorage.setItem('cg-printed', JSON.stringify([...p].slice(-600))); } catch (e) {} };
+const printedSet = () => { try { return new Set(JSON.parse(localStorage.getItem('laala-printed') || '[]')); } catch (e) { return new Set(); } };
+const markPrinted = ids => { const p = printedSet(); ids.forEach(i => p.add(i)); try { localStorage.setItem('laala-printed', JSON.stringify([...p].slice(-600))); } catch (e) {} };
 export function ticketText(k) {
   const t = new Date(k.created_at || Date.now()), line = '-'.repeat(24);
   return `${k.cancel ? '*** CANCELLED ***\n' : ''}${k.station === 'bar' ? 'BAR' : 'KITCHEN'}  ${k.number || ''}\n${(k.table_label || '').toUpperCase()}\n${t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}  ${k.server_name || ''}\n${line}\n` +

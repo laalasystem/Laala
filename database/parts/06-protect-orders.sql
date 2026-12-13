@@ -5,7 +5,7 @@ alter table customers add column if not exists blocked boolean not null default 
 
 create or replace function public_menu(b uuid) returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
-    'name', bz.name, 'online', coalesce(bz.settings->'online', '{}'::jsonb), 'rate', coalesce((select rate from rates where business_id = b and not deleted order by day desc limit 1), (bz.settings->>'rate')::numeric, 160),
+    'name', bz.name, 'logo', coalesce(bz.settings->>'logo', ''), 'color', coalesce(bz.settings->>'color', ''), 'online', coalesce(bz.settings->'online', '{}'::jsonb), 'rate', coalesce((select rate from rates where business_id = b and not deleted order by day desc limit 1), (bz.settings->>'rate')::numeric, 160),
     'address', coalesce(bz.settings->>'address', ''), 'phone', coalesce(bz.settings->>'phone', ''), 'om', coalesce(bz.settings->>'om', ''), 'momo', coalesce(bz.settings->>'momo', ''),
     'categories', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'area', area) order by sort) from categories where business_id = b and not deleted and area <> 'Rooms'), '[]'::jsonb),
     'items', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'category_id', category_id, 'area', area, 'price', price, 'currency', currency,

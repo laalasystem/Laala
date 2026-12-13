@@ -3,16 +3,15 @@
 import * as M from './model.js';
 import { country, isLiberia } from './country.js';
 import { LOCAL } from './util.js';
-import { loadPdf, logoData, plainPdf } from './print.js';
+import { loadPdf, logoData, plainPdf, imageRatio } from './print.js';
 
 export const W = 210, H = 297, L = 15, R = 195;
 
-// The look of each business on paper.
+// The look of each business on paper, from its own colour (Settings → Business → Your colour).
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 export function look(key) {
-  const b = M.brand(key);
-  return b.key === 'bailey'
-    ? { ...b, band: [15, 18, 26], accent: [196, 158, 58], accent2: [233, 205, 120], ink: [17, 20, 32], soft: [250, 246, 234], line: [228, 214, 170], logoHd: 'img/logo-hd.jpg', ratio: 900 / 708 }
-    : { ...b, band: [8, 7, 7], accent: [207, 58, 34], accent2: [242, 176, 64], ink: [24, 18, 16], soft: [252, 244, 240], line: [236, 214, 205], logoHd: 'img/logo-hd.jpg', ratio: 900 / 740 };
+  const b = M.brand(key), c = b.color, white = [255, 255, 255];
+  return { ...b, band: mix(c, [0, 0, 0], 0.45), accent: c, accent2: mix(c, white, 0.82), ink: [17, 24, 39], soft: mix(c, white, 0.94), line: mix(c, white, 0.8), ratio: 1 };
 }
 
 // A new A4 page set (jsPDF) with the business's letterhead on page 1.
@@ -20,7 +19,8 @@ export function look(key) {
 export async function newDoc(key, title, meta = [], opts = {}) {
   await loadPdf();
   const P = plainPdf(new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' })), lk = look(key);
-  P.lk = lk; P.logo = await logoData(lk.logoHd) || await logoData(lk.logo);
+  P.lk = lk; P.logo = await logoData(lk.logo);
+  lk.ratio = Math.min(2.6, Math.max(0.6, await imageRatio(P.logo)));
   P.setLineHeightFactor(1.25);
   let y = letterhead(P, lk, P.logo);
   // title + reference box
@@ -44,13 +44,13 @@ function letterhead(P, lk, logo) {
   P.setFillColor(...lk.band); P.rect(0, 0, W, bandH, 'F');
   if (logo) { const h = 27, w = h * lk.ratio; try { P.addImage(logo, 'JPEG', L - 2, (bandH - h) / 2, w, h); } catch (e) {} }
   // name and contacts on the right of the band
-  P.setTextColor(...lk.accent2); P.setFont('times', 'bold'); P.setFontSize(19); P.text(lk.name.toUpperCase(), R, 12.5, { align: 'right' });
+  P.setTextColor(255, 255, 255); P.setFont('helvetica', 'bold'); P.setFontSize(18); P.text(lk.name.toUpperCase(), R, 12.5, { align: 'right' });
   P.setFont('helvetica', 'italic'); P.setFontSize(8.5); P.setTextColor(...lk.accent2); P.text(lk.tagline || '', R, 17.5, { align: 'right' });
-  P.setFont('helvetica', 'normal'); P.setFontSize(7.8); P.setTextColor(222, 214, 200);
+  P.setFont('helvetica', 'normal'); P.setFontSize(7.8); P.setTextColor(226, 230, 234);
   const c1 = [lk.address].filter(Boolean).join(''), c2 = [lk.phone && 'Tel ' + lk.phone, lk.email, lk.tin && 'TIN ' + lk.tin].filter(Boolean).join('   ·   ');
   if (c1) P.text(P.splitTextToSize(c1, 105)[0], R, 23, { align: 'right' });
   if (c2) P.text(c2, R, 27.5, { align: 'right' });
-  if (lk.key === 'bailey') { P.setFontSize(6.8); P.setTextColor(170, 160, 135); P.text('A ' + M.bizName() + ' business', R, 31.3, { align: 'right' }); }
+  if (lk.key === 'events') { P.setFontSize(6.8); P.setTextColor(...lk.accent2); P.text('A ' + M.bizName() + ' business', R, 31.3, { align: 'right' }); }
   // accent stripes
   P.setFillColor(...lk.accent); P.rect(0, bandH, W, 1.6, 'F');
   P.setFillColor(...lk.accent2); P.rect(0, bandH + 1.6, W, 0.5, 'F');
@@ -62,7 +62,7 @@ function contHeader(P) {
   const lk = P.lk;
   P.setFillColor(...lk.band); P.rect(0, 0, W, 13, 'F');
   if (P.logo) try { const h = 10, w = h * lk.ratio; P.addImage(P.logo, 'JPEG', L - 1, 1.5, w, h); } catch (e) {}
-  P.setTextColor(...lk.accent2); P.setFont('times', 'bold'); P.setFontSize(11); P.text(lk.name.toUpperCase(), R, 8.3, { align: 'right' });
+  P.setTextColor(255, 255, 255); P.setFont('helvetica', 'bold'); P.setFontSize(11); P.text(lk.name.toUpperCase(), R, 8.3, { align: 'right' });
   P.setFillColor(...lk.accent); P.rect(0, 13, W, 0.9, 'F');
   P.y = 22;
 }
@@ -189,7 +189,7 @@ export async function receiptA4(order, opts = {}) {
   const stay = S.all('stays', x => x.order_id === order.id)[0];
   const m = (v, cur) => cur === 'LRD' ? 'L$' + Math.round(v).toLocaleString('en-US') : '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const cashier = (pays.find(p => p.received_by) || {}).received_by || '';
-  const P = await newDoc('cg', isBill ? 'Bill' : 'Receipt', [
+  const P = await newDoc('main', isBill ? 'Bill' : 'Receipt', [
     [isBill ? 'Bill no.' : 'Receipt no.', order.number], ['Date', new Date(order.closed_at || Date.now()).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })],
     [stay ? 'Room' : 'Table', order.table_label || '—'], order.server_name ? ['Served by', order.server_name] : null, !isBill && cashier ? ['Cashier', cashier] : null].filter(Boolean),
     { subtitle: isBill ? 'Not paid yet — amount due below' : 'Thank you for your payment' });

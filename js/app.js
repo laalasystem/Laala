@@ -104,7 +104,7 @@ const navOn = n => !n[4] || MOD.has(n[4]) || (n[0] === 'docs' && MOD.has('events
 const navLocked = (n, u) => !navOn(n) && n[4] && MOD.locked(n[4]) && M.isMgr(u) && n[3](u) && !(n[0] === 'docs' && MOD.switched('events'));
 const LOCK = '<svg class="lk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-label="Not in your plan"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>';
 const allowed = (u, v) => v === 'more' ? true : v === 'order' ? floor(u) : (n => !!n && navOn(n) && n[3](u))(NAV.find(n => n[0] === v));
-const label = (v, l) => v === 'docs' && MOD.has('events') ? M.brand('bailey').name : v === 'orders' && !MOD.has('tables') ? 'Held sales' : l;
+const label = (v, l) => v === 'docs' && MOD.has('events') ? M.brand('events').name : v === 'orders' && !MOD.has('tables') ? 'Held sales' : l;
 
 function syncPill() {
   if (isDemo()) return '<button class="sync" data-act="dm_bar" title="Demo: nothing is uploaded"><i></i><span>Demo</span></button>';

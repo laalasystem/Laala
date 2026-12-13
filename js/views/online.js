@@ -258,7 +258,7 @@ acts.tq_size = el => { $('#tq-size').value = el.dataset.v; for (const b of docum
 acts.tq_go = async () => {
   const area = $('#tq-area').value, per = Number($('#tq-size').value), list = allTables().filter(t => !area || t.area === area);
   closeModal(); toast('Making the PDF…');
-  const P = await K.newDoc('cg', 'Table numbers', []), lk = P.lk; P.deletePage(1);
+  const P = await K.newDoc('main', 'Table numbers', []), lk = P.lk; P.deletePage(1);
   const big = per === 1, cw = big ? 210 : 105, ch = big ? 297 : 148.5, k = big ? 2 : 1;
   list.forEach((t, i) => {
     if (i % per === 0) P.addPage();
@@ -289,9 +289,9 @@ acts.tq_go = async () => {
 };
 acts.on_poster = async el => {
   const kind = el.dataset.v, book = kind === 'book', rooms = kind === 'rooms', url = rooms ? roomsUrl() : book ? bookUrl() : orderUrl(), k = online(), W = 210;
-  const P = await K.newDoc('cg', '', []), lk = P.lk; P.y = 66;
+  const P = await K.newDoc('main', '', []), lk = P.lk; P.y = 66;
   P.setFont('helvetica', 'bold'); P.setFontSize(11); P.setTextColor(...lk.accent); P.text(rooms ? 'THE LODGE  ·  SEE OUR ROOMS' : book ? 'BOOK YOUR TABLE ONLINE' : 'ORDER ONLINE  ·  ' + [k.takeaway && 'TAKEAWAY', k.delivery && 'DELIVERY'].filter(Boolean).join(' & '), W / 2, 52, { align: 'center' });
-  P.setFont('times', 'bold'); P.setFontSize(44); P.setTextColor(...lk.ink); P.text(rooms ? 'STAY WITH US' : book ? 'RESERVE A TABLE' : 'HUNGRY?', W / 2, P.y + 6, { align: 'center' });
+  P.setFont('helvetica', 'bold'); P.setFontSize(44); P.setTextColor(...lk.ink); P.text(rooms ? 'STAY WITH US' : book ? 'RESERVE A TABLE' : 'HUNGRY?', W / 2, P.y + 6, { align: 'center' });
   P.setFontSize(22); P.setTextColor(...lk.accent); P.text(rooms ? 'Photos, prices and booking on your phone' : book ? 'Birthdays · dates · family dinners · meetings' : 'Scan, order, and we get it ready', W / 2, P.y + 20, { align: 'center' });
   const qs = 92; drawQr(P, url, (W - qs) / 2, P.y + 34, qs);
   P.setFont('helvetica', 'normal'); P.setFontSize(12); P.setTextColor(80);

@@ -176,8 +176,8 @@ acts.lg_out = async () => {
 };
 // ---------- ID card: barcode scanner, phone camera, or typing the number ----------
 function byCard(code) {
-  const m = /(?:ST|CG)-?\d{1,6}/i.exec(String(code || '').replace(/\s/g, '')); if (!m) return null;
-  const no = m[0].toUpperCase().replace(/^(ST|CG)-?/, '$1-');
+  const m = /ST-?\d{1,6}/i.exec(String(code || '').replace(/\s/g, '')); if (!m) return null;
+  const no = m[0].toUpperCase().replace(/^ST-?/, 'ST-');
   return S.all('staff', x => x.active !== false && (x.staff_no || '').toUpperCase() === no)[0] || null;
 }
 function cardLogin(code) {
@@ -207,7 +207,7 @@ addEventListener('keydown', e => {
   if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName) && e.target.id !== 'lg-id') return;
   const now = Date.now();
   if (e.key.length === 1) { if (now - lastKey > 120) buf = ''; buf += e.key; lastKey = now; }
-  if (e.key === 'Enter' && /(?:ST|CG)-?\d+$/i.test(buf)) { e.preventDefault(); const code = buf; buf = ''; if (e.target && e.target.id === 'lg-id') e.target.value = ''; cardLogin(code); return; }
+  if (e.key === 'Enter' && /ST-?\d+$/i.test(buf)) { e.preventDefault(); const code = buf; buf = ''; if (e.target && e.target.id === 'lg-id') e.target.value = ''; cardLogin(code); return; }
   if (e.target && e.target.id === 'lg-id') return;
   if (!pick) return;
   if (/^[a-z-]$/i.test(e.key) || (/^[a-z]/i.test(buf) && now - lastKey < 120 && e.key !== 'Enter')) return;   // a card being scanned

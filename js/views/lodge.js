@@ -179,7 +179,7 @@ function vGuests() {
 acts.gr_pdf = () => registerPdf(gmonth || M.today().slice(0, 7));
 export async function registerPdf(ym) {
   const L = staysIn(ym), st = M.settings();
-  const P = await K.newDoc('cg', 'Guest register', [['Month', monthName(ym)], ['Guests', String(L.length)], ['Printed', dtm(Date.now())]], { subtitle: [st.address, st.tin && 'TIN ' + st.tin].filter(Boolean).join(' · ') });
+  const P = await K.newDoc('main', 'Guest register', [['Month', monthName(ym)], ['Guests', String(L.length)], ['Printed', dtm(Date.now())]], { subtitle: [st.address, st.tin && 'TIN ' + st.tin].filter(Boolean).join(' · ') });
   if (L.length) K.table(P, [{ h: '#', w: 7 }, { h: 'Name / phone', w: 36 }, { h: 'Nationality', w: 20 }, { h: 'ID', w: 30 }, { h: 'Room', w: 15 }, { h: 'In', w: 18 }, { h: 'Out', w: 18 }, { h: 'From → to', w: 36 }],
     L.map((s, i) => { const r = S.get('rooms', s.room_id); return [i + 1, s.guest_name + (s.phone ? ' · ' + s.phone : ''), s.nationality || '', [s.id_type, s.id_no].filter(Boolean).join(' '), r ? r.name : '', dtm(s.check_in), s.checked_out_at ? dtm(s.checked_out_at) : 'in', (s.coming_from || '—') + ' → ' + (s.going_to || '—')]; }));
   else K.muted(P, 'No guests this month.');

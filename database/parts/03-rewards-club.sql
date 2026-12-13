@@ -71,10 +71,11 @@ $$;
 -- ---------- public functions for the sign-up and feedback pages (no login) ----------
 create or replace function club_info(b uuid) returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object('name', name, 'enabled', coalesce((settings->'club'->>'enabled')::boolean, false),
-    'welcome', coalesce(settings->'club'->>'welcome_title', 'Free appetizer'), 'days', coalesce((settings->'club'->>'valid_days')::int, 14),
+    'welcome', coalesce(settings->'club'->>'welcome_title', 'Welcome gift'), 'days', coalesce((settings->'club'->>'valid_days')::int, 14),
     'birthday', coalesce(settings->'club'->>'birthday_title', 'Free dessert on your birthday'), 'friend', coalesce((settings->'club'->>'friend_pct')::numeric, 15),
     'wa', coalesce(settings->'club'->>'wa', ''), 'review', coalesce(settings->'club'->>'review_url', ''),
-    'address', coalesce(settings->>'address', ''), 'phone', coalesce(settings->>'phone', ''))
+    'address', coalesce(settings->>'address', ''), 'phone', coalesce(settings->>'phone', ''),
+    'logo', coalesce(settings->>'logo', ''), 'color', coalesce(settings->>'color', ''))
   from businesses where id = b
 $$;
 
@@ -111,7 +112,7 @@ begin
     days := greatest(1, least(90, coalesce((st->'club'->>'valid_days')::int, 14)));
     loop v_code := club_code(6); exit when not exists (select 1 from rewards x where x.business_id = b and x.code = v_code); end loop;
     insert into rewards (id, business_id, customer_id, code, kind, title, offer, value, valid_from, valid_until, status, created_by)
-      values (gen_random_uuid(), b, c.id, v_code, 'welcome', coalesce(st->'club'->>'welcome_title', 'Free appetizer'), 'free_item',
+      values (gen_random_uuid(), b, c.id, v_code, 'welcome', coalesce(st->'club'->>'welcome_title', 'Welcome gift'), 'free_item',
               coalesce((st->'club'->>'welcome_value')::numeric, 5), current_date, current_date + days, 'active', 'Rewards Club sign-up')
       returning * into r;
   end if;

@@ -82,7 +82,7 @@ acts.ev_save = el => {
   if (!g('#ev-cn') && !g('#ev-co')) return toast('Enter the client name');
   const client = { name: g('#ev-cn'), org: g('#ev-co'), phone: g('#ev-cp'), email: g('#ev-ce') };
   const cu = findOrCreate(client);
-  const row = S.save('events', Object.assign(e || { brand: 'bailey', tasks: defaultTasks(), staff: [], costs: [] }, {
+  const row = S.save('events', Object.assign(e || { brand: 'events', tasks: defaultTasks(), staff: [], costs: [] }, {
     name: g('#ev-name'), status: $('#ev-st').value, date: g('#ev-date') || null, start_time: g('#ev-t1') || null, end_time: g('#ev-t2') || null,
     venue: g('#ev-venue') || null, guests: parseInt(g('#ev-g')) || null, client, customer_id: cu ? cu.id : null, menu: g('#ev-menu') || null, notes: g('#ev-notes') || null }));
   // keep the event details on its documents up to date
@@ -100,7 +100,7 @@ export function evWin(id) {
   const m = eventMoney(e), docs = eventDocs(e), c = e.client || {};
   const dlabel = e.date ? new Date(e.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : 'No date yet';
   openModal(`${mhead(esc(e.name))}
-    <p style="margin-top:0"><span class="tag ${STAG[e.status] || ''}">${esc(e.status)}</span> <span class="tag gold">${esc(M.brand('bailey').name)}</span></p>
+    <p style="margin-top:0"><span class="tag ${STAG[e.status] || ''}">${esc(e.status)}</span> <span class="tag gold">${esc(M.brand('events').name)}</span></p>
     <div class="info"><b>${esc(dlabel)}</b>${e.start_time ? ' · ' + esc(e.start_time) + (e.end_time ? '–' + esc(e.end_time) : '') : ''}${e.venue ? '<br>📍 ' + esc(e.venue) : ''}${e.guests ? '<br>👥 ' + e.guests + ' guests' : ''}
       <br>Client: <b>${esc(c.name || '')}</b>${c.org ? ' · ' + esc(c.org) : ''}${c.phone ? ' · ' + esc(c.phone) : ''}</div>
     <div class="row" style="flex-wrap:wrap;margin-bottom:6px"><select data-in="ev_status" data-id="${e.id}" style="flex:1;min-width:140px">${STATUSES.map(s => `<option ${e.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
@@ -135,7 +135,7 @@ acts.ev_addtask = el => { const e = S.get('events', el.dataset.id), v = $('#ev-n
 acts.ev_doc = el => {
   const e = S.get('events', el.dataset.id), type = el.dataset.v;
   const prev = eventDocs(e).filter(d => d.status !== 'Cancelled').pop();
-  newDoc(type, { brand: 'bailey', customer: { ...(e.client || {}) }, customer_id: e.customer_id || null, currency: prev ? prev.currency : 'USD',
+  newDoc(type, { brand: 'events', customer: { ...(e.client || {}) }, customer_id: e.customer_id || null, currency: prev ? prev.currency : 'USD',
     lines: prev ? JSON.parse(JSON.stringify(prev.lines)) : [{ desc: 'Catering per person' + (e.menu ? ' (' + e.menu.split('\n')[0].slice(0, 60) + ')' : ''), qty: e.guests || 1, price: 0 }],
     event: { name: e.name, date: e.date || '', place: e.venue || '', guests: e.guests || '', time: e.start_time || '', ref: e.id }, notes: e.menu ? 'Menu: ' + e.menu : '' });
   if (e.status === 'Enquiry' && type === 'quote') { e.status = 'Quoted'; S.save('events', e); }
@@ -179,7 +179,7 @@ acts.ev_paygo = el => {
   const e = S.get('events', el.dataset.id), x = (e.staff || []).find(y => y.id === el.dataset.v), m = $('#ep-m').value, drawer = $('#ep-d').checked;
   Object.assign(x, { paid_at: nowIso(), paid_by: A.user.name, method: m, drawer });
   S.save('events', e);
-  if (drawer && m === 'Cash') S.save('expenses', { day: M.today(), description: `${M.brand('bailey').name} event staff · ${x.name} · ${e.name}`, amount: Number(x.pay), currency: x.cur, taken_by: x.name, given_by: A.user.name });
+  if (drawer && m === 'Cash') S.save('expenses', { day: M.today(), description: `${M.brand('events').name} event staff · ${x.name} · ${e.name}`, amount: Number(x.pay), currency: x.cur, taken_by: x.name, given_by: A.user.name });
   M.log('Paid event staff', `${x.name} · ${money(x.pay, x.cur)} · ${e.name} · ${m}${drawer ? ' (from drawer)' : ''}`);
   toast(x.name + ' paid'); render(); evWin(e.id);
 };
@@ -200,7 +200,7 @@ acts.ev_costgo = el => {
   if (drawer && !who) return toast('Write who took the money');
   e.costs = [...(e.costs || []), { id: uuid(), desc: d, amount: a, cur: c, drawer, at: nowIso(), by: A.user.name }];
   S.save('events', e);
-  if (drawer) S.save('expenses', { day: M.today(), description: `${M.brand('bailey').name} · ${d} · ${e.name}`, amount: a, currency: c, taken_by: who, given_by: A.user.name });
+  if (drawer) S.save('expenses', { day: M.today(), description: `${M.brand('events').name} · ${d} · ${e.name}`, amount: a, currency: c, taken_by: who, given_by: A.user.name });
   M.log('Event cost', `${e.name} · ${d} · ${money(a, c)}${drawer ? ' (from drawer)' : ''}`);
   evWin(e.id);
 };
@@ -208,7 +208,7 @@ acts.ev_costgo = el => {
 // ----- event sheet for the team (no pay amounts on it) -----
 function sheetText(e) {
   const c = e.client || {};
-  return [`*BAILEY CATERS — EVENT SHEET*`, `*${e.name}*`, e.date ? new Date(e.date + 'T12:00:00').toDateString() + (e.start_time ? ' · ' + e.start_time + (e.end_time ? '–' + e.end_time : '') : '') : '',
+  return [`*${M.brand('events').name.toUpperCase()} — EVENT SHEET*`, `*${e.name}*`, e.date ? new Date(e.date + 'T12:00:00').toDateString() + (e.start_time ? ' · ' + e.start_time + (e.end_time ? '–' + e.end_time : '') : '') : '',
     e.venue ? 'Venue: ' + e.venue : '', e.guests ? 'Guests: ' + e.guests : '', `Client: ${c.name || c.org || ''}${c.phone ? ' (' + c.phone + ')' : ''}`, '',
     e.menu ? '*Menu*\n' + e.menu + '\n' : '', (e.staff || []).length ? '*Team*\n' + e.staff.map(x => `• ${x.name}${x.job ? ' — ' + x.job : ''}${x.phone ? ' (' + x.phone + ')' : ''}`).join('\n') + '\n' : '',
     e.notes ? '*Notes*\n' + e.notes : ''].filter(Boolean).join('\n');
@@ -219,7 +219,7 @@ acts.ev_sheet = el => {
 };
 async function sheetPdf(e) {
   const c = e.client || {};
-  const P = await K.newDoc('bailey', 'Event sheet', [['Event date', e.date || 'not set'], ['Time', e.start_time ? e.start_time + (e.end_time ? ' – ' + e.end_time : '') : '—'], ['Guests', e.guests || '—'], ['Status', e.status]], { subtitle: e.name });
+  const P = await K.newDoc('events', 'Event sheet', [['Event date', e.date || 'not set'], ['Time', e.start_time ? e.start_time + (e.end_time ? ' – ' + e.end_time : '') : '—'], ['Guests', e.guests || '—'], ['Status', e.status]], { subtitle: e.name });
   K.table(P, [{ h: 'Detail', w: 40 }, { h: '', w: 140 }], [['Venue', e.venue || '—'], ['Client', [c.name, c.org].filter(Boolean).join(' · ') || '—'], ['Client phone', c.phone || '—']]);
   K.heading(P, 'Menu'); if (e.menu) K.table(P, [{ h: '#', w: 10, a: 'center' }, { h: 'Dish', w: 170 }], e.menu.split('\n').filter(Boolean).map((x, i) => [i + 1, x])); else K.muted(P, 'Menu not set yet.');
   K.heading(P, 'Team', (e.staff || []).length + ' people');
@@ -228,7 +228,7 @@ async function sheetPdf(e) {
   K.heading(P, 'Checklist'); K.table(P, [{ h: 'Done', w: 14, a: 'center' }, { h: 'Task', w: 166 }], (e.tasks || []).map(t => [t.done ? 'YES' : '[   ]', t.text]));
   if (e.notes) { K.heading(P, 'Notes'); P.setFont('helvetica', 'normal'); P.setFontSize(9.5); P.setTextColor(30); const n = P.splitTextToSize(e.notes, K.R - K.L - 6); P.text(n, K.L + 4, P.y); P.y += n.length * 4.6 + 4; }
   K.signatures(P, ['Event supervisor', 'Client (event received)']);
-  K.finish(P, M.brand('bailey').name + ' · a ' + M.bizName() + ' business');
+  K.finish(P, M.brand('events').name + ' · a ' + M.bizName() + ' business');
   await saveBlob(P.output('blob'), `Event sheet ${e.date || ''} ${e.name}.pdf`.replace(/[\/\\:*?"<>|]/g, '-'), 'application/pdf');
 }
 

@@ -8,7 +8,7 @@ import { sendMenu } from '../send.js';
 
 // ---------- ID numbers: ST-0001, ST-0002 … ----------
 export function nextStaffNo() {
-  const max = S.all('staff').reduce((a, s) => { const m = /^(?:ST|CG)-(\d+)$/.exec(s.staff_no || ''); return m ? Math.max(a, +m[1]) : a; }, 0);
+  const max = S.all('staff').reduce((a, s) => { const m = /^ST-(\d+)$/.exec(s.staff_no || ''); return m ? Math.max(a, +m[1]) : a; }, 0);
   return 'ST-' + String(max + 1).padStart(4, '0');
 }
 export function ensureStaffNo(st) { if (!st.staff_no) st.staff_no = nextStaffNo(); return st; }
@@ -42,9 +42,9 @@ const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).
 const issued = st => new Date(st.created_at || Date.now()).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 
 // ---------- on-screen card (preview) ----------
-const brandFor = st => M.brand(M.isEventsUnit(st.unit) ? 'bailey' : 'cg');
+const brandFor = st => M.brand(M.isEventsUnit(st.unit) ? 'events' : 'main');
 export function cardHtml(st) {
-  const s = brandFor(st), bz = s.key === 'bailey';
+  const s = brandFor(st), bz = s.key === 'events';
   return `<div class="idc-wrap${bz ? ' bz' : ''}"><div class="idc front">
       <div class="idc-top"><img src="${s.logo}" alt=""><div><b>${esc(s.name.toUpperCase())}</b><small>${esc(s.tagline)}</small></div><span>STAFF ID</span></div>
       <div class="idc-body"><div class="idc-photo">${st.photo ? `<img src="${st.photo}" alt="">` : `<i>${esc(initials(st.name))}</i>`}</div>
@@ -68,25 +68,25 @@ acts.idc_a4 = el => cardPdf([S.get('staff', el.dataset.id)], 'a4').catch(e => to
 // ---------- PDF: real card size 85.6 × 54 mm ----------
 const CW = 85.6, CH = 54;
 function drawFront(P, st, ox, oy, logos) {
-  const b = brandFor(st), logo = logos[b.key], [cr, cg_, cb] = b.color, [dr, dg, db] = b.dark;
+  const b = brandFor(st), logo = logos[b.key], [cr, cgr, cb] = b.color, [dr, dg, db] = b.dark;
   P.setFillColor(255, 255, 255); P.rect(ox, oy, CW, CH, 'F');
   P.setFillColor(dr, dg, db); P.rect(ox, oy, CW, 13, 'F');
-  P.setFillColor(cr, cg_, cb); P.rect(ox, oy + 13, CW, 0.9, 'F');
-  if (logo) try { b.key === 'bailey' ? P.addImage(logo, 'JPEG', ox + 2, oy + 1.5, 17, 9.9) : P.addImage(logo, 'JPEG', ox + 4, oy + 1.4, 11.4, 9.6); } catch (e) {}
-  P.setTextColor(255); P.setFont('helvetica', 'bold'); P.setFontSize(10.5); P.text(b.name.toUpperCase(), ox + (b.key === 'bailey' ? 21 : 18), oy + 6.2);
-  P.setFont('helvetica', 'normal'); P.setFontSize(5.6); P.text(b.tagline || '', ox + (b.key === 'bailey' ? 21 : 18), oy + 9.6);
+  P.setFillColor(cr, cgr, cb); P.rect(ox, oy + 13, CW, 0.9, 'F');
+  if (logo) try { b.key === 'events' ? P.addImage(logo, 'JPEG', ox + 2, oy + 1.5, 17, 9.9) : P.addImage(logo, 'JPEG', ox + 4, oy + 1.4, 11.4, 9.6); } catch (e) {}
+  P.setTextColor(255); P.setFont('helvetica', 'bold'); P.setFontSize(10.5); P.text(b.name.toUpperCase(), ox + (b.key === 'events' ? 21 : 18), oy + 6.2);
+  P.setFont('helvetica', 'normal'); P.setFontSize(5.6); P.text(b.tagline || '', ox + (b.key === 'events' ? 21 : 18), oy + 9.6);
   P.setFont('helvetica', 'bold'); P.setFontSize(6); P.setTextColor(232, 180, 80); P.text('STAFF ID', ox + CW - 3, oy + 6.2, { align: 'right' });
   // photo
   const px = ox + 4, py = oy + 17, pw = 21, ph = 26.25;
   if (st.photo) try { P.addImage(st.photo, 'JPEG', px, py, pw, ph); } catch (e) {}
   else { P.setFillColor(240, 234, 231); P.rect(px, py, pw, ph, 'F'); P.setTextColor(150); P.setFontSize(16); P.text(initials(st.name), px + pw / 2, py + ph / 2 + 2, { align: 'center' }); }
-  P.setDrawColor(cr, cg_, cb); P.setLineWidth(0.4); P.rect(px, py, pw, ph);
+  P.setDrawColor(cr, cgr, cb); P.setLineWidth(0.4); P.rect(px, py, pw, ph);
   // details
   const tx = ox + 29;
   P.setTextColor(20); P.setFont('helvetica', 'bold');
   let fs = 11; P.setFontSize(fs); while (P.getTextWidth(st.name) > CW - 32 && fs > 7) { fs -= 0.5; P.setFontSize(fs); }
   P.text(st.name, tx, oy + 21.5);
-  P.setFontSize(7); P.setTextColor(cr, cg_, cb); P.text(String(M.ROLES[st.role] || st.role).toUpperCase(), tx, oy + 25.5);
+  P.setFontSize(7); P.setTextColor(cr, cgr, cb); P.text(String(M.ROLES[st.role] || st.role).toUpperCase(), tx, oy + 25.5);
   P.setTextColor(120); P.setFont('helvetica', 'normal'); P.setFontSize(5.5); P.text('ID No.', tx, oy + 30);
   P.setTextColor(20); P.setFont('helvetica', 'bold'); P.setFontSize(10); P.text(st.staff_no || '', tx, oy + 34.2);
   P.setTextColor(120); P.setFont('helvetica', 'normal'); P.setFontSize(5.5); P.text('Issued ' + issued(st), tx, oy + 37.6);
@@ -100,11 +100,11 @@ function drawFront(P, st, ox, oy, logos) {
   P.setDrawColor(210); P.setLineWidth(0.2); P.roundedRect(ox, oy, CW, CH, 3, 3);
 }
 function drawBack(P, st, ox, oy) {
-  const s = brandFor(st), [cr, cg_, cb] = s.color;
+  const s = brandFor(st), [cr, cgr, cb] = s.color;
   P.setFillColor(255, 255, 255); P.rect(ox, oy, CW, CH, 'F');
-  P.setFillColor(cr, cg_, cb); P.rect(ox, oy, CW, 2, 'F');
+  P.setFillColor(cr, cgr, cb); P.rect(ox, oy, CW, 2, 'F');
   P.setTextColor(20); P.setFont('helvetica', 'bold'); P.setFontSize(6.5);
-  P.text(P.splitTextToSize('This card belongs to ' + s.name + (s.key === 'bailey' ? ', a ' + M.bizName() + ' business' : '') + '. It must be carried at work and shown when asked. It is not transferable.', CW - 10), ox + 5, oy + 7);
+  P.text(P.splitTextToSize('This card belongs to ' + s.name + (s.key === 'events' ? ', a ' + M.bizName() + ' business' : '') + '. It must be carried at work and shown when asked. It is not transferable.', CW - 10), ox + 5, oy + 7);
   P.setFont('helvetica', 'normal'); P.setFontSize(6); P.setTextColor(60);
   const lines = ['If found, please return to:', s.name, ...P.splitTextToSize(s.address || '', CW - 10), s.phone ? 'Tel ' + s.phone : '', s.email || ''].filter(Boolean);
   P.text(lines, ox + 5, oy + 15.5);
@@ -120,7 +120,7 @@ export async function cardPdf(list, mode = 'card') {
   list = list.filter(Boolean); if (!list.length) return;
   for (const st of list) if (!st.staff_no) { ensureStaffNo(st); S.save('staff', st); }
   await loadPdf();
-  const logos = { cg: await logoData('img/logo.jpg'), bailey: await logoData('img/logo.jpg') }, J = window.jspdf.jsPDF;
+  const logos = { main: await logoData(M.brand('main').logo), events: await logoData(M.brand('events').logo) }, J = window.jspdf.jsPDF;
   let P;
   if (mode === 'card') {
     P = plainPdf(new J({ unit: 'mm', format: [CW, CH], orientation: 'landscape' }));

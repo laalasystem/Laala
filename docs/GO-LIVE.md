@@ -22,7 +22,7 @@ In the console tap **+ Add a client**: business name, type, the owner's email, p
 Then tell the client: open the app address, tap **Create your login**, and use that same email.
 
 ## 5. Before the first real clients (December 2026 checklist)
-1. **Database**: run the newest `database/setup.sql` once more (it is safe to run again). The last line shows "Part 31 done".
+1. **Database**: run the newest `database/setup.sql` once more (it is safe to run again). The last line shows "Part 32 done".
 2. **Name and logo**: the name is LaaLa (Kpelle for "trust"). The logo and colours are still placeholders: give Claude the real logo and colours, and fill `APP` in `js/config.js` (company, address, email, support WhatsApp): the Terms and Privacy pages show yellow gaps until then.
 3. **Prices and payment numbers**: console → **Prices and rules**. Check the plan prices, the free-trial length, and your Orange Money and MTN numbers (clients pay you there).
 4. **Backups**: add the two GitHub secrets in `docs/BACKUPS.md` and choose Supabase Pro (the free plan pauses and has no backups).

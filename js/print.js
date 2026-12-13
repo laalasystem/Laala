@@ -5,7 +5,8 @@ import * as M from './model.js';
 export function printText(text, withLogo = true, big = false) {
   const p = $('#printarea');
   p.className = big ? 'big' : '';
-  p.innerHTML = (withLogo ? `<img src="${esc(M.settings().logo || 'img/logo-print.jpg')}" alt="">` : '') + esc(text);
+  // the business's own logo on top, or nothing (never the product's logo: the receipt is the business's)
+  p.innerHTML = (withLogo && M.settings().logo ? `<img src="${esc(M.settings().logo)}" alt="">` : '') + esc(text);
   setTimeout(() => window.print(), 60);
 }
 
@@ -14,17 +15,21 @@ export const loadPdf = () => window.jspdf ? Promise.resolve() : (jspdfP || (jspd
   const s = document.createElement('script'); s.src = 'vendor/jspdf.umd.min.js'; s.onload = res; s.onerror = () => { jspdfP = null; rej(new Error('PDF maker did not load')); };
   document.head.append(s);
 })));
-export async function logoData(src = 'img/logo-print.jpg') {
+export async function logoData(src) {
+  if (!src) return null;
   try { const b = await (await fetch(src)).blob(); return await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); }); } catch (e) { return null; }
 }
+
+// Width ÷ height of a picture (1 if it cannot be read), so logos are never stretched.
+export const imageRatio = src => new Promise(res => { if (!src) return res(1); const i = new Image(); i.onload = () => res(i.naturalWidth && i.naturalHeight ? i.naturalWidth / i.naturalHeight : 1); i.onerror = () => res(1); i.src = src; });
 
 // Receipt-sized PDF (80 mm wide), saved or shared.
 export async function receiptPdf(text, filename, withLogo = true) {
   await loadPdf();
   const lines = text.replace(/[   ]/g, ' ').split('\n'), lh = 4.2, top = withLogo ? 38 : 10;
   const d = plainPdf(new window.jspdf.jsPDF({ unit: 'mm', format: [80, top + lines.length * lh + 10] }));
-  const logo = withLogo ? await logoData(M.settings().logo || undefined) : null;
-  if (logo) try { d.addImage(logo, 'JPEG', 23.5, 4, 33, 26.8); } catch (e) {}
+  const logo = withLogo ? await logoData(M.settings().logo) : null;
+  if (logo) try { const r = await imageRatio(logo), h = Math.min(26.8, 33 / r), w = h * r; d.addImage(logo, 'JPEG', 40 - w / 2, 4 + (26.8 - h) / 2, w, h); } catch (e) {}
   d.setFont('courier', 'normal'); d.setFontSize(9);
   lines.forEach((l, i) => d.text(l, 6, top + i * lh));
   await saveBlob(d.output('blob'), filename, 'application/pdf');

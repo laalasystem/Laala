@@ -137,7 +137,7 @@ function sendSlip(s, sl) {
   sendMenu({ title: 'Payslip · ' + s.name, phone: s.phone, phoneLabel: "Staff member's WhatsApp number", message: msg, makePdf: () => slipPdf(s, sl) });
 }
 async function slipPdf(s, sl) {
-  const unit = M.isEventsUnit(s.unit) ? 'bailey' : 'cg';
+  const unit = M.isEventsUnit(s.unit) ? 'events' : 'main';
   const P = await K.newDoc(unit, 'Payslip', [['Month', monthName(sl.period)], ['Staff no.', s.staff_no || ''], ['Paid', sl.paid_at ? new Date(sl.paid_at).toLocaleDateString('en-GB') : '']], { subtitle: s.name + ' · ' + (M.ROLES[s.role] || '') });
   K.tiles(P, [{ label: 'Days worked', value: String(sl.days) }, { label: 'Hours', value: String(sl.hours) }, { label: 'Net pay', value: usd(sl.net), tone: 'good', sub: lrd(sl.net * M.rate()) }], 3);
   const items = S.all('staff_money', x => x.staff_id === s.id && x.period === sl.period);
@@ -155,7 +155,7 @@ async function slipPdf(s, sl) {
 }
 acts.tm_pdf = async () => {
   const rows = payable().map(s => [s, calcPay(s, period), slip(s, period)]);
-  const P = await K.newDoc('cg', 'Payroll', [['Month', monthName(period)], ['Rate', 'L$' + M.rate() + ' = $1']]);
+  const P = await K.newDoc('main', 'Payroll', [['Month', monthName(period)], ['Rate', 'L$' + M.rate() + ' = $1']]);
   K.table(P, [{ h: 'Staff', w: 44 }, { h: 'Days', w: 14, a: 'right' }, { h: 'Hours', w: 16, a: 'right' }, { h: 'Pay', w: 22, a: 'right' }, { h: 'Bonus', w: 20, a: 'right' }, { h: 'Advances', w: 22, a: 'right' }, { h: 'Deduct.', w: 22, a: 'right' }, { h: 'Net', w: 24, a: 'right' }, { h: 'Status', w: 18 }],
     rows.map(([s, c, sl]) => [s.name, c.days, c.hours, usd(c.base), usd(c.bonus), usd(c.advances), usd(c.deductions + c.late), usd(sl && sl.status === 'paid' ? sl.net : c.net), sl && sl.status === 'paid' ? 'Paid' : 'Due']),
     { total: ['Total', '', '', '', '', '', '', usd(rows.reduce((a, [, c, sl]) => a + (sl && sl.status === 'paid' ? Number(sl.net) : c.net), 0)), ''] });
@@ -257,7 +257,7 @@ acts.ro_wa = el => {
 };
 acts.ro_pdf = async () => {
   const D = weekDays(week), staff = rotaStaff();
-  const P = await K.newDoc('cg', 'Staff rota', [['Week of', fmtDay(D[0]) + ' – ' + fmtDay(D[6])]]);
+  const P = await K.newDoc('main', 'Staff rota', [['Week of', fmtDay(D[0]) + ' – ' + fmtDay(D[6])]]);
   K.table(P, [{ h: 'Staff', w: 34 }, ...D.map(d => ({ h: fmtDay(d), w: 21, a: 'center' }))],
     staff.map(s => [s.name, ...D.map(d => { const c = cellOf(s.id, d); return c ? c.start_time + '-' + c.end_time + (c.job ? '\n' + c.job : '') : 'off'; })]));
   K.finish(P);

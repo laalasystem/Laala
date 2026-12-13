@@ -112,7 +112,7 @@ acts.in_send = () => sendMenu({ title: 'Business report · ' + periods(kind).lab
 acts.in_pdf = () => insightsPdf();
 export async function insightsPdf() {
   const p = periods(kind), a = stats(p.cur), b = stats(p.prev);
-  const P = await K.newDoc('cg', 'Business report', [['Period', fmtD(p.cur[0]) + ' – ' + fmtD(p.cur[p.cur.length - 1])], ['Compared with', p.plabel], ['Rate', 'L$' + M.rate() + ' = $1']], { subtitle: p.label });
+  const P = await K.newDoc('main', 'Business report', [['Period', fmtD(p.cur[0]) + ' – ' + fmtD(p.cur[p.cur.length - 1])], ['Compared with', p.plabel], ['Rate', 'L$' + M.rate() + ' = $1']], { subtitle: p.label });
   const pc = (x, y) => { const c = change(x, y); return (c >= 0 ? '+' : '') + c.toFixed(0) + '% vs ' + p.plabel; };
   K.tiles(P, [{ label: 'Sales', value: usd(a.sales), sub: pc(a.sales, b.sales), tone: a.sales >= b.sales ? 'good' : 'bad' }, { label: 'Bills', value: String(a.bills), sub: 'was ' + b.bills }, { label: 'Average bill', value: usd(a.avg), sub: 'was ' + usd(b.avg) }, { label: 'Expenses', value: usd(a.exp), sub: 'was ' + usd(b.exp) }]);
   const all = Object.values(a.items);

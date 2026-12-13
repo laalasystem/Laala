@@ -1,8 +1,8 @@
 -- LaaLa · part 2: events and catering
 -- Run once in Supabase → SQL Editor → New query → paste all → Run. Safe to run again.
 
--- Who issued a quotation / invoice: 'cg' = the business itself, 'bailey' = its events brand
-alter table documents add column if not exists brand text not null default 'cg';
+-- Who issued a quotation / invoice: 'main' = the business itself, 'events' = its events brand
+alter table documents add column if not exists brand text not null default 'main';
 
 -- Staff: which business they work for, event staff roles, and their pay rate
 alter table staff add column if not exists unit text not null default 'main',
@@ -22,7 +22,7 @@ create table if not exists events (
   deleted     boolean not null default false,
   created_by  text,
   device      text,
-  name text not null, brand text not null default 'bailey', customer_id uuid,
+  name text not null, brand text not null default 'events', customer_id uuid,
   client jsonb not null default '{}'::jsonb, document_id uuid, date date, start_time text, end_time text, venue text,
   guests int, status text not null default 'Enquiry', menu text, notes text,
   tasks jsonb not null default '[]'::jsonb, staff jsonb not null default '[]'::jsonb, costs jsonb not null default '[]'::jsonb
