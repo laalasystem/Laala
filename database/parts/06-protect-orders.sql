@@ -1,4 +1,4 @@
--- BizDesk · update 6 (Dec 2026): protection against fake online orders, order numbers that
+-- LaaLa · update 6 (Dec 2026): protection against fake online orders, order numbers that
 -- never repeat, and menu photos that load only when a guest scrolls to them. Safe to run again.
 
 alter table customers add column if not exists blocked boolean not null default false;

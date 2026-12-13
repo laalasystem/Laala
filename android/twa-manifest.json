@@ -1,8 +1,8 @@
 {
-  "packageId": "com.bizdesk.app",
+  "packageId": "com.laala.app",
   "host": "YOUR-DOMAIN.com",
-  "name": "BizDesk",
-  "launcherName": "BizDesk",
+  "name": "LaaLa",
+  "launcherName": "LaaLa",
   "display": "standalone",
   "orientation": "default",
   "themeColor": "#0F1E2E",
@@ -24,7 +24,7 @@
   "appVersionName": "1.0.0",
   "appVersionCode": 1,
   "minSdkVersion": 21,
-  "signingKey": { "path": "./android.keystore", "alias": "bizdesk" },
+  "signingKey": { "path": "./android.keystore", "alias": "laala" },
   "features": {},
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli"

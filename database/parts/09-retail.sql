@@ -1,4 +1,4 @@
--- BizDesk · Phase 2 (Dec 2026): shops, pharmacies and clothing stores. Safe to run again.
+-- LaaLa · Phase 2 (Dec 2026): shops, pharmacies and clothing stores. Safe to run again.
 -- Clothing stores (boutiques) become a business type.
 alter table businesses drop constraint if exists businesses_type_check;
 alter table businesses add constraint businesses_type_check check (type in ('restaurant','bar','lodge','hotel','shop','supermarket','pharmacy','boutique'));

@@ -1,5 +1,5 @@
 -- =====================================================================
--- BizDesk  ·  Database setup (Supabase / PostgreSQL)
+-- LaaLa  ·  Database setup (Supabase / PostgreSQL)
 -- Run this ONCE in Supabase: SQL Editor → New query → paste → Run.
 -- Safe to run again: it only creates what is missing.
 -- =====================================================================

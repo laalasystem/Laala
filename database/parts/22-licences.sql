@@ -1,4 +1,4 @@
--- BizDesk · licences (Dec 2026). Safe to run again.
+-- LaaLa · licences (Dec 2026). Safe to run again.
 -- Plans and prices, the free trial, the 7-day reminder, 7 days of grace and then read-only,
 -- renewal with Orange Money / MTN MoMo (the product owner confirms the payment), discounts
 -- (3+ businesses, founding clients) and the referral reward. Clients can never change their own licence.

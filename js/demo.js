@@ -123,11 +123,11 @@ export function startDemo(type) {
 }
 // Wipe the demo storage before a new demo is built (called before anything opens it).
 export function wipeDemoStore() {
-  return new Promise(res => { try { const r = indexedDB.deleteDatabase('bizdesk-demo'); r.onsuccess = r.onerror = r.onblocked = () => res(); } catch (e) { res(); } });
+  return new Promise(res => { try { const r = indexedDB.deleteDatabase('laala-demo'); r.onsuccess = r.onerror = r.onblocked = () => res(); } catch (e) { res(); } });
 }
 // Leave: delete the demo storage and go back to the real app on this device.
 export function leaveDemo() {
   try { localStorage.removeItem(DEMO_KEY); localStorage.removeItem('bd-demo-new'); localStorage.removeItem('bd-user'); } catch (e) {}
   const go = () => { location.href = location.pathname; };
-  try { const r = indexedDB.deleteDatabase('bizdesk-demo'); r.onsuccess = r.onerror = r.onblocked = go; } catch (e) { go(); }
+  try { const r = indexedDB.deleteDatabase('laala-demo'); r.onsuccess = r.onerror = r.onblocked = go; } catch (e) { go(); }
 }

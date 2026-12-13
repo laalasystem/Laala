@@ -1,4 +1,4 @@
--- BizDesk · hall, chair and tent rental (Dec 2026). Safe to run again.
+-- LaaLa · hall, chair and tent rental (Dec 2026). Safe to run again.
 select add_biz_table('rental_items');
 alter table rental_items add column if not exists name text, add column if not exists kind text not null default 'item',
   add column if not exists qty_owned int not null default 1, add column if not exists price numeric not null default 0,

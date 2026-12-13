@@ -9,6 +9,8 @@ import { findOrCreate } from './customers.js';
 import { ROOM_TYPES } from './rooms.js';
 import { ensureStaffNo } from './idcard.js';
 
+// backups say app 'laala' (made before the name was chosen they said 'bizdesk')
+const OURS = app => app === 'laala' || app === 'bizdesk';
 let data = null, result = '';
 const iso = t => new Date(typeof t === 'number' ? t : t || Date.now()).toISOString();
 const sid = (k, v) => stableId(((S.meta.business || {}).id || '') + ':old:' + k + ':' + v);
@@ -26,7 +28,7 @@ export function importPanel() {
     <p class="mut small" style="margin-top:12px">Imported sales show in the dashboard and reports on their real dates. Old unpaid bills appear in Bills. Old staff get their old PIN.</p></div>`;
 }
 function counts(d) {
-  if (d.app === 'bizdesk') return Object.entries(d.tables).map(([t, L]) => [t.replace('_', ' '), L.length]).filter(x => x[1]);
+  if (OURS(d.app)) return Object.entries(d.tables).map(([t, L]) => [t.replace('_', ' '), L.length]).filter(x => x[1]);
   return [['sales', (d.sales || []).filter(s => !s.doc).length], ['unpaid bills', (d.tabs || []).length], ['quotations & invoices', (d.docs || []).length], ['expenses', (d.exp || []).length],
     ['cash counts', Object.keys(d.cash || {}).length], ['rooms', (d.rooms || []).length], ['room stays', (d.stays || []).length], ['staff', (d.staff || []).length],
     ['clock-ins', (d.att || []).length], ['activity records', (d.log || []).length]].filter(x => x[1]);
@@ -35,7 +37,7 @@ inputs.im_file = el => {
   const f = el.files && el.files[0]; if (!f) return;
   const r = new FileReader();
   r.onload = () => {
-    try { const d = JSON.parse(r.result); if (!d || !(Array.isArray(d.sales) || (d.app === 'bizdesk' && d.tables))) throw new Error(); data = d; result = ''; render(); }
+    try { const d = JSON.parse(r.result); if (!d || !(Array.isArray(d.sales) || (OURS(d.app) && d.tables))) throw new Error(); data = d; result = ''; render(); }
     catch (e) { toast('That is not a backup file from the old app'); }
   };
   r.readAsText(f);
@@ -43,7 +45,7 @@ inputs.im_file = el => {
 
 acts.im_go = async () => {
   const d = data; if (!d) return;
-  if (d.app === 'bizdesk') {   // a backup from this app: put back anything that is missing
+  if (OURS(d.app)) {   // a backup from this app: put back anything that is missing
     let added = 0, had = 0;
     const byName = ['staff', 'devices', 'categories', 'menu_items', 'floor_tables', 'rooms', 'stock_items'];   // don't double these if they were set up again
     const map = {};   // old id -> id already here (same name), so links still work

@@ -1,4 +1,4 @@
--- BizDesk · books and taxes (Dec 2026). Safe to run again.
+-- LaaLa · books and taxes (Dec 2026). Safe to run again.
 -- Costs paid from the bank, office safe or mobile money (not the till drawer) are expenses with paid_from.
 alter table expenses add column if not exists paid_from text;
 -- PAYE taken out of a payslip

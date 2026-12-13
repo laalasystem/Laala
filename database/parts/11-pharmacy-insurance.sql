@@ -1,4 +1,4 @@
--- BizDesk · pharmacy insurance claims (Dec 2026). Safe to run again.
+-- LaaLa · pharmacy insurance claims (Dec 2026). Safe to run again.
 -- A sale (or part of it) can be charged to an insurance company; the pharmacy claims it later.
 alter table payments add column if not exists insurer text,
                      add column if not exists patient text,

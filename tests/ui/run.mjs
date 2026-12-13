@@ -11,7 +11,7 @@ import { chromium } from 'playwright-core';
 import { startServer } from './server.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
-const DB = 'bizdesk_ui_test', PORT = 8099, BASE = `http://localhost:${PORT}`;
+const DB = 'laala_ui_test', PORT = 8099, BASE = `http://localhost:${PORT}`;
 const SHOTS = path.join(ROOT, 'tests/ui/shots'); fs.mkdirSync(SHOTS, { recursive: true });
 const MOCK = fs.readFileSync(path.join(ROOT, 'tests/ui/mock-supabase.js'), 'utf8');
 let passed = 0;
@@ -1230,7 +1230,7 @@ try {
   // ================= Phase 5: licences =================
   await adm.click('[data-act=reload]'); await adm.click('[data-act=rules]');
   ok(await adm.inputValue('#r-pStarter') === '10' && await adm.inputValue('#r-pPro') === '45' && await adm.inputValue('#r-grace') === '7', 'the console starts with Starter $10, Pro $45 and 7 grace days');
-  await adm.fill('#r-om', '0770 000 111'); await adm.fill('#r-mtn', '0880 000 222'); await adm.fill('#r-name', 'BizDesk Liberia');
+  await adm.fill('#r-om', '0770 000 111'); await adm.fill('#r-mtn', '0880 000 222'); await adm.fill('#r-name', 'LaaLa Liberia');
   await adm.click('[data-act=rsave]'); await adm.waitForSelector('text=Saved');
   ok((await adm.textContent('tbody')).includes('Free trial') && (await adm.textContent('tbody')).includes('Founding'), 'new clients start on a free trial as founding clients');
   await shot(adm, '47-console-licences');
@@ -1293,7 +1293,7 @@ try {
   ok(tb.terms_version === '2026-12' && tb.terms_by === 'owner1@shop.test', 'the owner\'s acceptance of the Terms is saved with the version and email');
   for (const pg of ['terms.html', 'privacy.html']) {
     const { page: lp } = await newPage('legal-' + pg); await lp.goto(BASE + '/' + pg); await lp.waitForSelector('[data-k=name]');
-    ok((await lp.textContent('h1')).length > 5 && (await lp.textContent('main')).includes('BizDesk') && (await lp.locator('.ph').count()) > 0, pg + ' opens, shows the product name and marks the details still to fill in');
+    ok((await lp.textContent('h1')).length > 5 && (await lp.textContent('main')).includes('LaaLa') && (await lp.locator('.ph').count()) > 0, pg + ' opens, shows the product name and marks the details still to fill in');
     if (pg === 'privacy.html') await shot(lp, '52-privacy');
   }
   await SL.click('nav.nav a[data-v=settings]'); await SL.click('[data-act=st_tab][data-v=business]'); await SL.waitForSelector('#rec-card');
@@ -1336,7 +1336,7 @@ try {
   { const { page: lp } = await newPage('play-files');
     const r1 = await lp.goto(BASE + '/.well-known/assetlinks.json'); const j = JSON.parse(await r1.text());
     const r2 = await lp.goto(BASE + '/delete-account.html');
-    ok(j[0].target.package_name === 'com.bizdesk.app' && r2.ok() && (await lp.textContent('main')).includes('Ask to delete'), 'the Play Store link file and the delete-your-account page are served'); }
+    ok(j[0].target.package_name === 'com.laala.app' && r2.ok() && (await lp.textContent('main')).includes('Ask to delete'), 'the Play Store link file and the delete-your-account page are served'); }
 
   // ---------- gift cards ----------
   await addClient('Kula Fashion', 'boutique', 'owner9@gift.test', {});

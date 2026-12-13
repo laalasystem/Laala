@@ -1,4 +1,4 @@
--- BizDesk · gift cards (Dec 2026). Safe to run again.
+-- LaaLa · gift cards (Dec 2026). Safe to run again.
 -- A gift card is sold for money (payments.gift_card_id, no order) and spent at the till
 -- (payments.method = 'Gift card'). What is left on a card = its value minus its uses.
 -- The money a business holds on unspent cards is money it owes its customers.

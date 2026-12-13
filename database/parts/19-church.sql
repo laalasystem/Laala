@@ -1,4 +1,4 @@
--- BizDesk · church or ministry (Dec 2026). Safe to run again.
+-- LaaLa · church or ministry (Dec 2026). Safe to run again.
 -- Giving is saved in payments (gift_type, giver, member_id, pledge_id) so it shows in Money and the cash count.
 alter table payments add column if not exists gift_type text, add column if not exists giver text,
   add column if not exists member_id uuid, add column if not exists pledge_id uuid;

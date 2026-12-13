@@ -1,4 +1,6 @@
-# BizDesk (temporary name)
+# LaaLa
+
+*LaaLa* means **trust** in the Kpelle language of Liberia.
 
 A business management system for businesses in Liberia: restaurants, bars, lodges, hotels,
 shops, supermarkets and pharmacies. One system serves every client; each client sees only

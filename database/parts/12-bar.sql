@@ -1,4 +1,4 @@
--- BizDesk · bar tools (Dec 2026). Safe to run again.
+-- LaaLa · bar tools (Dec 2026). Safe to run again.
 -- Tabs, crates and empties with deposits, the night count of bottles, gate fees, happy hour.
 
 -- A helper used from now on: make a new business table with the usual columns, sync index,

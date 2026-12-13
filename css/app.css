@@ -1,4 +1,4 @@
-/* BizDesk design system (temporary colours until the real brand is chosen).
+/* LaaLa design system (temporary colours until the real brand is chosen).
    Navy and money green on a warm light surface, big touch targets. Headings in Space Grotesk, text in Inter. */
 :root{
   color-scheme:light;
@@ -464,7 +464,7 @@ td.cal.out{background:var(--raise);color:var(--red-d)}
 
 /* ---------- look ideas (Dec 2026): uses the same placeholder colours ---------- */
 :root{--tc0:#0B7A55;--tc1:#C98A1B;--tc2:#2563A8;--tc3:#B4436C;--tc4:#6D4FC2;--tc5:#0E8A8A}
-/* sign-in and lock screen in the BizDesk navy, not the old restaurant brown */
+/* sign-in and lock screen in the LaaLa navy, not the old restaurant brown */
 .lg-brand{background:radial-gradient(900px 520px at 20% 0%,#24406A 0%,var(--brand) 55%,#0A1220 100%)}
 .lg-brand:after{background:linear-gradient(90deg,var(--pay),var(--gold))}
 .lg-mark{display:grid;place-items:center;aspect-ratio:1;background:#fff;color:var(--brand);font:700 clamp(28px,7vw,96px)/1 var(--head)}

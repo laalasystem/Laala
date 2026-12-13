@@ -31,7 +31,7 @@ On Supabase's paid plan (Pro), Supabase also keeps daily backups by itself, and 
 
 ### Putting a backup back (with help)
 Restoring is rare and is best done together with Claude or a developer:
-`DB_URL=... BACKUP_PASSPHRASE=... sh scripts/restore.sh bizdesk-YYYY-MM-DD.tar.gz.gpg`
+`DB_URL=... BACKUP_PASSPHRASE=... sh scripts/restore.sh laala-YYYY-MM-DD.tar.gz.gpg`
 Restore into a **new, empty** Supabase project first and check it, before switching the app to it.
 
 ## When a client asks to be deleted

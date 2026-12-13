@@ -1,6 +1,6 @@
 // Product name and the connection to the online database.
-// APP: change these when the real name is chosen (also index.html, manifest.json and the images in img/).
-export const APP = { name: 'BizDesk', short: 'BizDesk', support: '',
+// APP: the product name. LaaLa means "trust" in Kpelle. If it ever changes, also change index.html, manifest.json and the images in img/.
+export const APP = { name: 'LaaLa', short: 'LaaLa', support: '',
   // Shown in the Terms of use and Privacy note. Fill these in before going live.
   company: '', address: '', email: '' };
 

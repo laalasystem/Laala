@@ -1,4 +1,4 @@
--- BizDesk · Phase 2 extras (Dec 2026): clothing store and supermarket tools. Safe to run again.
+-- LaaLa · Phase 2 extras (Dec 2026): clothing store and supermarket tools. Safe to run again.
 
 -- products: markdown ("was" price), cartons, wholesale price
 alter table menu_items add column if not exists was_price numeric,

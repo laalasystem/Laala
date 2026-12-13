@@ -1,4 +1,4 @@
--- BizDesk · restaurant and lodge (Dec 2026). Safe to run again.
+-- LaaLa · restaurant and lodge (Dec 2026). Safe to run again.
 -- Housekeeping: clean, dirty (needs cleaning), out (out of order)
 alter table rooms add column if not exists housekeeping text not null default 'clean',
   add column if not exists out_reason text, add column if not exists cleaned_by text, add column if not exists cleaned_at timestamptz;

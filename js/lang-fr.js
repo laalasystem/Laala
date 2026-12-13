@@ -78,7 +78,7 @@ export const FR = {
   "Rentals going out today": "Locations qui sortent aujourd’hui", "Giving today": "Dons du jour", "Owing more than 30 days": "Doit depuis plus de 30 jours",
   "Send the report again": "Renvoyer le rapport", "Day summary to the owner": "Résumé du jour au patron", "💬 Send to my WhatsApp": "💬 Envoyer sur mon WhatsApp",
   "Bring a friend, get a free month": "Amenez un ami, gagnez un mois gratuit", "Send my code on WhatsApp": "Envoyer mon code sur WhatsApp", "Your code": "Votre code",
-  "When a business you bring to BizDesk gives this code and pays, you get 1 month free.": "Quand une entreprise que vous amenez à BizDesk donne ce code et paie, vous gagnez 1 mois gratuit.",
+  "When a business you bring to LaaLa gives this code and pays, you get 1 month free.": "Quand une entreprise que vous amenez à LaaLa donne ce code et paie, vous gagnez 1 mois gratuit.",
   "Setup & QR codes": "Installation et QR codes", "Set-up & QR": "Installation et QR",
 
   // ---------- Sell and pay ----------

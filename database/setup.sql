@@ -1,9 +1,9 @@
--- BizDesk database setup. Paste ALL of this into Supabase → SQL Editor → New query → Run.
+-- LaaLa database setup. Paste ALL of this into Supabase → SQL Editor → New query → Run.
 -- Safe to run again: it only adds what is missing. Built from database/parts/ by build.sh.
 
 -- ===================== parts/01-schema.sql =====================
 -- =====================================================================
--- BizDesk  ·  Database setup (Supabase / PostgreSQL)
+-- LaaLa  ·  Database setup (Supabase / PostgreSQL)
 -- Run this ONCE in Supabase: SQL Editor → New query → paste → Run.
 -- Safe to run again: it only creates what is missing.
 -- =====================================================================
@@ -257,7 +257,7 @@ alter table floor_tables alter column id set default gen_random_uuid();
 alter table cash_counts add column if not exists closed_at timestamptz, add column if not exists closed_by text, add column if not exists note text;
 
 -- ===================== parts/02-events.sql =====================
--- BizDesk · part 2: events and catering
+-- LaaLa · part 2: events and catering
 -- Run once in Supabase → SQL Editor → New query → paste all → Run. Safe to run again.
 
 -- Who issued a quotation / invoice: 'cg' = the business itself, 'bailey' = its events brand
@@ -312,7 +312,7 @@ select 'Update 2 done' as result,
   (select count(*) from information_schema.tables where table_name = 'events') as events_table;
 
 -- ===================== parts/03-rewards-club.sql =====================
--- BizDesk · update 3 (Dec 2026): Rewards Club (customer retention)
+-- LaaLa · update 3 (Dec 2026): Rewards Club (customer retention)
 -- Run once in Supabase → SQL Editor → New query → paste all → Run. Safe to run again.
 
 -- Club details on customers
@@ -452,7 +452,7 @@ select 'Update 3 done' as result,
   (select count(*) from information_schema.columns where table_name = 'customers' and column_name in ('birthday','club','joined_at','code','referred_by','consent','source')) as customer_fields;
 
 -- ===================== parts/04-sales-money-staff.sql =====================
--- BizDesk · update 4 (Dec 2026): online ordering & bookings, cashier shifts, recipes, purchases,
+-- LaaLa · update 4 (Dec 2026): online ordering & bookings, cashier shifts, recipes, purchases,
 -- customer credit accounts, payroll and rota.
 -- Run once in Supabase → SQL Editor → New query → paste all → Run. Safe to run again.
 
@@ -622,13 +622,13 @@ select 'Update 4 done' as result,
   (select count(*) from pg_proc where proname in ('public_menu','place_order','order_status','book_table')) as public_functions;
 
 -- ===================== parts/05-room-photos.sql =====================
--- BizDesk · update 5 (Dec 2026): room photos and descriptions. Safe to run again.
+-- LaaLa · update 5 (Dec 2026): room photos and descriptions. Safe to run again.
 alter table rooms add column if not exists photos jsonb not null default '[]'::jsonb,
                   add column if not exists description text;
 select 'Update 5 done' as result;
 
 -- ===================== parts/06-protect-orders.sql =====================
--- BizDesk · update 6 (Dec 2026): protection against fake online orders, order numbers that
+-- LaaLa · update 6 (Dec 2026): protection against fake online orders, order numbers that
 -- never repeat, and menu photos that load only when a guest scrolls to them. Safe to run again.
 
 alter table customers add column if not exists blocked boolean not null default false;
@@ -723,7 +723,7 @@ grant execute on function menu_images(uuid, uuid[]) to anon, authenticated;
 select 'Update 6 done' as result;
 
 -- ===================== parts/07-rooms-page.sql =====================
--- BizDesk · update 7 (Dec 2026): "Our rooms" page for guests, with room booking requests. Safe to run again.
+-- LaaLa · update 7 (Dec 2026): "Our rooms" page for guests, with room booking requests. Safe to run again.
 
 alter table reservations add column if not exists kind text not null default 'table',
                          add column if not exists room_type text,
@@ -784,7 +784,7 @@ grant execute on function public_rooms(uuid), room_photos(uuid, text), book_room
 select 'Update 7 done' as result;
 
 -- ===================== parts/08-multi-client.sql =====================
--- BizDesk · part 8: many client businesses in one system.
+-- LaaLa · part 8: many client businesses in one system.
 -- Business types and the parts switched on for each client, the product owner's console,
 -- and invitations (a client's owner signs up with the email the product owner entered).
 -- Safe to run again.
@@ -997,7 +997,7 @@ select 'Part 8 done' as result,
   (select count(*) from pg_proc where proname in ('join_business','admin_create_client','admin_list_clients','admin_update_client','claim_product_owner')) as functions;
 
 -- ===================== parts/09-retail.sql =====================
--- BizDesk · Phase 2 (Dec 2026): shops, pharmacies and clothing stores. Safe to run again.
+-- LaaLa · Phase 2 (Dec 2026): shops, pharmacies and clothing stores. Safe to run again.
 -- Clothing stores (boutiques) become a business type.
 alter table businesses drop constraint if exists businesses_type_check;
 alter table businesses add constraint businesses_type_check check (type in ('restaurant','bar','lodge','hotel','shop','supermarket','pharmacy','boutique'));
@@ -1020,7 +1020,7 @@ alter table order_items add column if not exists variant text;
 alter table orders add column if not exists rx jsonb;
 
 -- ===================== parts/10-extras.sql =====================
--- BizDesk · Phase 2 extras (Dec 2026): clothing store and supermarket tools. Safe to run again.
+-- LaaLa · Phase 2 extras (Dec 2026): clothing store and supermarket tools. Safe to run again.
 
 -- products: markdown ("was" price), cartons, wholesale price
 alter table menu_items add column if not exists was_price numeric,
@@ -1078,7 +1078,7 @@ alter table tailoring_jobs add column if not exists number text, add column if n
 alter table payments add column if not exists job_id uuid;
 
 -- ===================== parts/11-pharmacy-insurance.sql =====================
--- BizDesk · pharmacy insurance claims (Dec 2026). Safe to run again.
+-- LaaLa · pharmacy insurance claims (Dec 2026). Safe to run again.
 -- A sale (or part of it) can be charged to an insurance company; the pharmacy claims it later.
 alter table payments add column if not exists insurer text,
                      add column if not exists patient text,
@@ -1119,7 +1119,7 @@ alter table claims add column if not exists number text, add column if not exist
   add column if not exists paid_at timestamptz, add column if not exists paid_usd numeric, add column if not exists note text;
 
 -- ===================== parts/12-bar.sql =====================
--- BizDesk · bar tools (Dec 2026). Safe to run again.
+-- LaaLa · bar tools (Dec 2026). Safe to run again.
 -- Tabs, crates and empties with deposits, the night count of bottles, gate fees, happy hour.
 
 -- A helper used from now on: make a new business table with the usual columns, sync index,
@@ -1174,7 +1174,7 @@ alter table night_counts add column if not exists day date, add column if not ex
   add column if not exists at timestamptz not null default now();
 
 -- ===================== parts/13-salon.sql =====================
--- BizDesk · salon and barber shop (Dec 2026). Safe to run again.
+-- LaaLa · salon and barber shop (Dec 2026). Safe to run again.
 -- Every business type planned so far (later parts add their own tools).
 alter table businesses drop constraint if exists businesses_type_check;
 alter table businesses add constraint businesses_type_check check (type in ('restaurant','bar','lodge','hotel','shop','supermarket','pharmacy','boutique',
@@ -1196,7 +1196,7 @@ alter table staff add column if not exists commission_pct numeric;
 alter table payroll add column if not exists commission numeric not null default 0;
 
 -- ===================== parts/14-phoneshop.sql =====================
--- BizDesk · phone shop (Dec 2026). Safe to run again.
+-- LaaLa · phone shop (Dec 2026). Safe to run again.
 -- Phones sold by IMEI (serial number) with warranty, and repair tickets.
 alter table menu_items add column if not exists serial boolean not null default false,
                        add column if not exists warranty_days int;
@@ -1217,7 +1217,7 @@ alter table repairs add column if not exists number text, add column if not exis
 alter table payments add column if not exists repair_id uuid;
 
 -- ===================== parts/15-momo-agent.sql =====================
--- BizDesk · mobile money agent (Dec 2026). Safe to run again.
+-- LaaLa · mobile money agent (Dec 2026). Safe to run again.
 -- Every cash in / cash out / float purchase, and balance counts (kind = count, balances jsonb).
 select add_biz_table('momo_tx');
 alter table momo_tx add column if not exists kind text not null default 'cash_in', add column if not exists network text,
@@ -1227,7 +1227,7 @@ alter table momo_tx add column if not exists kind text not null default 'cash_in
   add column if not exists by_name text, add column if not exists at timestamptz not null default now();
 
 -- ===================== parts/16-hardware.sql =====================
--- BizDesk · hardware and building materials (Dec 2026). Safe to run again.
+-- LaaLa · hardware and building materials (Dec 2026). Safe to run again.
 -- Big packs get their own name (bundle, bag, box); deliveries to the site with a delivery note.
 alter table menu_items add column if not exists pack_name text;
 select add_biz_table('deliveries');
@@ -1238,7 +1238,7 @@ alter table deliveries add column if not exists order_id uuid, add column if not
   add column if not exists stages jsonb not null default '{}'::jsonb, add column if not exists received_by text;
 
 -- ===================== parts/17-production.sql =====================
--- BizDesk · bakery and water factory (Dec 2026). Safe to run again.
+-- LaaLa · bakery and water factory (Dec 2026). Safe to run again.
 -- Production: materials used (kind make) and goods made (kind made); recipes; distributors on credit.
 alter table stock_moves drop constraint if exists stock_moves_kind_check;
 alter table stock_moves add constraint stock_moves_kind_check check (kind in ('purchase','sale','waste','adjust','count','return','make','made'));
@@ -1252,7 +1252,7 @@ alter table production_runs add column if not exists item_id uuid, add column if
   add column if not exists by_name text, add column if not exists at timestamptz not null default now();
 
 -- ===================== parts/18-rental.sql =====================
--- BizDesk · hall, chair and tent rental (Dec 2026). Safe to run again.
+-- LaaLa · hall, chair and tent rental (Dec 2026). Safe to run again.
 select add_biz_table('rental_items');
 alter table rental_items add column if not exists name text, add column if not exists kind text not null default 'item',
   add column if not exists qty_owned int not null default 1, add column if not exists price numeric not null default 0,
@@ -1267,7 +1267,7 @@ alter table rentals add column if not exists number text, add column if not exis
 alter table payments add column if not exists rental_id uuid;
 
 -- ===================== parts/19-church.sql =====================
--- BizDesk · church or ministry (Dec 2026). Safe to run again.
+-- LaaLa · church or ministry (Dec 2026). Safe to run again.
 -- Giving is saved in payments (gift_type, giver, member_id, pledge_id) so it shows in Money and the cash count.
 alter table payments add column if not exists gift_type text, add column if not exists giver text,
   add column if not exists member_id uuid, add column if not exists pledge_id uuid;
@@ -1288,7 +1288,7 @@ alter table expense_requests add column if not exists description text, add colu
   add column if not exists status text not null default 'pending', add column if not exists decided_by text, add column if not exists decided_at timestamptz;
 
 -- ===================== parts/20-books-tax.sql =====================
--- BizDesk · books and taxes (Dec 2026). Safe to run again.
+-- LaaLa · books and taxes (Dec 2026). Safe to run again.
 -- Costs paid from the bank, office safe or mobile money (not the till drawer) are expenses with paid_from.
 alter table expenses add column if not exists paid_from text;
 -- PAYE taken out of a payslip
@@ -1310,7 +1310,7 @@ alter table tax_payments add column if not exists kind text, add column if not e
   add column if not exists void boolean not null default false;
 
 -- ===================== parts/21-hospitality.sql =====================
--- BizDesk · restaurant and lodge (Dec 2026). Safe to run again.
+-- LaaLa · restaurant and lodge (Dec 2026). Safe to run again.
 -- Housekeeping: clean, dirty (needs cleaning), out (out of order)
 alter table rooms add column if not exists housekeeping text not null default 'clean',
   add column if not exists out_reason text, add column if not exists cleaned_by text, add column if not exists cleaned_at timestamptz;
@@ -1329,7 +1329,7 @@ alter table orders drop constraint if exists orders_status_check;
 alter table orders add constraint orders_status_check check (status in ('open','paid','void','invoiced','pending','rejected','merged'));
 
 -- ===================== parts/22-licences.sql =====================
--- BizDesk · licences (Dec 2026). Safe to run again.
+-- LaaLa · licences (Dec 2026). Safe to run again.
 -- Plans and prices, the free trial, the 7-day reminder, 7 days of grace and then read-only,
 -- renewal with Orange Money / MTN MoMo (the product owner confirms the payment), discounts
 -- (3+ businesses, founding clients) and the referral reward. Clients can never change their own licence.
@@ -1871,7 +1871,7 @@ select 'Part 24 done' as result,
   (select count(*) from businesses where notes is not null) as notes_left_on_client_rows;
 
 -- ===================== parts/25-gift-cards.sql =====================
--- BizDesk · gift cards (Dec 2026). Safe to run again.
+-- LaaLa · gift cards (Dec 2026). Safe to run again.
 -- A gift card is sold for money (payments.gift_card_id, no order) and spent at the till
 -- (payments.method = 'Gift card'). What is left on a card = its value minus its uses.
 -- The money a business holds on unspent cards is money it owes its customers.
@@ -1980,7 +1980,7 @@ revoke all on function gift_spend(jsonb) from public, anon;
 grant execute on function gift_spend(jsonb) to authenticated;
 
 -- ===================== parts/26-points-and-balance.sql =====================
--- BizDesk · loyalty points list and the public gift card balance page (Dec 2026). Safe to run again.
+-- LaaLa · loyalty points list and the public gift card balance page (Dec 2026). Safe to run again.
 
 -- ---------- loyalty points ----------
 -- Every earn and use is its own line, so two tills working offline never overwrite each other's points.

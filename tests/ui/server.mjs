@@ -1,5 +1,5 @@
 // Test server: serves the app, and answers database calls from the browser using a REAL
-// local PostgreSQL with the real BizDesk setup and security rules (only the network part of
+// local PostgreSQL with the real LaaLa setup and security rules (only the network part of
 // Supabase is imitated). Used by tests/ui/run.mjs. Never used in production.
 import http from 'node:http';
 import fs from 'node:fs';

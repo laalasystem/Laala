@@ -12,7 +12,7 @@ const KEEP = 3, DAY = 24 * 3600000;
 const canBackup = u => u && M.isMgr(u);
 export async function backupData() {
   const { TABLES } = await import('../sync.js');
-  const out = { app: 'bizdesk', version: 1, exported_at: new Date().toISOString(), exported_by: (A.user || {}).name, device: (S.meta.device || {}).name, business: S.meta.business || null, tables: {} };
+  const out = { app: 'laala', version: 1, exported_at: new Date().toISOString(), exported_by: (A.user || {}).name, device: (S.meta.device || {}).name, business: S.meta.business || null, tables: {} };
   let n = 0;
   for (const t of TABLES) { out.tables[t] = S.rawAll(t); n += out.tables[t].length; }
   return { out, n };

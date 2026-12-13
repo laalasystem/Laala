@@ -1,4 +1,4 @@
--- BizDesk · loyalty points list and the public gift card balance page (Dec 2026). Safe to run again.
+-- LaaLa · loyalty points list and the public gift card balance page (Dec 2026). Safe to run again.
 
 -- ---------- loyalty points ----------
 -- Every earn and use is its own line, so two tills working offline never overwrite each other's points.

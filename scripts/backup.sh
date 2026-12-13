@@ -14,7 +14,7 @@ $PG_DUMP "$DB_URL" --format=custom --no-owner --no-privileges --schema=public --
 $PG_DUMP "$DB_URL" --format=custom --no-owner --no-privileges --data-only --table=auth.users --table=auth.identities --file="$TMP/logins.dump" || echo "note: logins not included"
 # 3. a small list of how many records each table had, to check a restore
 psql "$DB_URL" -At -c "select table_name || ' ' || (xpath('/row/n/text()', query_to_xml('select count(*) n from public.' || quote_ident(table_name), false, true, '')))[1]::text from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1" > "$TMP/counts.txt" 2>/dev/null || true
-tar -C "$TMP" -czf "$TMP/bizdesk-$STAMP.tar.gz" $(cd "$TMP" && ls)
+tar -C "$TMP" -czf "$TMP/laala-$STAMP.tar.gz" $(cd "$TMP" && ls)
 gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 --passphrase "$BACKUP_PASSPHRASE" \
-  --output "$OUT/bizdesk-$STAMP.tar.gz.gpg" "$TMP/bizdesk-$STAMP.tar.gz"
-echo "Backup ready: $OUT/bizdesk-$STAMP.tar.gz.gpg ($(wc -c < "$OUT/bizdesk-$STAMP.tar.gz.gpg") bytes)"
+  --output "$OUT/laala-$STAMP.tar.gz.gpg" "$TMP/laala-$STAMP.tar.gz"
+echo "Backup ready: $OUT/laala-$STAMP.tar.gz.gpg ($(wc -c < "$OUT/laala-$STAMP.tar.gz.gpg") bytes)"

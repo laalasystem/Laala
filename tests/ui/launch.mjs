@@ -8,7 +8,7 @@ import { chromium } from 'playwright-core';
 import { startServer } from './server.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
-const DB = 'bizdesk_launch_test', PORT = 8098, BASE = `http://localhost:${PORT}`;
+const DB = 'laala_launch_test', PORT = 8098, BASE = `http://localhost:${PORT}`;
 const SHOTS = path.join(ROOT, 'tests/ui/shots'); fs.mkdirSync(SHOTS, { recursive: true });
 const MOCK = fs.readFileSync(path.join(ROOT, 'tests/ui/mock-supabase.js'), 'utf8');
 let passed = 0;

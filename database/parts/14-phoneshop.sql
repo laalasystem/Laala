@@ -1,4 +1,4 @@
--- BizDesk · phone shop (Dec 2026). Safe to run again.
+-- LaaLa · phone shop (Dec 2026). Safe to run again.
 -- Phones sold by IMEI (serial number) with warranty, and repair tickets.
 alter table menu_items add column if not exists serial boolean not null default false,
                        add column if not exists warranty_days int;

@@ -1,4 +1,4 @@
--- BizDesk · mobile money agent (Dec 2026). Safe to run again.
+-- LaaLa · mobile money agent (Dec 2026). Safe to run again.
 -- Every cash in / cash out / float purchase, and balance counts (kind = count, balances jsonb).
 select add_biz_table('momo_tx');
 alter table momo_tx add column if not exists kind text not null default 'cash_in', add column if not exists network text,

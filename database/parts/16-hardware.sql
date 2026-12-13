@@ -1,4 +1,4 @@
--- BizDesk · hardware and building materials (Dec 2026). Safe to run again.
+-- LaaLa · hardware and building materials (Dec 2026). Safe to run again.
 -- Big packs get their own name (bundle, bag, box); deliveries to the site with a delivery note.
 alter table menu_items add column if not exists pack_name text;
 select add_biz_table('deliveries');

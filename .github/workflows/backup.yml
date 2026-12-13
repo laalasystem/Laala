@@ -34,7 +34,7 @@ jobs:
         run: sh scripts/backup.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: bizdesk-backup-${{ github.run_number }}
+          name: laala-backup-${{ github.run_number }}
           path: backup-out/*.gpg
           retention-days: 30
           if-no-files-found: error

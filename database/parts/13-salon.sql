@@ -1,4 +1,4 @@
--- BizDesk · salon and barber shop (Dec 2026). Safe to run again.
+-- LaaLa · salon and barber shop (Dec 2026). Safe to run again.
 -- Every business type planned so far (later parts add their own tools).
 alter table businesses drop constraint if exists businesses_type_check;
 alter table businesses add constraint businesses_type_check check (type in ('restaurant','bar','lodge','hotel','shop','supermarket','pharmacy','boutique',

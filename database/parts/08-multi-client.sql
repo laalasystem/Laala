@@ -1,4 +1,4 @@
--- BizDesk · part 8: many client businesses in one system.
+-- LaaLa · part 8: many client businesses in one system.
 -- Business types and the parts switched on for each client, the product owner's console,
 -- and invitations (a client's owner signs up with the email the product owner entered).
 -- Safe to run again.

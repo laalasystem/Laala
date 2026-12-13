@@ -23,7 +23,7 @@ Then tell the client: open the app address, tap **Create your login**, and use t
 
 ## 5. Before the first real clients (December 2026 checklist)
 1. **Database**: run the newest `database/setup.sql` once more (it is safe to run again). The last line shows "Part 31 done".
-2. **Real name and logo**: still "BizDesk" with a placeholder logo. Give Claude the real name, logo and colours, and fill `APP` in `js/config.js` (company, address, email, support WhatsApp): the Terms and Privacy pages show yellow gaps until then.
+2. **Name and logo**: the name is LaaLa (Kpelle for "trust"). The logo and colours are still placeholders: give Claude the real logo and colours, and fill `APP` in `js/config.js` (company, address, email, support WhatsApp): the Terms and Privacy pages show yellow gaps until then.
 3. **Prices and payment numbers**: console → **Prices and rules**. Check the plan prices, the free-trial length, and your Orange Money and MTN numbers (clients pay you there).
 4. **Backups**: add the two GitHub secrets in `docs/BACKUPS.md` and choose Supabase Pro (the free plan pauses and has no backups).
 5. **Taxes and NASSCORP**: the app starts with GST 13%, the LRA PAYE bands, and NASSCORP 4% (worker) + 4% pension and 2% work injury (business). PAYE and NASSCORP are **off** until each owner ticks them in Staff → Payroll. Ask an accountant to confirm: whether PAYE is worked out before or after the worker's NASSCORP part (the app takes PAYE on the full pay), the NASSCORP payment day, and the VAT rate from 2027.

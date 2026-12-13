@@ -1,4 +1,4 @@
--- BizDesk · bakery and water factory (Dec 2026). Safe to run again.
+-- LaaLa · bakery and water factory (Dec 2026). Safe to run again.
 -- Production: materials used (kind make) and goods made (kind made); recipes; distributors on credit.
 alter table stock_moves drop constraint if exists stock_moves_kind_check;
 alter table stock_moves add constraint stock_moves_kind_check check (kind in ('purchase','sale','waste','adjust','count','return','make','made'));

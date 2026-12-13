@@ -1,4 +1,4 @@
-// BizDesk: app start, the main frame (top bar + navigation) and screen routing.
+// LaaLa: app start, the main frame (top bar + navigation) and screen routing.
 import * as S from './store.js';
 import * as Y from './sync.js';
 import * as M from './model.js';

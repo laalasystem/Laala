@@ -9,7 +9,7 @@ import { startServer } from './server.mjs';
 
 const LANG = process.argv[2] || 'fr';
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
-const DB = 'bizdesk_words', PORT = 8098, BASE = `http://localhost:${PORT}`;
+const DB = 'laala_words', PORT = 8098, BASE = `http://localhost:${PORT}`;
 const MOCK = fs.readFileSync(path.join(ROOT, 'tests/ui/mock-supabase.js'), 'utf8');
 const psql = `psql -U ${process.env.PGUSER || 'postgres'} -v ON_ERROR_STOP=1 -q`;
 execSync(`${psql} -d postgres -c "drop database if exists ${DB}" -c "create database ${DB}"`, { stdio: 'ignore' });

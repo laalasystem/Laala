@@ -1,4 +1,4 @@
--- BizDesk · part 2: events and catering
+-- LaaLa · part 2: events and catering
 -- Run once in Supabase → SQL Editor → New query → paste all → Run. Safe to run again.
 
 -- Who issued a quotation / invoice: 'cg' = the business itself, 'bailey' = its events brand

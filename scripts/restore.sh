@@ -1,6 +1,6 @@
 #!/bin/sh
 # Puts a backup back into a database. Use a NEW, empty Supabase project (or a test database) first.
-# Usage: DB_URL=... BACKUP_PASSPHRASE=... scripts/restore.sh bizdesk-2027-01-31.tar.gz.gpg
+# Usage: DB_URL=... BACKUP_PASSPHRASE=... scripts/restore.sh laala-2027-01-31.tar.gz.gpg
 set -eu
 : "${DB_URL:?DB_URL is missing}"; : "${BACKUP_PASSPHRASE:?BACKUP_PASSPHRASE is missing}"
 FILE="${1:?give the backup file}"; PG_RESTORE="${PG_RESTORE:-pg_restore}"
