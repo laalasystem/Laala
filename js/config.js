@@ -9,5 +9,5 @@ export const TERMS_VERSION = '2026-12';
 
 // The two values below are public by design (safe to be in the app). The secret key is NEVER put here.
 // Fill them in from Supabase → Project Settings → API ("Project URL" and the "publishable" key).
-export const SUPABASE_URL = '';
-export const SUPABASE_KEY = '';
+export const SUPABASE_URL = 'https://bnoengolcprpmariozzp.supabase.co';
+export const SUPABASE_KEY = 'sb_publishable_VVAHAEZ_7FSIUqSDauWDIg_Wgng2U5O';
