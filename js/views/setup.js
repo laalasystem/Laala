@@ -34,7 +34,7 @@ export function vSetup() {
         <li><span aria-hidden="true">💵</span><div><b>US$ and L$, cash and mobile money</b><br>Orange Money and MTN MoMo, on the same bill.</div></li>
         <li><span aria-hidden="true">🔒</span><div><b>Your records are private</b><br>Only your business sees them. Staff open the app with their own PIN.</div></li>
       </ul></aside>
-    <main class="su-main"><div class="su-top"><img src="img/logo.jpg" alt=""><b>${esc(APP.name)}</b></div>
+    <main class="su-main"><div class="su-top"><img src="img/logo.jpg" alt=""><span><b>${esc(APP.name)}</b><small>${esc(APP.slogan || '')}</small></span></div>
       <div class="su-card">${Y.configured() && !busy ? `<ol class="su-steps" aria-label="Setting up this device">${STEPS.map((t, i) => `<li class="${i < at ? 'done' : i === at ? 'on' : ''}"${i === at ? ' aria-current="step"' : ''}><i aria-hidden="true">${i < at ? '✓' : i + 1}</i><span>${t}</span></li>`).join('')}</ol>` : ''}${inner}</div>
       <p class="su-help">Need help? ${APP.support ? `WhatsApp <a href="https://wa.me/${esc(APP.support.replace(/\D/g, ''))}">${esc(APP.support)}</a>` : `Contact ${esc(APP.name)}.`} · <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p></main></div>`;
   const eye = id => `<button type="button" class="su-eye" data-act="su_eye" data-id="${id}" aria-label="Show password" aria-pressed="false">Show</button>`;
@@ -44,16 +44,16 @@ export function vSetup() {
   const e = err ? `<div class="warnbox" role="alert">${esc(err)}</div>` : '', n = note ? `<div class="info">${esc(note)}</div>` : '';
   if (step === 'signin' || step === 'signup') {
     const up = step === 'signup';
-    return wrap(`<h2>${up ? 'Create your login' : 'Welcome. Sign in to set up this device'}</h2>
-    <p class="mut su-lead">${up ? 'New here? Create your login, then name your business and start your free trial. Already added by us? Use that email.' : 'Use your business owner login, or the staff devices login. You do this once on each phone, tablet or computer.'}</p>${offNote}${e}${n}
+    return wrap(`<h2>${up ? 'Create your login' : 'Sign in'}</h2>
+    <p class="mut su-lead">${up ? 'New here? Create your login, then name your business and start your free trial. Already added by us? Use that email.' : 'Use your business login. You only do this once on each phone, tablet or computer.'}</p>${offNote}${e}${n}
     <label class="f">Email<input id="su-email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(email)}" autofocus></label>
     <label class="f">Password${up ? ' (at least 8 characters)' : ''}<span class="su-pw"><input id="su-pw" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" data-enter="${up ? 'su_signup' : 'su_signin'}">${eye('su-pw')}</span></label>
     ${up ? '<label class="f">Type the password again<input id="su-pw2" type="password" autocomplete="new-password" data-enter="su_signup"></label>' : ''}
     ${up ? `<label class="small su-agree"><input id="su-terms" type="checkbox" ${agreed ? 'checked' : ''}> <span>I have read and accept the ${legal}.</span></label>` : ''}
     <button class="btn pri block lg" data-act="${up ? 'su_signup' : 'su_signin'}">${up ? 'Create login' : 'Sign in'}</button>
-    ${up ? '' : `<details class="su-demo" id="su-demo"><summary>Just looking? See a demo with sample data</summary><p class="mut small">Pick a type of business. Nothing is saved online; leave the demo any time.</p>
-      <div class="chips" style="flex-wrap:wrap">${DEMO_TYPES.map(k => `<button class="chip" data-act="su_demo" data-v="${k}">${esc(MOD.TYPES[k].label)}</button>`).join('')}</div></details>`}
-    <p class="small su-switch">${up ? 'Already have a login? <a href="#" data-act="su_mode" data-v="signin">Sign in</a>' : 'First time here? <a href="#" data-act="su_mode" data-v="signup">Create your login</a>'}</p>`);
+    <p class="su-switch">${up ? 'Already have a login? <a href="#" data-act="su_mode" data-v="signin">Sign in</a>' : 'First time here? <a href="#" data-act="su_mode" data-v="signup">Create your login</a>'}</p>
+    ${up ? '' : `<details class="su-demo" id="su-demo"><summary><span aria-hidden="true">👀</span> Just looking? Try a demo</summary><p class="mut small">Pick a type of business. Nothing is saved online, and you can leave the demo any time.</p>
+      <div class="chips su-types">${DEMO_TYPES.map(k => `<button class="chip" data-act="su_demo" data-v="${k}">${esc(MOD.TYPES[k].label)}</button>`).join('')}</div></details>`}`);
   }
   if (step === 'newbiz') return wrap(`<h2>Start your business</h2>
     <p class="mut su-lead">Welcome! Tell us about your business. You get a <b>free trial</b>, with everything switched on. No payment needed now.</p>${e}

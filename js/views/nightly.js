@@ -26,6 +26,6 @@ export function nightBar() {
   if (!['today', 'money', 'dash'].includes(A.view)) return '';
   const day = summaryDue(); if (!day) return '';
   const to = M.settings().owner_wa;
-  return `<div class="offbar nightbar" role="status"><span aria-hidden="true" style="font-size:18px">🌙</span><span class="grow"><b>Send today's summary</b> to ${A.user.role === 'owner' ? 'yourself' : 'the owner'}${to ? '' : '<br><span class="small">Add the owner\'s WhatsApp in Settings.</span>'}</span><button class="btn sm go" data-act="nt_send">Send summary</button></div>`;
+  return `<div class="offbar nightbar" role="status"><span aria-hidden="true" style="font-size:18px">🌙</span><span class="grow"><b>Send today's summary</b> to ${A.user.role === 'owner' ? 'yourself' : 'the owner'}${to ? '' : '<br><span class="small">Add the owner\'s WhatsApp in Settings.</span>'}</span><button class="btn sm go" data-act="nt_send">Send</button></div>`;
 }
 acts.nt_send = () => { const d = summaryDue() || M.today(); sendReport([d]); };

@@ -107,19 +107,24 @@ const typeLabel = t => (TYPES[t] || {}).label || t || '';
 // ---------------- drawing ----------------
 function draw() {
   const app = $('#app');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', '#073B2C');
   if (!sb) { app.innerHTML = loginWrap('<h2>Not connected yet</h2><p class="mut">Fill in the database address in <b>js/config.js</b> first.</p>'); return; }
   if (V.busy) { app.innerHTML = `<div class="boot"><div><img src="img/laala-mark.svg" alt=""><p>${esc(V.busy)}</p></div></div>`; return; }
   if (V.step === 'signin' || V.step === 'signup') { app.innerHTML = signinHtml(); return; }
   if (V.step === 'denied') { app.innerHTML = loginWrap(`<h2>Not allowed</h2><p class="mut">This login is not on the ${esc(APP.name)} team. If the owner invited you, sign in with the email they invited.</p><button class="btn block lg" data-act="out">Sign out</button>`); return; }
   if (!pageOk(V.page)) V.page = 'home';
+  // Phone status bar: dark green on sign-in, the page colour inside (on laptops the side menu is green).
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', matchMedia('(max-width:860px)').matches ? '#F7F1E3' : '#073B2C');
   const y = window.scrollY, keep = V.page === V._lastPage;
   app.innerHTML = shellHtml();
   V._lastPage = V.page;
   if (keep) window.scrollTo(0, y);
 }
 function loginWrap(inner) {
-  return `<div class="login"><div class="art"><div><img src="img/laala-mark.svg" alt="${esc(APP.name)}"><h1>${esc(APP.name)} Console</h1>
-    <p>Run ${esc(APP.name)} from here: your clients, their licences, payments, resellers and your team.</p></div>
+  return `<div class="login"><div class="art"><div class="brand"><img src="img/laala-mark.svg" alt=""><div><h1>${esc(APP.name)} Console</h1><p class="lead">Run ${esc(APP.name)} from here.</p></div></div>
+    <ul class="why"><li><b>Clients and licences</b><span>Add businesses, see who is on trial, who paid and who ends soon.</span></li>
+      <li><b>Payments</b><span>Check Orange Money and MTN MoMo payments and renew licences.</span></li>
+      <li><b>Your team</b><span>Give each person only the parts they need. Every change is written down.</span></li></ul>
     <p class="slogan foot">${esc(APP.slogan || 'Run your business on trust.')}</p></div><div class="form"><div>${inner}</div></div></div>`;
 }
 function signinHtml() {
@@ -195,22 +200,27 @@ function homePage() {
       ${todo.length ? `<div class="todo">${todo.map(t => `<div class="it ${t[0]}"><span class="tag ${t[0] === 'hot' ? 'solid' : t[0] === 'bad' ? 'red' : 'green'}">${t[1]}</span><div class="tx"><b>${t[2]}</b><div>${t[3]}</div></div><a href="#/${t[4]}" data-act="go" data-v="${t[4]}">${t[5]}</a></div>`).join('')}</div>`
         : `<div class="done">${ic('check')} All done. Nothing is waiting for you.</div>`}</section>
       ${can('money') ? `<section class="card narrow" style="display:block"><div class="ch"><h2>Money collected, last 6 months</h2></div>
-        <div class="chart" role="img" aria-label="Money collected each month">${six.map((m, i) => `<div class="b${i === six.length - 1 ? ' now' : ''}"><span>${Math.round(m.usd).toLocaleString('en-US')}</span><i style="height:${Math.max(2, Math.round(Number(m.usd) / max * 120))}px"></i></div>`).join('')}</div>
-        <div class="chartx">${six.map(m => `<span>${new Date(m.month + '-15').toLocaleDateString('en-GB', { month: 'short' })}</span>`).join('')}</div>
+        ${six.some(m => Number(m.usd) > 0) ? `<div class="chart" role="img" aria-label="Money collected each month">${six.map((m, i) => `<div class="b${i === six.length - 1 ? ' now' : ''}"><span>${Math.round(m.usd).toLocaleString('en-US')}</span><i style="height:${Math.max(2, Math.round(Number(m.usd) / max * 120))}px"></i></div>`).join('')}</div>
+        <div class="chartx">${six.map(m => `<span>${new Date(m.month + '-15').toLocaleDateString('en-GB', { month: 'short' })}</span>`).join('')}</div>`
+        : `<div class="chart-empty">${ic('check')}<div><b>No money collected yet</b><span>When you confirm a client's payment, each month shows here as a bar.</span></div></div>`}
         <div class="facts" style="margin-top:14px;grid-template-columns:repeat(3,minmax(0,1fr))">${PLAN_NAMES.map(p => `<div><div class="l">${p}</div><div class="v">${live().filter(c => c.plan === p && c.state !== 'readonly').length}</div></div>`).join('')}</div></section>` : ''}</div>
     <div class="cols"><section class="card flush wide" style="display:block"><div class="ch" style="padding-top:12px"><h2>Newest clients</h2><a class="r small" href="#/clients" data-act="go" data-v="clients">See all ${V.clients.length}</a></div>
-      <div class="tw"><table><thead><tr><th>Business</th><th>Type</th><th>Plan</th><th>Licence</th></tr></thead><tbody>
-      ${newest.length ? newest.map(c => `<tr class="click" data-act="open" data-id="${c.id}"><td><b>${esc(c.name)}</b><div class="sub">${c.owner_joined ? esc(c.owner_email || '') : 'Not signed up yet'}</div></td><td>${esc(typeLabel(c.type))}</td>
-        <td>${esc(c.plan === 'Trial' ? 'Free trial' : c.plan || '—')}${c.founding ? ' <span class="tag blue">Founding</span>' : ''}</td><td>${statusTag(c)}${c.pending ? ' <span class="tag gold">payment to check</span>' : ''}</td></tr>`).join('')
+      <div class="tw"><table class="newest"><thead><tr><th>Business</th><th>Type</th><th>Plan</th><th>Licence</th></tr></thead><tbody>
+      ${newest.length ? newest.map(c => `<tr class="click" data-act="open" data-id="${c.id}"><td><b>${esc(c.name)}</b><div class="sub">${c.owner_joined ? esc(c.owner_email || '') : 'Not signed up yet'}</div></td><td class="ty">${esc(typeLabel(c.type))}</td>
+        <td class="pl">${esc(c.plan === 'Trial' ? 'Free trial' : c.plan || '—')}${c.founding ? ' <span class="tag blue">Founding</span>' : ''}</td><td class="st">${statusTag(c)}${c.pending ? ' <span class="tag gold">payment to check</span>' : ''}</td></tr>`).join('')
         : `<tr><td colspan="4" class="empty">No clients yet. Tap “Add a client”.</td></tr>`}</tbody></table></div></section>
-      <section class="card narrow" style="display:block"><div class="ch"><h2>Who did what</h2><a class="r small" href="#/log" data-act="go" data-v="log">All</a></div>${feedHtml(V.log.slice(0, 6))}</section></div>
+      <section class="card narrow" style="display:block"><div class="ch"><h2>Who did what</h2><a class="r small" href="#/log" data-act="go" data-v="log">All</a></div>${feedHtml(V.log.slice(0, 40), 6)}</section></div>
     ${privacy()}`;
 }
-function feedHtml(L) {
+function feedHtml(L, most = Infinity) {
   if (!L.length) return '<p class="mut">Nothing yet. Every change made in the console shows here, with who made it.</p>';
   const mine = (V.me.name || V.me.email);
+  // The same person doing the same thing several times in a row shows once, with "× N".
+  const G = [];
+  for (const e of L) { const p = G[G.length - 1]; if (p && p.who === e.who && p.action === e.action && (p.detail || '') === (e.detail || '')) p.n++; else G.push({ ...e, n: 1 }); }
+  L = G.slice(0, most);
   return `<div class="feed">${L.map(e => `<div class="e"><div class="av ${e.role === 'owner' ? 'gold' : e.role === 'support' ? 'sand' : ''}">${esc(initials(e.who))}</div>
-    <div><b>${esc(e.who === mine ? 'You' : e.who || 'Someone')}</b>${e.role && e.who !== mine ? ` <span class="mut small">(${esc(ROLES[e.role] || e.role)})</span>` : ''} ${esc(e.action.charAt(0).toLowerCase() + e.action.slice(1))}${e.detail ? ': ' + esc(e.detail) : ''}<div class="w">${esc(fmtT(e.at))}</div></div></div>`).join('')}</div>`;
+    <div><b>${esc(e.who === mine ? 'You' : e.who || 'Someone')}</b>${e.role && e.who !== mine ? ` <span class="mut small">(${esc(ROLES[e.role] || e.role)})</span>` : ''} ${esc(e.action.charAt(0).toLowerCase() + e.action.slice(1))}${e.detail ? ': ' + esc(e.detail) : ''}${e.n > 1 ? ` <span class="tag">× ${e.n}</span>` : ''}<div class="w">${esc(fmtT(e.at))}</div></div></div>`).join('')}</div>`;
 }
 function paysToCheck(L) {
   return `<section class="card warm"><div class="ch"><h2>Payments to check</h2></div><p class="mut small" style="margin:-4px 0 8px">Look for each transaction ID in your Orange Money or MTN MoMo messages. Confirm only what you received.</p>

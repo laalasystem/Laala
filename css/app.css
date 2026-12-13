@@ -805,3 +805,62 @@ div.lg{grid-template-columns:minmax(340px,40%) 1fr}
 @media (max-width:640px){#toast{font-size:14px;padding:10px 16px}}
 .td-tiles .tile{white-space:normal;overflow-wrap:anywhere}
 .td-tiles .tile b.num{white-space:normal}
+
+/* ---------- sign-in v3 (Dec 13): one calm look for every sign-in screen, nothing stacked ---------- */
+/* first-time device sign-in: brand panel on laptops, clean header on phones */
+.su-side{background:linear-gradient(160deg,var(--brand) 0%,color-mix(in srgb,var(--brand) 55%,#000) 100%);color:#fff;padding:56px clamp(32px,5vw,64px);justify-content:center}
+.su-side:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.08;background:repeating-radial-gradient(circle at 100% 100%,transparent 0 18px,#fff 18px 19px);-webkit-mask-image:radial-gradient(circle at 100% 100%,#000 0,transparent 75%);mask-image:radial-gradient(circle at 100% 100%,#000 0,transparent 75%)}
+.su-side>*{position:relative}
+.su-big{font-size:clamp(32px,3.4vw,44px);color:#fff}
+.su-why li{color:rgba(255,255,255,.78)}
+.su-why span{background:rgba(255,255,255,.12)}
+.su-card{padding:30px 30px 26px}
+.su-card h2{font-size:28px;letter-spacing:-.02em;margin:0 0 6px}
+.su-lead{color:var(--mut)}
+.su-switch{margin:18px 0 0;font-size:15px;color:var(--mut)}
+.su-switch a{font-weight:800}
+.su-demo{margin:16px 0 0;padding-top:14px;border-top:1px solid var(--line);font-size:14.5px}
+.su-demo summary{list-style:none;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border-radius:12px;color:var(--ink);font-weight:700;cursor:pointer}
+.su-demo summary::-webkit-details-marker{display:none}
+.su-demo summary:hover{background:var(--raise)}
+.su-demo[open] summary{margin-bottom:6px}
+.su-demo p{text-align:center;margin:0 0 10px}
+.su-types{flex-wrap:wrap;justify-content:center;gap:8px}
+@media (max-width:860px){
+  .su-main{background:var(--bg);padding:0 0 28px}
+  .su-top{display:flex;align-items:center;gap:12px;align-self:stretch;padding:calc(18px + env(safe-area-inset-top)) 20px 14px;color:var(--ink);font:inherit}
+  .su-top img{width:44px;height:44px;border-radius:12px;background:#fff;box-shadow:0 0 0 1px var(--line)}
+  .su-top span{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .su-top b{font:700 20px/1.1 var(--head);letter-spacing:-.01em}
+  .su-top small{font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .su-card{width:calc(100% - 24px);padding:22px 18px 20px;border-radius:20px;box-shadow:0 10px 30px rgba(7,59,44,.06)}
+  .su-card h2{font-size:24px}
+  .su-lead{font-size:14.5px}
+}
+.su-top small:empty{display:none}
+/* staff lock screen */
+.lg-pin{display:flex;flex-direction:column;align-items:center}
+.lg-back{position:static;align-self:flex-start;margin:0 0 0 -10px}
+.lg-pin .av-ini.big,.lg-pin .av-img.big{margin-top:6px}
+.lg-card{position:relative}
+.lg-card>.lg-lang{position:static;float:right;margin:0 0 8px 12px}
+@media (max-width:860px){
+  .lg-brand{padding-top:calc(14px + env(safe-area-inset-top))}
+  .lg-pin .av-ini.big,.lg-pin .av-img.big{margin-top:4px}
+  .lg-card h1{font-size:26px}
+  .lg-demo-acts .btn{flex:1 1 140px}
+}
+@media (max-width:400px){.lg-demo-acts .btn{flex-basis:100%}.lg-card>.lg-lang{float:none;display:block;margin:0 0 10px}.lg-card>.lg-lang .btn{min-height:38px}}
+/* page buttons sit the same way on every screen of every business type */
+.nightbar{background:var(--flame-l);color:var(--ink);border-color:transparent}
+.demobar em{font-style:normal}
+@media (max-width:640px){
+  .page-h{align-items:flex-end}
+  .page-h>.btn,.page-h>.row{flex:1 1 100%;width:100%;max-width:none;margin:0}
+  .page-h>.row>.btn{flex:1 1 0;min-width:0}
+  .page-h>.btn{justify-content:center}
+  .card .page-h>.btn{flex:0 0 auto;width:auto}
+  .demobar{margin:0 12px 6px;padding:8px 10px;gap:6px 8px;font-size:13px}
+  .demobar span{flex:1 1 100%}.demobar em{display:none}
+  .demobar .btn{flex:1 1 0;min-height:36px;white-space:nowrap;font-size:13px;padding:0 8px}
+}
