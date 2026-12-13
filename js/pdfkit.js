@@ -4,14 +4,17 @@ import * as M from './model.js';
 import { country, isLiberia } from './country.js';
 import { LOCAL } from './util.js';
 import { loadPdf, logoData, plainPdf, imageRatio } from './print.js';
+import { paperColours, readable } from './theme.js';
 
 export const W = 210, H = 297, L = 15, R = 195;
 
 // The look of each business on paper, from its own colour (Settings → Business → Your colour).
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 export function look(key) {
-  const b = M.brand(key), c = b.color, white = [255, 255, 255];
-  return { ...b, band: mix(c, [0, 0, 0], 0.45), accent: c, accent2: mix(c, white, 0.82), ink: [17, 24, 39], soft: mix(c, white, 0.94), line: mix(c, white, 0.8), ratio: 1 };
+  const b = M.brand(key), c = b.color, white = [255, 255, 255], pc = paperColours(M.settings());
+  const band = b.key === 'events' ? mix(c, [0, 0, 0], 0.45) : pc.deep, second = b.key === 'events' ? mix(c, white, 0.82) : pc.accent;
+  // second colour: the thin stripe under the band, and words on the band (made light enough to read there)
+  return { ...b, band, accent: readable(c, white, 3).map(Math.round), accent2: readable(second, band, 4.5).map(Math.round), second, ink: [17, 24, 39], soft: mix(c, white, 0.94), line: mix(c, white, 0.8), ratio: 1 };
 }
 
 // A new A4 page set (jsPDF) with the business's letterhead on page 1.
@@ -53,7 +56,7 @@ function letterhead(P, lk, logo) {
   if (lk.key === 'events') { P.setFontSize(6.8); P.setTextColor(...lk.accent2); P.text('A ' + M.bizName() + ' business', R, 31.3, { align: 'right' }); }
   // accent stripes
   P.setFillColor(...lk.accent); P.rect(0, bandH, W, 1.6, 'F');
-  P.setFillColor(...lk.accent2); P.rect(0, bandH + 1.6, W, 0.5, 'F');
+  P.setFillColor(...(lk.second || lk.accent2)); P.rect(0, bandH + 1.6, W, 0.9, 'F');
   return bandH + 9;
 }
 

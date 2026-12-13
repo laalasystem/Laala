@@ -1,4 +1,5 @@
 // Business rules: settings, exchange rate, order totals, staff PINs, logging, attendance.
+import { paperColours, readable } from './theme.js';
 import * as S from './store.js';
 import { sha256, randomSalt, dayKey, nowIso, pad, stableId, usd, lrd, LOCAL } from './util.js';
 import * as MOD from './modules.js';
@@ -25,7 +26,8 @@ export function brand(key) {
     for (const k of ['address', 'om', 'momo', 'bank', 'tin']) if (!b[k]) b[k] = s[k];
     return { key: 'events', logo: b.logo || s.logo || '', hex: s.color || '', color, dark: [17, 20, 32], ...b };
   }
-  return { key: 'main', name: bizName(), tagline: s.tagline || MOD.type().label, logo: s.logo || '', hex: s.color || '', color, dark: [15, 23, 42],
+  const pc = paperColours(s);
+  return { key: 'main', name: bizName(), tagline: s.tagline || MOD.type().label, logo: s.logo || '', hex: s.color || '', color, dark: pc.deep, second: readable(pc.accent, pc.deep, 4.5).map(Math.round),
     address: s.address, phone: s.phone, email: s.email, om: s.om, momo: s.momo, bank: s.bank, tin: s.tin };
 }
 export const EVENTS_BRAND = { name: 'Events & Catering', tagline: 'Events · Catering', phone: '', email: '', address: '', om: '', momo: '', bank: '', tin: '',
