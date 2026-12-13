@@ -126,8 +126,8 @@ export async function shareText(text, title) {
 
 // The built-in PDF fonts only know basic Latin letters: swap fancy characters for plain ones.
 export function plainPdf(P) {
-  const map = { '→': '->', '—': '-', '–': '-', '‘': "'", '’': "'", '“': '"', '”': '"', '×': 'x', '…': '...', '✓': 'OK', '−': '-' };
-  const fix = s => String(s).replace(/[→—–‘’“”×…✓−]/g, c => map[c]).replace(/[^\x00-\xff]/g, '');
+  const map = { '•': '\xb7', '→': '->', '—': '-', '–': '-', '‘': "'", '’': "'", '“': '"', '”': '"', '×': 'x', '…': '...', '✓': 'OK', '−': '-' };
+  const fix = s => String(s).replace(/[•→—–‘’“”×…✓−]/g, c => map[c]).replace(/[^\x00-\xff]/g, '');
   const t0 = P.text.bind(P), sp = P.splitTextToSize.bind(P);
   P.text = (s, ...a) => t0(Array.isArray(s) ? s.map(fix) : fix(s), ...a);
   P.splitTextToSize = (s, ...a) => sp(fix(s), ...a);

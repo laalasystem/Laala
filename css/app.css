@@ -741,3 +741,31 @@ div.lg{grid-template-columns:minmax(340px,40%) 1fr}
 .td-more summary{cursor:pointer;font-weight:700;color:var(--flame);padding:8px 4px}
 .td-more .list{margin-top:6px}
 @media (max-width:860px){.td-quick{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.td-q{padding:12px 4px 10px;font-size:12.5px}}
+/* ---------- Dec 13 layout fixes: nothing cut off or overlapping on a phone ---------- */
+/* Buttons may wrap onto two lines instead of spilling out of their box, and rows of buttons wrap. */
+@media (max-width:640px){
+  .btn{white-space:normal;text-align:center;line-height:1.2;max-width:100%;overflow-wrap:anywhere}
+  .row{flex-wrap:wrap}
+  .row>.btn{flex:1 1 auto}
+  .row>input,.row>select,.row>textarea{min-width:0}
+  .row>.chips{flex:1 1 100%!important}
+  .row>input.search{max-width:none!important;flex:1 1 100%}
+  .td-tiles .tile{min-height:88px;padding:12px 10px 12px 16px}
+  .td-tiles .tile b{font-size:22px}
+}
+.chips>.chip{flex:none}
+.chip,.tag{max-width:100%}
+/* Gift card window */
+.gc-meta{display:flex;flex-direction:column;gap:4px;margin:12px 0}
+.gc-meta-l{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.gc-meta-l b{font-size:17px}
+.gc-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
+.gc-acts .btn{white-space:normal;text-align:center;line-height:1.2;min-width:0}
+.gc-mgr{margin-top:14px}
+.gc-acts .danger{grid-column:1/-1}
+@media (min-width:641px){
+  .page-h>.row{flex-wrap:wrap;justify-content:flex-end;max-width:100%}
+  .page-h>.row>.btn{flex:0 1 auto}
+  .btn{overflow-wrap:anywhere}
+  .row>.btn{min-width:fit-content}
+}

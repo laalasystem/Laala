@@ -1375,6 +1375,8 @@ try {
     const r = await P.capturePdf(() => C.cardPdf(S.all('gift_cards')[0])); const b = new Uint8Array(await r.blob.arrayBuffer()); let t = ''; for (const x of b) t += String.fromCharCode(x); return { name: r.filename, b64: btoa(t) }; });
   fs.writeFileSync(path.join(SHOTS, 'gc-card.pdf'), Buffer.from(gcPdf.b64, 'base64'));
   ok(/^Gift card [A-Z2-9]{4}\.pdf$/.test(gcPdf.name) && gcPdf.b64.length > 4000, 'the card makes a PDF to print or send: ' + gcPdf.name);
+  const gcPic = await local(G, async () => { const C = await import('/js/views/giftcards.js'), S = await import('/js/store.js'); const f = await C.cardPicture(S.all('gift_cards')[0]); const b = new Uint8Array(await f.slice(0, 8).arrayBuffer()); const i = await createImageBitmap(f); return { name: f.name, type: f.type, sig: [...b.slice(1, 4)].map(c => String.fromCharCode(c)).join(''), w: i.width, h: i.height }; });
+  ok(/^Gift card [A-Z2-9]{4}\.png$/.test(gcPic.name) && gcPic.sig === 'PNG' && gcPic.w === 1600 && gcPic.h === 1000, 'the front of the card saves as a picture (PNG) to send by WhatsApp: ' + gcPic.name);
   await synced(G);
   const gcDb = await db(`select g.value, g.currency, g.to_name, p.method, p.amount, p.ref from gift_cards g join payments p on p.gift_card_id = g.id join businesses b on b.id = g.business_id where b.name = 'Kula Fashion'`);
   ok(gcDb.length === 1 && Number(gcDb[0].value) === 25 && gcDb[0].method === 'Orange Money' && Number(gcDb[0].amount) === 25, 'the card and its Orange Money payment are saved online');
