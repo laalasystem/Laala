@@ -127,6 +127,7 @@ export function vLicence() {
       <span class="mut small">${L.plan ? 'Plan: <b>' + esc(L.plan) + '</b>' + (L.plan !== 'Trial' ? ' · ' + (L.billing === 'annual' ? 'yearly' : 'monthly') : '') + ' · ' : ''}${L.until ? (L.days >= 0 ? 'until ' : 'ended ') + fmtD(L.until) : 'no end date'}</span></div>
       <div class="card"><span class="td-lab">${L.days != null && L.days >= 0 ? 'Days left' : L.state === 'grace' ? 'Days before read-only' : 'Days left'}</span><div class="num" style="font-size:28px;font-weight:800" id="lc-days">${L.days == null ? '—' : L.days >= 0 ? L.days : L.state === 'grace' ? L.graceLeft : 0}</div>
       <span class="mut small">${storeApp() ? '' : d.pct ? `Your discount: ${esc(d.pct)}% (${esc(d.why)})` : 'Founding clients and owners of 3 or more businesses get a discount.'}</span></div></div>
+    ${(S.meta.business || {}).licence_code ? `<div class="card lic-card" id="lc-code"><div><span class="td-lab">Your licence code</span><div class="lic-v">${esc(S.meta.business.licence_code)}</div><span class="mut small">Quote it when you contact ${esc(APP.name)}.</span></div>${M.isMgr(A.user) ? '<button class="btn" data-act="lc_cert">Licence certificate (PDF)</button>' : ''}</div>` : ''}
     ${myPlanHtml(L)}
     ${storeApp() ? `<div class="info" id="lc-store" style="margin-bottom:14px">Your licence is looked after in your ${esc(APP.name)} account, outside this app. Your records are safe whatever happens to the licence.</div>` : ''}
     ${pend.length ? `<div class="info" style="margin-bottom:14px">Payment waiting to be confirmed: ${pend.map(p => `${esc(p.method)} ${usd(p.amount_usd)} (ID ${esc(p.ref)})`).join(', ')}. ${esc(APP.name)} confirms it, usually the same day.</div>` : ''}
@@ -140,6 +141,15 @@ export function vLicence() {
         <span style="text-align:right">${p.amount_usd ? '<b class="num">' + usd(p.amount_usd) + '</b><br>' : ''}<span class="tag ${p.status === 'confirmed' ? 'green' : p.status === 'rejected' ? 'red' : 'gold'}">${p.status === 'confirmed' ? 'confirmed' : p.status === 'rejected' ? 'not received' : 'waiting'}</span></span></div>`).join('') || '<p class="mut small">No payments yet.</p>'}</div></div></div>
     <p class="mut small" style="margin-top:14px">After the end date you have ${L.grace} days of grace. Then the app becomes read-only until the licence is renewed: your records stay safe and you can still look at them. If you change to a smaller plan, nothing is deleted: parts not in it are only hidden, and gift cards and points customers already have can still be used.</p>`;
 }
+acts.lc_cert = async () => {
+  const b = S.meta.business || {}, L = MOD.licence();
+  try {
+    const { saveCertificate } = await import('../certificate.js');
+    const f = await saveCertificate({ name: b.name, type: MOD.type().label, owner_email: b.owner_email, plan: L.plan || b.plan, billing: L.billing || b.billing, licence_until: L.until || b.licence_until, created_at: b.created_at, licence_code: b.licence_code, status: b.status },
+      { name: APP.name, slogan: APP.slogan, email: APP.email });
+    if (f) toast('Saved ' + f);
+  } catch (e) { toast(e.message); }
+};
 const addonNames = ad => MOD.addonList().filter(a => (ad || {})[a.key]).map(a => a.qty && ad[a.key] > 1 ? ad[a.key] + ' × ' + a.label : a.label).join(', ');
 
 // pay = { kind: 'renewal' | 'addon', plan, billing, method, ad: {key: qty} }

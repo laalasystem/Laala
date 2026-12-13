@@ -256,6 +256,7 @@ function clientPage() {
       ${can('clients') ? '<button class="btn" data-act="edit">Edit</button>' : ''}${can('licence') ? '<button class="btn pri" data-act="edit" data-v="pay">Record a payment</button>' : ''}</div>
     <div class="cols"><div class="wide">
       <section class="card"><div class="ch"><h2>Licence</h2>${statusTag(c)}${c.pending ? ' <span class="tag gold">Payment to check</span>' : ''}</div>
+        ${(V.lmap || {})[c.id] ? `<div class="lic-code"><div><div class="l">Licence code</div><div class="v" id="c-code">${esc(V.lmap[c.id])}</div></div><button class="btn" data-act="cert">${ic('clients')}Licence certificate (PDF)</button></div>` : ''}
         <div class="facts"><div><div class="l">Plan</div><div class="v">${esc(c.plan === 'Trial' ? 'Free trial' : (c.plan || '—') + ', ' + (c.billing === 'annual' ? 'annual' : 'monthly'))}</div></div>
           ${can('money') && c.price_monthly != null ? `<div><div class="l">Price</div><div class="v money" style="font-size:20px">${usd(c.price_monthly)}<span class="mut small" style="font-family:var(--body);font-weight:500"> / month</span></div>${c.founding ? '<div class="small" style="color:var(--gold-ink);font-weight:700">Founding ' + (V.plat.founding_pct ?? 30) + '% off</div>' : c.discount && Number(c.discount.pct) ? '<div class="small mut">' + c.discount.pct + '% off · ' + esc(c.discount.why || '') + '</div>' : ''}</div>` : ''}
           <div><div class="l">Paid until</div><div class="v">${esc(fmtD(c.licence_until))}</div><div class="small mut">${d == null ? '' : d >= 0 ? plural(d, 'day') + ' left' : 'ended ' + plural(-d, 'day') + ' ago'}</div></div></div>
@@ -568,6 +569,14 @@ const acts = {
     } catch (e) { toast(e.message); }
   },
   nop: () => {},
+  async cert() {
+    const c = V.clients.find(x => x.id === V.cid); if (!c) return;
+    try {
+      const { saveCertificate } = await import('./certificate.js');
+      const f = await saveCertificate({ ...c, type: typeLabel(c.type), licence_code: (V.lmap || {})[c.id] }, { name: APP.name, slogan: APP.slogan, email: APP.email });
+      if (f) toast('Saved ' + f + '. Send it to the owner on WhatsApp.');
+    } catch (e) { toast(e.message); }
+  },
   filt: el => { V.f = el.dataset.v; draw(); },
   pf: el => { V.pf = el.dataset.v; draw(); },
   async confirm(el) {
@@ -694,8 +703,8 @@ async function enter() {
 async function load() {
   const opt = (fn, args, d) => rpc(fn, args).catch(() => d);
   try {
-    [V.clients, V.plat, V.reqs, V.rs, V.rmap, V.smap, V.pays, V.income, V.log] = await Promise.all([rpc('admin_list_clients'), rpc('admin_platform'), rpc('admin_list_requests'),
-      opt('admin_list_resellers', null, []), opt('admin_client_resellers', null, {}), opt('admin_client_sources', null, {}), can('money') ? opt('admin_list_payments', null, []) : [], can('money') ? opt('admin_income', null, []) : [],
+    [V.clients, V.plat, V.reqs, V.rs, V.rmap, V.smap, V.lmap, V.pays, V.income, V.log] = await Promise.all([rpc('admin_list_clients'), rpc('admin_platform'), rpc('admin_list_requests'),
+      opt('admin_list_resellers', null, []), opt('admin_client_resellers', null, {}), opt('admin_client_sources', null, {}), opt('admin_licence_codes', null, {}), can('money') ? opt('admin_list_payments', null, []) : [], can('money') ? opt('admin_income', null, []) : [],
       opt('admin_log', { p_limit: 300 }, [])]);
     V.clients = V.clients || []; V.reqs = V.reqs || []; V.rs = V.rs || []; V.rmap = V.rmap || {}; V.pays = V.pays || []; V.plat = V.plat || {}; V.income = V.income || []; V.log = V.log || [];
     if (V.page === 'team' && can('team')) V.team = await rpc('admin_team');

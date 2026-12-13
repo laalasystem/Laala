@@ -542,4 +542,19 @@ set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 select test.fails($$select admin_create_client('{"name":"mama shop ","type":"shop","owner_email":"OWNER1@shop.test"}')$$, 'the same client (same name and owner email) cannot be added twice');
 reset role;
+
+-- ===== licence code (part 36) =====
+select test.ok((select count(*) from businesses where licence_code is null) = 0 and (select count(distinct licence_code) = count(*) from businesses), 'every client has its own licence code');
+select test.ok((select bool_and(licence_code ~ '^LL-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$') from businesses), 'licence codes look like LL-XXXX-XXXX-XXXX');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select test.ok((select licence_code from businesses) is not null, 'the client can read its own licence code');
+update businesses set licence_code = 'LL-HACK-HACK-HACK', settings = settings;
+select test.ok((select licence_code from businesses) <> 'LL-HACK-HACK-HACK', 'the client cannot change its licence code');
+select test.fails($$select admin_licence_codes()$$, 'a client cannot list other clients'' codes');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select test.ok((select count(*) from jsonb_object_keys(admin_licence_codes())) >= 3, 'the console lists every client''s licence code');
+select test.ok(admin_create_client('{"name":"Code Check Shop","type":"shop","owner_email":"codecheck@shop.test"}') is not null, 'a client added after part 36…');
+reset role;
+select test.ok((select licence_code from businesses where name = 'Code Check Shop') ~ '^LL-', '…gets a licence code at once');
 select 'ALL DATABASE TESTS PASSED' as result;
