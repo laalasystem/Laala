@@ -15,6 +15,7 @@ import { A, acts, inputs, render, openModal, closeModal, mhead, approve, ask } f
 import { sendMenu } from '../send.js';
 import { printText, loadPdf, logoData, plainPdf, saveBlob, downloadBlob } from '../print.js';
 import { qrSvg, drawQr } from './club.js';
+import { readable } from '../theme.js';
 import { shiftId } from './shifts.js';
 
 const r2 = v => Math.round(v * 100) / 100;
@@ -196,10 +197,10 @@ const rgbHex = c => '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).t
 const mix = (c, t, k) => c.map((v, i) => v + (t[i] - v) * k);
 // c1 = the business colour, c2 = a deeper shade for the gradient, ink = text that reads well on it
 export function cardLook() {
-  const st = M.settings(), c = hexRgb(st.color || '#0b6e4f');
+  const st = M.settings(), c = hexRgb(st.color || '#0b6e4f'), second = hexRgb(st.color2 || '');
   const lum = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255, light = lum > 0.62;
   const c2 = mix(c, [0, 0, 0], light ? 0.18 : 0.45), c3 = mix(c, [255, 255, 255], 0.16);
-  return { c, c2, c3, light, ink: light ? [20, 24, 32] : [255, 255, 255], sub: light ? [70, 76, 88] : [225, 232, 242], accent: light ? mix(c, [0, 0, 0], 0.55) : [255, 214, 120],
+  return { c, c2, c3, light, ink: light ? [20, 24, 32] : [255, 255, 255], sub: light ? [70, 76, 88] : [225, 232, 242], accent: second ? readable(second, mix(c, [0, 0, 0], light ? 0.18 : 0.45), 3.5) : light ? mix(c, [0, 0, 0], 0.55) : [255, 214, 120],
     hex: rgbHex(c), hex2: rgbHex(c2), hex3: rgbHex(c3), logo: st.logo || '', name: M.bizName(),
     contact: [st.phone && 'Tel ' + st.phone, st.whatsapp && 'WhatsApp ' + st.whatsapp].filter(Boolean).join(' · '), address: st.address || '', hours: st.hours || '', social: st.social || '' };
 }

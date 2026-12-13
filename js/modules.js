@@ -176,6 +176,8 @@ export function areas() {
 }
 // Restaurants say "Menu"; shops say "Products".
 export const itemsWord = () => type().word;
+// Does this business serve food or drinks (tables, a kitchen or a bar)? Restaurant-only words and tips show only then.
+export const servesFood = (b = business()) => ['tables', 'kitchen', 'bar'].some(m => has(m, b));
 
 // Shops, supermarkets, pharmacies and boutiques: products are counted one by one, so each product
 // has its own stock (no recipes, no kitchen).

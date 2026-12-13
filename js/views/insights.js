@@ -1,6 +1,7 @@
 // Owner insights: how this week or month compares with the one before, what sells and what does not,
 // the busiest hours and days, who sells most, what to reorder — as a screen, a PDF and a WhatsApp summary.
 import * as S from '../store.js';
+import * as MOD from '../modules.js';
 import * as M from '../model.js';
 import { esc, usd, lrd, money, dayKey, toast } from '../util.js';
 import { A, acts, render } from '../ui.js';
@@ -80,14 +81,14 @@ export function vInsights() {
       <button class="btn" style="flex:none" data-act="in_pdf">Report PDF</button><button class="btn go" style="flex:none" data-act="in_send">💬 Send to owner</button></div>
     <p class="mut small" style="margin-top:0">${p.label}: ${fmtD(p.cur[0])} – ${fmtD(p.cur[p.cur.length - 1])}, compared with ${p.plabel}.</p>
     <div class="cards3" style="margin-bottom:14px">${tile('Sales', a.sales, b.sales)}${tile('Bills', a.bills, b.bills, v => String(v))}${tile('Average bill', a.avg, b.avg)}${tile('Expenses', a.exp, b.exp, usd, -1)}
-      ${a.foodPct != null ? `<div class="card"><small class="mut">Food cost (items with recipes)</small><div class="big num" style="color:${a.foodPct > 40 ? 'var(--flame-d)' : 'var(--pay-d)'}">${a.foodPct.toFixed(0)}%</div><span class="mut small">aim for 30–35%</span></div>` : ''}
+      ${a.foodPct != null && M.servesFood() ? `<div class="card"><small class="mut">Food cost (items with recipes)</small><div class="big num" style="color:${a.foodPct > 40 ? 'var(--flame-d)' : 'var(--pay-d)'}">${a.foodPct.toFixed(0)}%</div><span class="mut small">aim for 30–35%</span></div>` : ''}
       <div class="card"><small class="mut">Online & QR orders</small><div class="big num">${a.ch.qr.n + a.ch.online.n}</div><span class="mut small">${usd(a.ch.qr.usd + a.ch.online.usd)} · was ${b.ch.qr.n + b.ch.online.n}</span></div></div>
     <div class="grid2" style="gap:14px;align-items:start">
       <div class="card"><h2>Best sellers</h2><table><tbody>${best.map((x, i) => `<tr><td>${i + 1}. ${esc(x.name)}</td><td class="n">${x.qty}×</td><td class="n"><b>${usd(x.usd)}</b></td></tr>`).join('') || '<tr><td class="mut">No sales yet</td></tr>'}</tbody></table></div>
-      <div class="card"><h2>Slow movers</h2><p class="mut small" style="margin-top:-6px">Think about a special, a better photo, or taking them off the menu.</p><table><tbody>${slow.map(x => `<tr><td>${esc(x.name)}</td><td class="n">${x.qty ? x.qty + '×' : '<span class="tag red">none sold</span>'}</td></tr>`).join('')}</tbody></table></div>
+      <div class="card"><h2>Slow movers</h2><p class="mut small" style="margin-top:-6px">${M.servesFood() ? 'Think about a special, a better photo, or taking them off the menu.' : 'Think about a discount, a better place in the shop, a better photo, or not buying them again.'}</p><table><tbody>${slow.map(x => `<tr><td>${esc(x.name)}</td><td class="n">${x.qty ? x.qty + '×' : '<span class="tag red">none sold</span>'}</td></tr>`).join('')}</tbody></table></div>
       ${profit.length ? `<div class="card"><h2>Most profit</h2><table><tbody>${profit.map(x => `<tr><td>${esc(x.name)}</td><td class="n">${x.qty}×</td><td class="n"><b>${usd(x.profit)}</b><br><span class="mut small">${(x.cost / x.usd * 100).toFixed(0)}% cost</span></td></tr>`).join('')}</tbody></table></div>` : ''}
       <div class="card"><h2>Busiest hours</h2><div class="heat">${a.hours.map((v, h) => `<i style="height:${(v / maxH * 100).toFixed(0)}%" title="${h}:00 · ${usd(v)} · ${a.hourN[h]} bill(s)"></i>`).join('')}</div><div class="heat-l">${a.hours.map((_, h) => `<span>${h % 3 ? '' : h}</span>`).join('')}</div>
-        <p class="small" style="margin:10px 0 0">${a.sales ? `Busiest: <b>${busy}:00–${busy + 1}:00</b> · best day <b>${WD[bestDay]}</b>. Put your strongest staff on then; use quiet hours for happy hour.` : 'No sales yet.'}</p></div>
+        <p class="small" style="margin:10px 0 0">${a.sales ? `Busiest: <b>${busy}:00–${busy + 1}:00</b> · best day <b>${WD[bestDay]}</b>. Put your strongest staff on then; ${MOD.has('happyhour') ? 'use quiet hours for happy hour.' : 'use quiet hours for restocking and offers.'}` : 'No sales yet.'}</p></div>
       <div class="card"><h2>Staff</h2><table><tbody>${srv.map(([n, v]) => `<tr><td>${esc(n)}</td><td class="n">${v.n} bill(s)</td><td class="n"><b>${usd(v.usd)}</b></td></tr>`).join('') || '<tr><td class="mut">—</td></tr>'}</tbody></table>
         ${Object.keys(a.short).length ? `<h3 style="margin-top:12px">Till counts</h3><p class="small">${Object.entries(a.short).map(([n, d]) => `${esc(n)}: <span class="tag ${Math.abs(d) < 0.01 ? 'green' : d > 0 ? 'gold' : 'red'}">${Math.abs(d) < 0.01 ? 'correct' : (d > 0 ? 'over ' : 'short ') + usd(Math.abs(d))}</span>`).join(' ')}</p>` : ''}
         ${a.voids ? `<p class="small" style="margin:8px 0 0">Cancelled sales: <b>${a.voids}</b> (was ${b.voids})</p>` : ''}</div>

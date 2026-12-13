@@ -129,7 +129,7 @@ acts.sk_tab = el => { stab = el.dataset.v; render(); };
 export function vStock() {
   const mgr = M.isMgr(A.user);
   if (!mgr) stab = 'stock';
-  const tabs = mgr ? `<div class="chips" style="margin-bottom:14px">${[['stock', 'Stock'], ['purchases', 'Purchases'], ['suppliers', 'Suppliers'], ...(MOD.isRetail() ? [] : [['food', 'Food cost']])].map(([k, l]) => `<button class="chip${stab === k ? ' on' : ''}" data-act="sk_tab" data-v="${k}">${l}</button>`).join('')}</div>` : '';
+  const tabs = mgr ? `<div class="chips" style="margin-bottom:14px">${[['stock', 'Stock'], ['purchases', 'Purchases'], ['suppliers', 'Suppliers'], ...(MOD.servesFood() ? [['food', 'Food cost']] : [])].map(([k, l]) => `<button class="chip${stab === k ? ' on' : ''}" data-act="sk_tab" data-v="${k}">${l}</button>`).join('')}</div>` : '';
   if (stab !== 'stock') return `<div class="page-h"><h1>Stock</h1></div>${tabs}${({ purchases: P.vPurchases, suppliers: P.vSuppliers, food: P.vFoodCost })[stab]()}`;
   if (MOD.isRetail()) return vRetailStock(tabs);
   return stockList(tabs);
@@ -159,7 +159,7 @@ acts.sk_edit = el => {
     <label class="f">Counted in<input id="sk-u" value="${esc(s ? s.unit : 'bottle')}" list="sk-units"><datalist id="sk-units">${['bottle', 'can', 'piece', 'carton', 'crate', 'kg', 'bag', 'litre', 'gallon', 'plate', 'cylinder'].map(u => `<option value="${u}">`).join('')}</datalist></label>
     <label class="f">Warn me when it gets down to<input id="sk-r" type="number" inputmode="decimal" value="${s ? s.reorder_level : ''}"></label>
     <label class="f">Cost per ${esc(s ? s.unit : 'unit')}<div class="row" style="margin-top:5px"><input id="sk-c" type="number" inputmode="decimal" value="${s && s.cost != null ? s.cost : ''}"><select id="sk-cc" style="flex:none;width:90px"><option value="LRD">L$</option><option value="USD" ${s && s.cost_currency === 'USD' ? 'selected' : ''}>US$</option></select></div></label></div>
-    <label class="f">Sold through these menu items (each sale takes 1 out of stock)<select id="sk-m" multiple size="6" style="height:auto">${menu.map(m => `<option value="${m.id}" ${linked.has(m.id) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
+    <label class="f">Sold through these ${M.servesFood() ? 'menu items' : 'items or services'} (each sale takes 1 out of stock)<select id="sk-m" multiple size="6" style="height:auto">${menu.map(m => `<option value="${m.id}" ${linked.has(m.id) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
     <p class="mut small" style="margin-top:-6px">Hold Ctrl (or long-press on phones) to pick more than one.</p>
     ${s ? '' : '<label class="f">How many do you have now<input id="sk-start" type="number" inputmode="decimal" value="0"></label>'}
     <div class="row"><button class="btn pri" data-act="sk_save" data-id="${s ? s.id : ''}">Save</button>${s ? `<button class="btn danger" data-act="sk_del" data-id="${s.id}">Remove</button>` : ''}</div>`, { wide: true });

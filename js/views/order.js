@@ -81,7 +81,7 @@ function ticketHtml() {
         <div style="text-align:right"><b class="num">${money(M.lineTotal(l), l.currency)}</b></div>
         ${l.void ? '' : `<div class="ctl"><button data-act="ln_dec" data-id="${l.id}" aria-label="One less">−</button><span>${l.qty}</span><button data-act="ln_inc" data-id="${l.id}" aria-label="One more">+</button><button data-act="ln_note" data-id="${l.id}" style="width:auto;padding:0 10px;font-size:13px">Note</button></div>`}
       </div>`;
-    }).join('') : '<p class="empty">Tap items on the menu to add them.</p>'}</div>
+    }).join('') : `<p class="empty">${M.servesFood() ? 'Tap items on the menu to add them.' : 'Tap products to add them.'}</p>`}</div>
     <div class="tf">${t ? `<div class="tot"><span>Subtotal</span><span class="num">${usd(t.sub)}</span></div>
       ${t.disc ? `<div class="tot"><span>Discount ${o.discount_pct}%</span><span class="num">−${usd(t.disc)}</span></div>` : ''}
       ${t.svc ? `<div class="tot"><span>Service ${o.service_pct}%</span><span class="num">${usd(t.svc)}</span></div>` : ''}

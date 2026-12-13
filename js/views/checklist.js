@@ -3,6 +3,7 @@
 import * as S from '../store.js';
 import * as M from '../model.js';
 import { esc } from '../util.js';
+import * as MOD from '../modules.js';
 import { A, acts, render } from '../ui.js';
 import { online } from './online.js';
 import { club } from './club.js';
@@ -16,24 +17,24 @@ function items() {
   const st = M.settings(), staff = M.activeStaff().filter(s => !M.isEventRole(s.role)), rooms = S.all('rooms', r => r.active !== false);
   const food = S.all('menu_items', m => m.active !== false && m.area !== 'Rooms'), withPhoto = food.filter(m => m.image).length;
   const logged = a => S.all('activity_log', l => l.action === a).length > 0;
-  const k = online();
+  const k = online(), food_ = M.servesFood(), word = M.itemsWord();
   const L = [
-    ['Business phone and address', !!(st.phone && st.address), 'Shown on receipts and the guest pages.', 'settings', 'business'],
+    ['Business phone and address', !!(st.phone && st.address), 'Shown on receipts and the customer pages.', 'settings', 'business'],
     ['Orange Money and MoMo numbers', !!(st.om && st.momo), 'Customers pay delivery orders and accounts with these.', 'settings', 'business'],
     ["Owner's WhatsApp number", !!st.owner_wa, 'Daily and weekly reports go here.', 'settings', 'business'],
     ['Exchange rate checked this week', S.all('rates', r => Date.now() - new Date(r.created_at || r.updated_at).getTime() < 7 * DAY).length > 0, 'Settings → Business → L$ for US$1.', 'settings', 'business'],
     ['Staff added, each with their own PIN', M.loginStaff().length >= 3, `${M.loginStaff().length} ${M.loginStaff().length === 1 ? 'person' : 'people'} can log in. Every person who takes money needs their own PIN.`, 'settings', 'staff'],
     ['Staff pay rates', staff.length > 0 && staff.every(s => Number(s.pay_rate) > 0), `${staff.filter(s => Number(s.pay_rate) > 0).length} of ${staff.length} have a pay rate (needed for payroll).`, 'settings', 'staff'],
     ['Staff shift start times', staff.length > 0 && staff.every(s => s.shift_start), 'Needed to see who comes late.', 'settings', 'staff'],
-    ['Food and drink photos', food.length > 0 && withPhoto >= food.length * 0.6, `${withPhoto} of ${food.length} items have a photo. Settings → Menu → 📷 Add photos.`, 'settings', 'menu'],
+    [food_ ? 'Food and drink photos' : 'Product photos', food.length > 0 && withPhoto >= food.length * 0.6, `${withPhoto} of ${food.length} items have a photo. Settings → ${word} → 📷 Add photos.`, 'settings', 'menu'],
     ...(rooms.length ? [['Room photos and descriptions', rooms.every(r => (r.photos || []).length), `${rooms.filter(r => (r.photos || []).length).length} of ${rooms.length} rooms have photos.`, 'rooms', null]] : []),
-    ['Table numbers with QR codes printed', logged('Printed table numbers'), 'Tables → 🖨 Print table numbers. Put one card on each table.', 'tables', null],
-    ['Online ordering turned on', !!k.enabled, 'Guests order from the table QR, takeaway' + (k.delivery ? ' and delivery.' : '.'), 'online', 'setup'],
-    ...(k.delivery ? [['Delivery areas and fees', (k.areas || []).length > 0, 'Each area with its fee.', 'online', 'setup']] : []),
-    ...(rooms.length ? [['Room bookings page turned on', !!k.rooms, 'Share the “Our rooms” link on WhatsApp and Facebook.', 'online', 'setup']] : []),
-    ['Rewards Club turned on', !!club().enabled, 'Customers join by scanning, get a welcome gift and come back.', 'club', 'setup'],
+    ...(MOD.has('tables') ? [['Table numbers with QR codes printed', logged('Printed table numbers'), 'Tables → 🖨 Print table numbers. Put one card on each table.', 'tables', null]] : []),
+    ...(MOD.has('online') ? [['Online ordering turned on', !!k.enabled, (MOD.has('tables') ? 'Guests order from the table QR, takeaway' : 'Customers order from your link or QR code, for pick-up') + (k.delivery ? ' and delivery.' : '.'), 'online', 'setup']] : []),
+    ...(MOD.has('online') && k.delivery ? [['Delivery areas and fees', (k.areas || []).length > 0, 'Each area with its fee.', 'online', 'setup']] : []),
+    ...(rooms.length && MOD.has('online') ? [['Room bookings page turned on', !!k.rooms, 'Share the “Our rooms” link on WhatsApp and Facebook.', 'online', 'setup']] : []),
+    ...(MOD.has('rewards') ? [['Rewards Club turned on', !!club().enabled, 'Customers join by scanning, get a welcome gift and come back.', 'club', 'setup']] : []),
     ['Cashier shifts required', st.require_shift !== false, 'Every cash payment is counted under someone’s name.', 'money', 'shifts'],
-    ['Auto-print set on the kitchen / bar device', !!S.meta.ckPrint, 'On the device next to the printer: Kitchen (or Bar) → Auto-print. Tick here when done.', null, null, 'ckPrint'],
+    ...(MOD.has('kitchen') || MOD.has('bar') ? [['Auto-print set on the kitchen / bar device', !!S.meta.ckPrint, 'On the device next to the printer: Kitchen (or Bar) → Auto-print. Tick here when done.', null, null, 'ckPrint']] : []),
     ['Backup saved off this device', Date.now() - (S.meta.lastBackup || 0) < 7 * DAY, 'Save one every week (phone, email or flash drive).', 'settings', 'business'],
     ['Staff walk-through done', !!S.meta.ckTrained, 'Show each person their part (see the staff guide). Tick here when done.', null, null, 'ckTrained'],
   ];

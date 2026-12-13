@@ -13,6 +13,7 @@ import { recordsCard } from './records.js';
 import { ensureStaffNo, readPhoto, showCard, cardPdf } from './idcard.js';
 import * as MOD from '../modules.js';
 import { APP } from '../config.js';
+import { THEMES, GROUNDS, themeOf, setDraft, getDraft, applyTheme } from '../theme.js';
 
 export const goTab = t => { tab = t; };
 let tab = 'business';
@@ -38,12 +39,10 @@ function business() {
   return `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>Exchange rate</h2><p class="mut small">Set today's rate every morning. Every sale keeps the rate it was made at.</p>
     <div class="row"><label class="f" style="margin:0">L$ for US$1<input id="st-rate" type="number" inputmode="decimal" min="1" step="0.01" value="${M.rate()}"></label><button class="btn go" data-act="st_rate" style="flex:none;align-self:flex-end">Save rate</button></div></div>
     ${countryCard()}
+    ${lookCard()}
     <div class="card" style="max-width:760px"><h2>Business profile</h2><p class="mut small" style="margin:4px 0 0">Your logo and details print on receipts, invoices and reports.</p>${owner ? '' : '<div class="info" style="margin-top:10px">Only the owner login can change these. Sign this device in with the owner login, or change them from the owner\'s phone.</div>'}
     <div class="logo-pick"><span class="lp-img" id="bs-logo-prev" style="${s.logo ? `background-image:url('${esc(s.logo)}')` : ''}">${s.logo ? '' : 'Logo'}</span>
       ${owner ? `<div><label class="btn sm" style="cursor:pointer">Choose logo<input id="bs-logo-file" type="file" accept="image/*" data-in="bs_logo" hidden></label>${s.logo ? ' <button class="btn sm ghost" data-act="bs_logo_rm">Remove</button>' : ''}<p class="mut small" style="margin:6px 0 0">A square picture works best.</p></div>` : ''}</div>
-    <div class="col-pick"><span class="mut small" style="font-weight:700">Your colour</span><div class="chips" style="margin:6px 0 0">${BRAND_COLS.map(c => `<button class="swatch${(s.color || '').toLowerCase() === c ? ' on' : ''}" style="background:${c}" data-act="bs_col" data-v="${c}" aria-label="Colour ${c}" ${owner ? '' : 'disabled'}></button>`).join('')}
-      <label class="swatch any" title="Any colour" style="background:${esc(s.color || '#0B6E4F')}"><input id="bs-color" type="color" value="${esc(s.color || '#0B6E4F')}" data-in="bs_colin" ${owner ? '' : 'disabled'}></label></div>
-      <p class="mut small" style="margin:6px 0 0">Used on your gift cards. ${s.logo ? '' : 'When you add a logo, its colour is picked for you.'}</p></div>
     ${PROFILE.map(([h, rows]) => `<h3 style="margin:16px 0 8px">${h}</h3><div class="grid2">${rows.map(([k, l, ph]) => `<label class="f">${l}<input id="bs-${k}" value="${esc((k === 'name' ? M.bizName() : s[k]) ?? '')}" placeholder="${esc(ph || '')}" ${owner ? '' : 'disabled'}></label>`).join('')}</div>`).join('')}
     ${owner ? '<button class="btn pri" data-act="st_biz">Save business profile</button>' : ''}</div>
     ${plan()}
@@ -67,16 +66,41 @@ acts.st_biz = async () => {
   s.dayEnd = Math.min(12, Math.max(0, parseInt($('#bs-dayEnd').value) || 0));
   if (s.nightAt) { const m = /^(\d{1,2})(?:[:.h ]?(\d{2}))?\s*(am|pm)?$/i.exec(s.nightAt); if (!m || +m[1] > 23 || +(m[2] || 0) > 59) return toast('Write the summary time like 21:00'); let h = +m[1]; if (m[3] && /pm/i.test(m[3]) && h < 12) h += 12; if (m[3] && /am/i.test(m[3]) && h === 12) h = 0; s.nightAt = String(h).padStart(2, '0') + ':' + (m[2] || '00'); }
   if (logoDraft !== undefined) s.logo = logoDraft || null;
-  const col = ($('#bs-color') || {}).value; if (col && /^#[0-9a-f]{6}$/i.test(col)) s.color = col.toLowerCase();
-  try { await Y.saveBusinessSettings(s); logoDraft = undefined; M.log('Changed the business profile'); toast('Saved'); render(); }
+  const d = getDraft(); if (d) Object.assign(s, { color: d.main, color2: d.accent, ground: d.ground });
+  try { await Y.saveBusinessSettings(s); logoDraft = undefined; setDraft(null); M.log('Changed the business profile'); toast('Saved'); render(); }
   catch (e) { toast(navigator.onLine ? e.message : 'Connect to the internet to save the business profile'); }
 };
 // The logo is made small (256 px) so it stays light for slow internet and receipt printers.
 let logoDraft;
-const BRAND_COLS = ['#0b6e4f', '#0f1b2d', '#b3261e', '#c98a1b', '#6d4fc2', '#2563a8', '#b4436c', '#1f1f1f'];
-const pickCol = v => { const i = $('#bs-color'); if (i) { i.value = v; i.parentElement.style.background = v; } document.querySelectorAll('.swatch[data-v]').forEach(x => x.classList.toggle('on', x.dataset.v === v)); };
-acts.bs_col = el => pickCol(el.dataset.v);
-inputs.bs_colin = el => pickCol(el.value.toLowerCase());
+// ---------- Your look: the business's colours (js/theme.js) ----------
+const lookNow = () => getDraft() || themeOf(M.settings());
+function lookCard() {
+  const owner = (S.meta.account || {}).role === 'owner', dis = owner ? '' : 'disabled', t = lookNow(), d = getDraft();
+  const same = x => x.main === t.main && x.accent === t.accent;
+  return `<div class="card look" style="max-width:760px;margin-bottom:16px" id="look"><h2>Your look</h2>
+    <p class="mut small" style="margin:4px 0 0">Pick your colours. The whole app, receipts, invoices, quotations, gift cards and staff ID cards use them.</p>
+    <h3 class="look-h">1. Pick a theme</h3>
+    <div class="look-themes">${THEMES.map((x, i) => `<button class="look-t${same(x) ? ' on' : ''}" data-act="lk_pick" data-v="${i}" ${dis}><span class="look-dots"><i style="background:${x.main}"></i><i style="background:${x.accent}"></i></span><b>${esc(x.name)}</b></button>`).join('')}</div>
+    <h3 class="look-h">2. Or your own colours</h3>
+    <div class="look-own"><label class="look-c"><input type="color" id="lk-main" value="${esc(t.main)}" data-in="lk_main" ${dis}><span>Main colour</span></label>
+      <label class="look-c"><input type="color" id="lk-acc" value="${esc(t.accent)}" data-in="lk_acc" ${dis}><span>Second colour</span></label></div>
+    <h3 class="look-h">3. Background</h3>
+    <div class="look-g">${GROUNDS.map(([k, l]) => `<button class="chip${t.ground === k ? ' on' : ''}" data-act="lk_ground" data-v="${k}" ${dis}>${l}</button>`).join('')}</div>
+    ${owner ? `<div class="row" style="margin-top:16px">${d ? '<button class="btn" data-act="lk_undo">Back to how it was</button>' : ''}<button class="btn go" data-act="lk_save" ${d ? '' : 'disabled'}>Use this look</button></div>
+      <p class="mut small" style="margin:8px 0 0">${d ? 'You are trying this look. Tap “Use this look” to keep it for every device.' : 'Text colours are chosen for you so words stay easy to read.'}</p>` : '<p class="mut small" style="margin:10px 0 0">Only the owner login can change the look.</p>'}</div>`;
+}
+const tryLook = ch => { setDraft({ ...lookNow(), ...ch }); render(); };
+acts.lk_pick = el => { const x = THEMES[+el.dataset.v]; tryLook({ main: x.main, accent: x.accent }); };
+acts.lk_ground = el => tryLook({ ground: el.dataset.v });
+// colour wheels: show the colour at once, redraw when the person lets go
+inputs.lk_main = el => { setDraft({ ...lookNow(), main: el.value.toLowerCase() }); applyTheme(M.settings()); $('[data-act=lk_save]')?.removeAttribute('disabled'); };
+inputs.lk_acc = el => { setDraft({ ...lookNow(), accent: el.value.toLowerCase() }); applyTheme(M.settings()); $('[data-act=lk_save]')?.removeAttribute('disabled'); };
+acts.lk_undo = () => { setDraft(null); render(); };
+acts.lk_save = async () => {
+  const t = getDraft(); if (!t) return;
+  try { await Y.saveBusinessSettings({ ...M.settings(), color: t.main, color2: t.accent, ground: t.ground }); setDraft(null); M.log('Changed the look', `${t.main} · ${t.accent} · ${t.ground}`); toast('Your new look is saved'); render(); }
+  catch (e) { toast(navigator.onLine ? e.message : 'Connect to the internet to save the look'); }
+};
 // The strongest colour in the logo (ignores white, black and greys).
 function logoColour(c) {
   const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, bins = {};
@@ -96,7 +120,7 @@ inputs.bs_logo = el => {
     c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
     logoDraft = c.toDataURL('image/jpeg', 0.85); URL.revokeObjectURL(url);
-    if (!M.settings().color) { const lc = logoColour(c); if (lc) pickCol(lc); }
+    if (!M.settings().color) { const lc = logoColour(c); if (lc) { setDraft({ ...lookNow(), main: lc }); render(); } }
     const p = $('#bs-logo-prev'); if (p) { p.style.backgroundImage = `url('${logoDraft}')`; p.textContent = ''; }
     toast('Logo ready. Tap "Save business profile".');
   };
@@ -138,7 +162,7 @@ function staff() {
   const list = S.all('staff').sort((a, b) => a.name.localeCompare(b.name));
   return `<div class="page-h"><h2>Staff</h2><div class="row" style="flex:none"><button class="btn" data-act="sf_cards">Print all ID cards</button><button class="btn pri" data-act="sf_edit" data-id="">+ Add staff</button></div></div>
     <div class="list">${list.map(s => `<button class="li" data-act="sf_edit" data-id="${s.id}">${s.photo ? `<img src="${s.photo}" alt="" style="width:40px;height:50px;object-fit:cover;border-radius:8px;flex:none">` : ''}<div class="grow"><b>${esc(s.name)}</b> <span class="mut small">${esc(s.staff_no || '')}</span> <span class="tag">${M.ROLES[s.role]}</span>${M.isEventsUnit(s.unit) ? ' <span class="tag gold">' + esc(M.brand('events').name) + '</span>' : ''}${!s.pin_hash ? ' <span class="tag">no login</span>' : ''}${s.active === false ? ' <span class="tag red">off</span>' : ''}${M.openShift(s.id) ? ' <span class="tag green">at work</span>' : ''}<br><span class="mut small">${s.shift_start ? 'Shift ' + esc(s.shift_start) : 'No shift time'}${s.phone ? ' · ' + esc(s.phone) : ''}</span></div><span class="mut">Edit ›</span></button>`).join('')}</div>
-    <p class="mut small" style="margin-top:14px"><b>Owner / Manager:</b> everything. <b>Cashier:</b> sell, payments, bills. <b>Server:</b> take orders and send them; cannot take payment. <b>Kitchen / Bar:</b> only their order screen.</p>`;
+    <p class="mut small" style="margin-top:14px"><b>Owner / Manager:</b> everything. <b>Cashier:</b> sell, payments, bills. ${M.servesFood() ? '<b>Server:</b> take orders and send them; cannot take payment. ' : ''}${MOD.has('kitchen') || MOD.has('bar') ? '<b>Kitchen / Bar:</b> only their order screen.' : ''}</p>`;
 }
 let newPhoto;
 acts.sf_edit = el => {
@@ -250,7 +274,7 @@ function menu() {
   return `<div class="page-h"><div class="chips">${(M.areas().length > 1 ? M.areas() : []).map(a => `<button class="chip${mArea === a ? ' on' : ''}" data-act="mn_area" data-v="${a}">${a}</button>`).join('')}</div>
     <div class="row" style="flex:none"><button class="btn${photoMode ? ' go' : ''}" data-act="mn_photos">${photoMode ? '✓ Done' : '📷 Add photos'}</button><button class="btn" data-act="mn_cat" data-id="">+ Category</button><button class="btn pri" data-act="mn_edit" data-id="">+ Item</button></div></div>
     ${photoMode ? photoGrid(items, cats) : cats.map(c => `<div class="area-h"><h3>${esc(c.name)}</h3><button class="btn sm ghost" data-act="mn_cat" data-id="${c.id}">Rename</button></div>
-      <div class="list">${items.filter(m => m.category_id === c.id).map(m => `<button class="li" data-act="mn_edit" data-id="${m.id}">${m.image ? `<span class="mph sm" style="background-image:url(${m.image})"></span>` : ''}<div class="grow"><b>${esc(m.name)}</b>${m.active === false ? ' <span class="tag red">hidden</span>' : ''}<br><span class="mut small">${m.station === 'bar' ? 'Goes to the bar' : m.station === 'kitchen' ? 'Goes to the kitchen' : 'Not sent'}${m.special ? ' · special ' + money(m.special.price, m.currency) + ' ' + esc(m.special.from) + '–' + esc(m.special.to) : ''}${m.cost != null && Number(m.price) ? ' · food cost ' + Math.round(m.cost / m.price * 100) + '%' : ''}${m.online === false ? ' · not online' : ''}</span></div><b class="num">${money(m.price, m.currency)}</b></button>`).join('') || '<p class="mut small">No items</p>'}</div>`).join('')}
+      <div class="list">${items.filter(m => m.category_id === c.id).map(m => `<button class="li" data-act="mn_edit" data-id="${m.id}">${m.image ? `<span class="mph sm" style="background-image:url(${m.image})"></span>` : ''}<div class="grow"><b>${esc(m.name)}</b>${m.active === false ? ' <span class="tag red">hidden</span>' : ''}<br><span class="mut small">${m.station === 'bar' && MOD.has('bar') ? 'Goes to the bar' : m.station === 'kitchen' && MOD.has('kitchen') ? 'Goes to the kitchen' : M.servesFood() ? 'Not sent' : esc(c.name)}${m.special ? ' · special ' + money(m.special.price, m.currency) + ' ' + esc(m.special.from) + '–' + esc(m.special.to) : ''}${m.cost != null && Number(m.price) ? (M.servesFood() ? ' · food cost ' : ' · cost ') + Math.round(m.cost / m.price * 100) + '%' : ''}${m.online === false ? ' · not online' : ''}</span></div><b class="num">${money(m.price, m.currency)}</b></button>`).join('') || '<p class="mut small">No items</p>'}</div>`).join('')}
     ${!photoMode && items.filter(m => !cats.some(c => c.id === m.category_id)).length ? `<div class="area-h"><h3>Other</h3></div><div class="list">${items.filter(m => !cats.some(c => c.id === m.category_id)).map(m => `<button class="li" data-act="mn_edit" data-id="${m.id}"><div class="grow"><b>${esc(m.name)}</b></div><b class="num">${money(m.price, m.currency)}</b></button>`).join('')}</div>` : ''}`;
 }
 acts.mn_area = el => { mArea = el.dataset.v; render(); };

@@ -75,7 +75,7 @@ function drawFront(P, st, ox, oy, logos) {
   if (logo) try { b.key === 'events' ? P.addImage(logo, 'JPEG', ox + 2, oy + 1.5, 17, 9.9) : P.addImage(logo, 'JPEG', ox + 4, oy + 1.4, 11.4, 9.6); } catch (e) {}
   P.setTextColor(255); P.setFont('helvetica', 'bold'); P.setFontSize(10.5); P.text(b.name.toUpperCase(), ox + (b.key === 'events' ? 21 : 18), oy + 6.2);
   P.setFont('helvetica', 'normal'); P.setFontSize(5.6); P.text(b.tagline || '', ox + (b.key === 'events' ? 21 : 18), oy + 9.6);
-  P.setFont('helvetica', 'bold'); P.setFontSize(6); P.setTextColor(232, 180, 80); P.text('STAFF ID', ox + CW - 3, oy + 6.2, { align: 'right' });
+  P.setFont('helvetica', 'bold'); P.setFontSize(6); P.setTextColor(...(b.second || [232, 180, 80])); P.text('STAFF ID', ox + CW - 3, oy + 6.2, { align: 'right' });
   // photo
   const px = ox + 4, py = oy + 17, pw = 21, ph = 26.25;
   if (st.photo) try { P.addImage(st.photo, 'JPEG', px, py, pw, ph); } catch (e) {}

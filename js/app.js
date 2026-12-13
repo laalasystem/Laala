@@ -52,6 +52,7 @@ import { langButton } from './views/language.js';
 import { picked } from './views/login.js';
 import { isDemo, demoType, buildDemo, wipeDemoStore, startDemo, leaveDemo, DEMO_TYPES } from './demo.js';
 import { TYPES } from './modules.js';
+import { applyTheme, setDraft } from './theme.js';
 
 const LOCK_MIN = 10;              // lock the screen after 10 minutes without use
 let started = false, lastUse = Date.now();
@@ -189,6 +190,8 @@ function screen() {
 function draw() {
   if (S.meta.account && !started) { started = true; Y.start(); }
   applyCountry();
+  if (A.view !== 'settings') setDraft(null);
+  applyTheme(M.settings());
   Lang.apply(A.user || picked());
   const main = $('#main'), y = main ? main.scrollTop : 0, view = A.view;
   // keep what someone is typing (search boxes, notes)

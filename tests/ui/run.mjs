@@ -54,6 +54,17 @@ try {
     const miss = files.filter(f => !sw.includes("'" + f + "'"));
     ok(!miss.length, 'every app file works offline (in sw.js)' + (miss.length ? ': missing ' + miss.join(', ') : ''));
   }
+  { // each business's look: every theme and background keeps words readable
+    const T = await import(path.join(ROOT, 'js/theme.js'));
+    const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    const bad = [];
+    for (const th of [...T.THEMES, { name: 'very light', main: '#f6f0a8', accent: '#ffffff' }, { name: 'very dark', main: '#050505', accent: '#101010' }]) for (const [g] of T.GROUNDS) {
+      const v = T.themeVars({ main: th.main, accent: th.accent, ground: g });
+      const pairs = [['white on buttons', v['--flame'], '#ffffff', 4.5], ['white on side menu', v['--brand'], '#ffffff', 7], ['text on cards', v['--surface'], v['--ink'], 7], ['hints on cards', v['--surface'], v['--mut'], 4.5], ['words on the second colour', v['--gold'], v['--on-gold'], 4.5], ['second-colour words on cards', v['--surface'], v['--gold-ink'], 4.5]];
+      for (const [what, a, b, need] of pairs) if (T.contrast(rgb(a), rgb(b)) < need) bad.push(`${th.name}/${g}: ${what} ${T.contrast(rgb(a), rgb(b)).toFixed(1)}`);
+    }
+    ok(!bad.length, 'every colour theme (8 ready ones, very light and very dark own colours) on Light, Warm and Dark keeps words readable' + (bad.length ? ': ' + bad.join('; ') : ''));
+  }
   // ---------- 1. product owner console ----------
   const { page: adm } = await newPage('console');
   await adm.goto(BASE + '/admin.html');
@@ -1352,8 +1363,13 @@ try {
   await synced(G);
   // the owner picks the business colour: the gift cards use it
   await G.click('nav.nav a[data-v=settings]'); await G.click('[data-act=st_tab][data-v=business]');
-  await G.click('.swatch[data-v="#b3261e"]'); await G.click('[data-act=st_biz]'); await G.waitForSelector('text=Saved');
-  ok(await local(G, async () => (await import('/js/model.js')).settings().color) === '#b3261e', 'the owner chooses a business colour in the Business profile');
+  await G.click('[data-act=lk_pick]:has-text("Liberia red")');
+  const tryLook = await G.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--flame').trim());
+  await G.click('[data-act=lk_ground][data-v=light]'); await G.click('[data-act=lk_save]'); await G.waitForSelector('text=Your new look is saved');
+  const look = await local(G, async () => { const s = (await import('/js/model.js')).settings(); return [s.color, s.color2, s.ground, getComputedStyle(document.documentElement).getPropertyValue('--flame').trim(), getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()].join(' '); });
+  ok(look === '#b3261e #1f3f8f light #b3261e #f4f5f3' && tryLook === '#b3261e', 'the owner picks a look in Settings (Liberia red, Light): the app changes colour at once and it is saved: ' + look);
+  const lookPaper = await local(G, async () => { const K = await import('/js/pdfkit.js'); const l = K.look('main'); return [l.band.join(','), l.second.join(',')].join(' | '); });
+  ok(lookPaper.endsWith('31,63,143'), 'A4 receipts and invoices use the business colours (band and second-colour stripe): ' + lookPaper);
   // sell a US$25 card, paid by Orange Money
   await G.click('nav.nav a[data-v=giftcards]'); await G.waitForSelector('[data-act=gc_sell]');
   await G.click('[data-act=gc_sell]');
