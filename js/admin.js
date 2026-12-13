@@ -234,7 +234,7 @@ function clientsPage() {
     <div class="chips">${FILTERS.map(([k, l, f]) => `<button class="chip${V.f === k ? ' on' : ''}" data-act="filt" data-v="${k}">${l} (${V.clients.filter(f).length})</button>`).join('')}</div>
     <div class="card flush tw"><table><thead><tr><th>Business</th><th>Type</th><th>Plan</th><th>Paid until</th><th>Owner</th><th>Last used</th></tr></thead><tbody>
     ${L.length ? L.map(c => `<tr class="click" data-act="open" data-id="${c.id}"><td><b>${esc(c.name)}</b>${c.contact_phone ? '<div class="sub">' + esc(c.contact_phone) + '</div>' : ''}</td>
-      <td>${esc(typeLabel(c.type))}${V.rmap[c.id] ? '<br><span class="tag">via ' + esc(V.rmap[c.id]) + '</span>' : ''}${(V.smap || {})[c.id] === 'self' ? '<br><span class="tag blue">Signed up in the app</span>' : ''}</td>
+      <td>${esc(typeLabel(c.type))}${V.rmap[c.id] ? '<br><span class="tag">via ' + esc(V.rmap[c.id]) + '</span>' : ''}${(V.smap || {})[c.id] === 'self' ? '<br><span class="tag blue">Signed up in the app</span>' : ''}${copiesOf(c).length ? '<br><span class="tag gold">Looks like a copy</span>' : ''}</td>
       <td>${esc(c.plan === 'Trial' ? 'Free trial' : c.plan || '—')}${c.billing && c.plan !== 'Trial' ? '<div class="sub">' + (c.billing === 'annual' ? 'Annual' : 'Monthly') + (c.price_monthly != null && can('money') ? ' · ' + usd(c.price_monthly) + '/mo' : '') + '</div>' : ''}${c.addons && Object.keys(c.addons).length ? '<div class="sub">+ ' + esc(addonText(c.addons, c.gift_addons)) + '</div>' : ''}${c.devices != null && c.devices_used > c.devices ? `<br><span class="tag red">${c.devices_used} devices, plan allows ${c.devices}</span>` : ''}${c.founding ? ' <span class="tag blue">Founding</span>' : ''}${c.discount && Number(c.discount.pct) && !c.founding ? ' <span class="tag">' + c.discount.pct + '% off</span>' : ''}${c.pending ? '<br><span class="tag gold">payment to check</span>' : ''}</td>
       <td>${esc(fmtD(c.licence_until))}<br>${statusTag(c)}</td>
       <td>${esc(c.owner_email || '')}<br>${c.owner_joined ? `<span class="tag green">Joined · ${plural(c.logins, 'login')}</span>` : '<span class="tag gold">Not signed up yet</span>'}</td>
@@ -284,8 +284,13 @@ function clientPage() {
       ${can('suspend') ? `<section class="card warn"><div class="ch"><h2>Careful</h2></div>${c.status === 'suspended'
         ? '<button class="btn" data-act="suspend" data-v="active">Reopen this client</button><p class="mut small" style="margin:8px 0 0">They can sell again at once.</p>'
         : '<button class="btn danger" data-act="suspend" data-v="suspended">Suspend this client</button><p class="mut small" style="margin:8px 0 0">They can still sign in and download their records, but cannot sell.</p>'}</section>` : ''}
+      ${can('delete') ? `<section class="card warn" id="c-del"><div class="ch"><h2>Delete this client</h2></div>${copiesOf(c).length ? `<p class="small" style="margin:0 0 10px"><span class="tag gold">Looks like a copy</span> ${plural(copiesOf(c).length, 'other client')} with the same name and owner email. Keep the one the owner signed up to${c.owner_joined ? ' (this one)' : ''} and delete the others.</p>` : ''}
+        <button class="btn danger" data-act="delbiz" data-id="${c.id}" data-n="${esc(c.name)}">Delete for good</button><p class="mut small" style="margin:8px 0 0">Removes the business and all its records. This cannot be undone. You will type the name to confirm.</p></section>` : ''}
     </div></div>${privacy('This page never shows the business\'s sales, stock or money.')}`;
 }
+
+// Other clients with the same name and owner email (added twice by mistake).
+const copiesOf = c => V.clients.filter(x => x.id !== c.id && String(x.name).trim().toLowerCase() === String(c.name).trim().toLowerCase() && String(x.owner_email || '').toLowerCase() === String(c.owner_email || '').toLowerCase());
 
 // ----- Payments -----
 function paymentsPage() {
@@ -555,7 +560,12 @@ const acts = {
   async delbiz(el) {
     const n = prompt('This deletes ' + el.dataset.n + ' and ALL its records for good. Type the business name exactly to confirm:');
     if (n == null) return;
-    try { const k = await rpc('admin_delete_business', { p_id: el.dataset.id, p_confirm: n.trim() }); toast('Deleted ' + el.dataset.n + ' (' + k + ' records)'); await load(); } catch (e) { toast(e.message); }
+    try {
+      const k = await rpc('admin_delete_business', { p_id: el.dataset.id, p_confirm: n.trim() }); toast('Deleted ' + el.dataset.n + ' (' + k + ' records)');
+      V.clients = V.clients.filter(x => x.id !== el.dataset.id);
+      if (V.page === 'client' && V.cid === el.dataset.id) go('clients');
+      await load();
+    } catch (e) { toast(e.message); }
   },
   nop: () => {},
   filt: el => { V.f = el.dataset.v; draw(); },
@@ -604,12 +614,15 @@ const acts = {
   close: () => { V.edit = null; draw(); },
   ovclose: (el, ev) => { if (ev.target === el) { V.edit = null; draw(); } },
   add: el => { const i = $('#c-until'); i.value = addMonths(i.value, Number(el.dataset.m)); toast('Paid until ' + fmtD(i.value) + '. Tap Save to keep it.'); },
-  async save() {
+  async save(el) {
+    if (V.saving) return;                     // one tap = one client, even if the internet is slow
     const p = readForm();
     if (!p.name) return toast('Enter the business name');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.owner_email)) return toast("Enter the owner's email");
     const rsCode = ($('#c-rs') || {}).value ? $('#c-rs').value.trim().toUpperCase() : '';
     if (rsCode && !V.rs.some(r => r.code === rsCode) && rsCode !== (V.rmap[V.edit.id] || '')) return toast('No reseller has the code ' + rsCode);
+    const btn = el && el.closest('button'), label = btn ? btn.textContent : '';
+    V.saving = true; if (btn) { btn.disabled = true; btn.textContent = V.edit.id ? 'Saving…' : 'Adding…'; }
     try {
       const { ad, gifts } = readAddons(), same = (x, y) => JSON.stringify(Object.entries(x).sort()) === JSON.stringify(Object.entries(y || {}).sort());
       if (V.edit.id) await rpc('admin_update_client', { p_id: V.edit.id, p });
@@ -617,8 +630,8 @@ const acts = {
       if (rsCode !== (V.rmap[id] || '')) await rpc('admin_set_reseller', { p_id: id, p_code: rsCode });
       if ($('#c-adds') && (V.edit.id ? !same(ad, V.edit.addons) || !same(gifts, V.edit.gift_addons) : Object.keys(ad).length)) await rpc('admin_set_addons', { p_id: id, p_addons: ad, p_gifts: gifts });
       toast(V.edit.id ? 'Saved' : 'Client added. Tell the owner to create their login with ' + p.owner_email);
-      V.edit = null; await load();
-    } catch (e) { toast(e.message); }
+      V.edit = null; V.saving = false; await load();
+    } catch (e) { V.saving = false; if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = label; } toast(e.message); }
   },
   async suspend(el) {
     const c = V.clients.find(x => x.id === V.cid), off = el.dataset.v === 'suspended';

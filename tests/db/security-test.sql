@@ -536,4 +536,10 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 select test.fails($$select start_my_business('{"name":"Abel Shop","type":"shop","phone":"0777123456"}')$$, 'the console login cannot be used for a business');
 reset role;
 select test.ok((select count(*) from businesses where name = 'Second') = 0, 'only one business was made');
+
+-- ===== no copies (part 35) =====
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select test.fails($$select admin_create_client('{"name":"mama shop ","type":"shop","owner_email":"OWNER1@shop.test"}')$$, 'the same client (same name and owner email) cannot be added twice');
+reset role;
 select 'ALL DATABASE TESTS PASSED' as result;

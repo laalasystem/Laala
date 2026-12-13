@@ -59,6 +59,20 @@ try {
   await addClient('Mama Kiadii Pharmacy', 'pharmacy', 'kiadii@pharm.test', '0777123456');
   await addClient('Sinkor Corner Bar', 'bar', 'sinkor@bar.test', '0886555444');
   await addClient('Gbarnga Lodge', 'lodge', 'gbarnga@lodge.test', '0770999888');
+  // tapping Add three times quickly makes only one client
+  await adm.click('[data-act=new]'); await adm.fill('#c-name', 'Tap Tap Shop'); await adm.selectOption('#c-type', 'shop'); await adm.fill('#c-email', 'taptap@shop.test');
+  await adm.evaluate(() => { const b = document.querySelector('[data-act=save]'); b.click(); b.click(); b.click(); });
+  await adm.waitForSelector('td:has-text("Tap Tap Shop")'); await adm.waitForTimeout(800);
+  ok((await db(`select count(*)::int n from businesses where name = 'Tap Tap Shop'`))[0].n === 1, 'tapping "Add client" three times quickly adds the client only once');
+  await adm.click('[data-act=new]'); await adm.fill('#c-name', 'Tap Tap Shop'); await adm.selectOption('#c-type', 'shop'); await adm.fill('#c-email', 'TapTap@shop.test');
+  await adm.click('[data-act=save]'); await adm.waitForSelector('#toast:has-text("already in your list")');
+  ok((await db(`select count(*)::int n from businesses where name = 'Tap Tap Shop'`))[0].n === 1, 'the same client cannot be added a second time');
+  await adm.click('[data-act=close]').catch(() => {});
+  await adm.click('tr.click:has-text("Tap Tap Shop")'); await adm.waitForSelector('#c-del');
+  adm.once('dialog', d => d.accept('Tap Tap Shop')); await adm.click('#c-del [data-act=delbiz]');
+  await adm.waitForSelector('#a-q'); await adm.waitForTimeout(500);
+  ok((await db(`select count(*)::int n from businesses where name = 'Tap Tap Shop'`))[0].n === 0 && !(await adm.textContent('#main')).includes('Tap Tap Shop'), 'the owner deletes a client from its own page, and is back on the client list');
+  await adm.click('.side [data-act=go][data-v=home]'); await adm.waitForSelector('h1:has-text("Good")');
   // make the numbers on Home real: one paid client, one ending soon, one pending payment, money collected
   await db(`update businesses set plan = 'Business', billing = 'monthly', licence_until = current_date + 4 where name = 'Mama Kiadii Pharmacy'`);
   await db(`update businesses set plan = 'Pro', billing = 'annual', licence_until = current_date + 200 where name = 'Gbarnga Lodge'`);
