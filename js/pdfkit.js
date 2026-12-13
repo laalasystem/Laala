@@ -184,18 +184,22 @@ export function signatures(P, labels) {
 export async function receiptA4(order, opts = {}) {
   const S = await import('./store.js');
   const lines = M.orderLines(order.id).filter(l => !l.void), pays = M.paymentsFor(order.id);
-  const r = order.rate || M.rate(), t = M.totals(order, lines, r), paid = order.status === 'paid', isBill = opts.bill || !paid;
+  const r = order.rate || M.rate(), t = M.totals(order, lines, r), paid = order.status === 'paid', quote = !!opts.quote, isBill = !quote && (opts.bill || !paid), inv = !!opts.invoice && !quote;
+  const kind = quote ? 'Quotation' : inv ? 'Invoice' : isBill ? 'Bill' : 'Receipt';
   const cust = order.customer_id && S.get('customers', order.customer_id);
   const stay = S.all('stays', x => x.order_id === order.id)[0];
   const m = (v, cur) => cur === 'LRD' ? 'L$' + Math.round(v).toLocaleString('en-US') : '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const cashier = (pays.find(p => p.received_by) || {}).received_by || '';
-  const P = await newDoc('main', isBill ? 'Bill' : 'Receipt', [
-    [isBill ? 'Bill no.' : 'Receipt no.', order.number], ['Date', new Date(order.closed_at || Date.now()).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })],
-    [stay ? 'Room' : 'Table', order.table_label || '—'], order.server_name ? ['Served by', order.server_name] : null, !isBill && cashier ? ['Cashier', cashier] : null].filter(Boolean),
-    { subtitle: isBill ? 'Not paid yet — amount due below' : 'Thank you for your payment' });
+  const when = quote ? Date.now() : (order.closed_at || Date.now()), fmtD = d => new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  const place = order.table_label && order.table_label !== 'Counter' && order.place !== 'Counter' ? [stay ? 'Room' : 'Table', order.table_label] : null;
+  const P = await newDoc('main', kind, [
+    [kind + ' no.', quote ? 'Q-' + order.number : order.number], ['Date', quote ? fmtD(when) : new Date(when).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })],
+    quote ? ['Valid until', fmtD(Date.now() + 14 * 86400000)] : null, inv ? ['Status', paid ? 'Paid' : 'Not paid'] : null,
+    quote ? null : place, !quote && order.server_name ? ['Served by', order.server_name] : null, !isBill && !quote && cashier ? ['Cashier', cashier] : null].filter(Boolean),
+    { subtitle: quote ? 'Prices for the items below' : isBill ? 'Not paid yet — amount due below' : 'Thank you for your payment' });
   // bill to
   const to = [cust && cust.name, cust && cust.org, (cust && cust.phone) || (stay && stay.phone), stay && 'Guest: ' + stay.guest_name].filter(Boolean);
-  if (to.length) { P.setFont('helvetica', 'normal'); P.setFontSize(8); P.setTextColor(120); P.text(isBill ? 'BILL TO' : 'RECEIVED FROM', L, P.y); P.setFont('helvetica', 'bold'); P.setFontSize(10); P.setTextColor(...P.lk.ink); P.text(to, L, P.y + 5); P.y += 5 + to.length * 5 + 4; }
+  if (to.length) { P.setFont('helvetica', 'normal'); P.setFontSize(8); P.setTextColor(120); P.text(quote ? 'PREPARED FOR' : isBill || inv ? 'BILL TO' : 'RECEIVED FROM', L, P.y); P.setFont('helvetica', 'bold'); P.setFontSize(10); P.setTextColor(...P.lk.ink); P.text(to, L, P.y + 5); P.y += 5 + to.length * 5 + 4; }
   table(P, [{ h: 'Item', w: 100 }, { h: 'Qty', w: 18, a: 'right' }, { h: 'Price', w: 30, a: 'right' }, { h: 'Amount', w: 32, a: 'right' }],
     lines.map(l => [l.name + (l.note ? '\n  ' + l.note : ''), l.qty, m(l.price, l.currency), m(M.lineTotal(l), l.currency)]));
   // totals box on the right
@@ -209,7 +213,7 @@ export async function receiptA4(order, opts = {}) {
   P.setFontSize(15); P.setTextColor(255); P.text('$' + t.usd.toFixed(2), R - 4, P.y + 6.5, { align: 'right' });
   P.setFontSize(9); P.setTextColor(222, 214, 200); P.text('or L$' + t.lrd.toLocaleString('en-US') + '  (rate L$' + r + ')', R - 4, P.y + 12.5, { align: 'right' });
   P.y += 24;
-  if (!isBill && pays.length) {
+  if (!isBill && !quote && pays.length) {
     heading(P, 'Payment');
     table(P, [{ h: 'Method', w: 80 }, { h: 'Reference', w: 60 }, { h: 'Amount', w: 40, a: 'right' }],
       pays.map(p => [p.amount < 0 ? (p.method === 'Cash' ? 'Change given' : 'Change sent by ' + p.method) : p.method + (p.method === 'Cash' ? (p.currency === 'LRD' ? ' (L$)' : ' (US$)') : ''), p.amount < 0 ? '' : (p.ref || ''), p.amount < 0 ? '-' + m(-p.amount, p.currency) : m(p.amount, p.currency)]));
@@ -223,8 +227,10 @@ export async function receiptA4(order, opts = {}) {
     P.text(how, L + 4, P.y + 2); P.y += how.length * 5 + 6;
   }
   need(P, 14);
-  P.setFont('helvetica', 'italic'); P.setFontSize(10); P.setTextColor(...P.lk.accent); P.text(M.settings().footer || 'Thank you for dining with us. We hope to see you again soon!', W / 2, P.y + 4, { align: 'center' });
+  if (quote) { P.setFont('helvetica', 'normal'); P.setFontSize(9.5); P.setTextColor(...P.lk.ink); P.text('This quotation is valid for 14 days. Prices may change after that date.', L, P.y + 2); P.y += 10; }
+  if (inv && M.settings().bank) { P.setFont('helvetica', 'normal'); P.setFontSize(9.5); P.setTextColor(...P.lk.ink); P.text('Bank: ' + M.settings().bank, L, P.y + 2); P.y += 10; }
+  P.setFont('helvetica', 'italic'); P.setFontSize(10); P.setTextColor(...P.lk.accent); P.text(M.settings().footer || 'Thank you for your business.', W / 2, P.y + 4, { align: 'center' });
   finish(P);
   const { saveBlob } = await import('./print.js');
-  await saveBlob(P.output('blob'), `${isBill ? 'Bill' : 'Receipt'} ${order.number}.pdf`, 'application/pdf');
+  await saveBlob(P.output('blob'), `${kind} ${quote ? 'Q-' : ''}${order.number}.pdf`, 'application/pdf');
 }

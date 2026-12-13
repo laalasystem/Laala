@@ -234,7 +234,7 @@ function clientsPage() {
     <div class="chips">${FILTERS.map(([k, l, f]) => `<button class="chip${V.f === k ? ' on' : ''}" data-act="filt" data-v="${k}">${l} (${V.clients.filter(f).length})</button>`).join('')}</div>
     <div class="card flush tw"><table><thead><tr><th>Business</th><th>Type</th><th>Plan</th><th>Paid until</th><th>Owner</th><th>Last used</th></tr></thead><tbody>
     ${L.length ? L.map(c => `<tr class="click" data-act="open" data-id="${c.id}"><td><b>${esc(c.name)}</b>${c.contact_phone ? '<div class="sub">' + esc(c.contact_phone) + '</div>' : ''}</td>
-      <td>${esc(typeLabel(c.type))}${V.rmap[c.id] ? '<br><span class="tag">via ' + esc(V.rmap[c.id]) + '</span>' : ''}</td>
+      <td>${esc(typeLabel(c.type))}${V.rmap[c.id] ? '<br><span class="tag">via ' + esc(V.rmap[c.id]) + '</span>' : ''}${(V.smap || {})[c.id] === 'self' ? '<br><span class="tag blue">Signed up in the app</span>' : ''}</td>
       <td>${esc(c.plan === 'Trial' ? 'Free trial' : c.plan || '—')}${c.billing && c.plan !== 'Trial' ? '<div class="sub">' + (c.billing === 'annual' ? 'Annual' : 'Monthly') + (c.price_monthly != null && can('money') ? ' · ' + usd(c.price_monthly) + '/mo' : '') + '</div>' : ''}${c.addons && Object.keys(c.addons).length ? '<div class="sub">+ ' + esc(addonText(c.addons, c.gift_addons)) + '</div>' : ''}${c.devices != null && c.devices_used > c.devices ? `<br><span class="tag red">${c.devices_used} devices, plan allows ${c.devices}</span>` : ''}${c.founding ? ' <span class="tag blue">Founding</span>' : ''}${c.discount && Number(c.discount.pct) && !c.founding ? ' <span class="tag">' + c.discount.pct + '% off</span>' : ''}${c.pending ? '<br><span class="tag gold">payment to check</span>' : ''}</td>
       <td>${esc(fmtD(c.licence_until))}<br>${statusTag(c)}</td>
       <td>${esc(c.owner_email || '')}<br>${c.owner_joined ? `<span class="tag green">Joined · ${plural(c.logins, 'login')}</span>` : '<span class="tag gold">Not signed up yet</span>'}</td>
@@ -681,8 +681,8 @@ async function enter() {
 async function load() {
   const opt = (fn, args, d) => rpc(fn, args).catch(() => d);
   try {
-    [V.clients, V.plat, V.reqs, V.rs, V.rmap, V.pays, V.income, V.log] = await Promise.all([rpc('admin_list_clients'), rpc('admin_platform'), rpc('admin_list_requests'),
-      opt('admin_list_resellers', null, []), opt('admin_client_resellers', null, {}), can('money') ? opt('admin_list_payments', null, []) : [], can('money') ? opt('admin_income', null, []) : [],
+    [V.clients, V.plat, V.reqs, V.rs, V.rmap, V.smap, V.pays, V.income, V.log] = await Promise.all([rpc('admin_list_clients'), rpc('admin_platform'), rpc('admin_list_requests'),
+      opt('admin_list_resellers', null, []), opt('admin_client_resellers', null, {}), opt('admin_client_sources', null, {}), can('money') ? opt('admin_list_payments', null, []) : [], can('money') ? opt('admin_income', null, []) : [],
       opt('admin_log', { p_limit: 300 }, [])]);
     V.clients = V.clients || []; V.reqs = V.reqs || []; V.rs = V.rs || []; V.rmap = V.rmap || {}; V.pays = V.pays || []; V.plat = V.plat || {}; V.income = V.income || []; V.log = V.log || [];
     if (V.page === 'team' && can('team')) V.team = await rpc('admin_team');

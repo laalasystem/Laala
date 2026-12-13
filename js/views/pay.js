@@ -3,7 +3,7 @@ import * as S from '../store.js';
 import * as M from '../model.js';
 import { $, esc, usd, lrd, money, nowIso, toast } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, approve } from '../ui.js';
-import { printText, receiptPdf } from '../print.js';
+import { receiptHtml, printReceipt, receiptSlipPdf, paper, setPaper } from '../print.js';
 import { sendMenu } from '../send.js';
 import { receiptA4 } from '../pdfkit.js';
 import { redeem, unredeem } from './club.js';
@@ -267,11 +267,16 @@ async function finish() {
   showReceipt(o.id, true);
 }
 
+// Print, A4, invoice and WhatsApp buttons under a receipt, with the paper size for this device's printer.
+export const receiptButtons = (pre = 'rc') => `<div class="rc-acts"><button class="btn go" data-act="${pre}_send">WhatsApp receipt</button><button class="btn" data-act="${pre}_print">Print receipt</button><button class="btn" data-act="${pre}_a4">A4 receipt</button><button class="btn" data-act="${pre}_inv">Invoice</button></div>
+  <div class="rp-paper" role="group" aria-label="Receipt paper"><span class="mut small" style="align-self:center">Printer paper</span>${['80', '58'].map(v => `<button class="chip${paper() === v ? ' on' : ''}" data-act="rc_paper" data-v="${v}">${v} mm</button>`).join('')}</div>`;
+
 // Receipt for a paid bill (also used to reprint later).
 export function showReceipt(orderId, fresh = false) {
   const o = S.get('orders', orderId) || S.raw('orders', orderId); if (!o) return;
   const pays = S.all('payments', p => p.order_id === o.id);
   const txt = M.receiptText(o, M.orderLines(o.id), pays.filter(p => !p.void), { cashier: (pays[0] || {}).received_by });
+  const rd = M.receiptData(o, M.orderLines(o.id), pays.filter(p => !p.void), { cashier: (pays[0] || {}).received_by });
   const change = pays.filter(p => !p.void && (p.amount < 0 || (p.change && p.amount > 0)));
   const real = pays.filter(p => !p.void && p.amount > 0 && (M.isMoney(p) || p.method === 'Gift card')), how = [...new Set(real.map(p => p.method))].join(' + ') || 'Pay later';
   const top = fresh ? `<div class="paid"><div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
@@ -280,14 +285,17 @@ export function showReceipt(orderId, fresh = false) {
       <p class="small">${navigator.onLine ? 'Saved.' : 'Saved on this device. It sends by itself when the internet is back.'}</p></div>` : '';
   openModal(`${fresh ? '<div class="mh"><span></span><button class="btn sm ghost" data-act="mclose">Close</button></div>' : mhead('Receipt ' + esc(o.number))}${top}
     ${change.length ? `<div class="due" style="background:var(--pay)"><div><small>Give change</small><strong class="num">${change.map(p => money(p.amount < 0 ? -p.amount : p.change, p.currency) + (p.method !== 'Cash' && p.amount < 0 ? ' by ' + esc(p.method) : '')).join(' + ')}</strong></div></div>` : ''}
-    ${fresh ? `<details style="margin:8px 0 4px"><summary class="mut small" style="font-weight:700">See the receipt</summary><pre class="rcpt" style="margin-top:8px">${esc(txt)}</pre></details>` : `<pre class="rcpt">${esc(txt)}</pre>`}
-    <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn go" data-act="rc_send">WhatsApp receipt</button><button class="btn" data-act="rc_print">Print</button></div>
+    ${fresh ? `<details style="margin:8px 0 4px"><summary class="mut small" style="font-weight:700">See the receipt</summary><div style="margin-top:8px">${receiptHtml(rd)}</div></details>` : receiptHtml(rd)}
+    ${receiptButtons()}
     ${!fresh && o.status === 'paid' && MOD.isRetail() && o.place !== 'Return' && ['owner', 'manager', 'cashier'].includes(A.user.role) ? `<button class="btn block" style="margin-top:10px" data-act="ex_open" data-id="${o.id}">Exchange or return</button>` : ''}
     ${!fresh && o.status === 'paid' && ['owner', 'manager', 'cashier'].includes(A.user.role) ? '<button class="btn danger block" style="margin-top:10px" data-act="rc_void">Void this sale</button>' : ''}
     <button class="btn dark block lg" style="margin-top:10px" data-act="mclose">${fresh ? 'New sale' : 'Done'}</button>`);
-  acts.rc_print = () => printText(txt);
-  acts.rc_send = () => sendMenu({ title: 'Receipt ' + o.number, phone: phoneFor(o), print: () => printText(txt),
-    message: `*${M.bizName()}* — receipt ${o.number}\n\`\`\`\n${txt}\n\`\`\``, makePdf: () => receiptA4(S.get('orders', o.id)), makePdfSlip: () => receiptPdf(txt, 'Receipt ' + o.number + '.pdf') });
+  acts.rc_print = () => printReceipt(rd);
+  acts.rc_a4 = () => receiptA4(S.get('orders', o.id) || o);
+  acts.rc_inv = () => receiptA4(S.get('orders', o.id) || o, { invoice: true });
+  acts.rc_paper = el => { setPaper(el.dataset.v); document.querySelectorAll('[data-act=rc_paper]').forEach(b => b.classList.toggle('on', b.dataset.v === paper())); toast('Receipt paper: ' + paper() + ' mm'); };
+  acts.rc_send = () => sendMenu({ title: 'Receipt ' + o.number, phone: phoneFor(o), print: () => printReceipt(rd),
+    message: `*${M.bizName()}* — receipt ${o.number}\n\`\`\`\n${txt}\n\`\`\``, makePdf: () => receiptA4(S.get('orders', o.id)), makePdfSlip: () => receiptSlipPdf(rd, 'Receipt ' + o.number + '.pdf') });
   acts.rc_void = async () => {
     const ok = await approve(`Void sale ${o.number} (${usd(o.total_usd)}). The money must be given back.`, true); if (!ok) return;
     o.status = 'void'; o.void_reason = ok.reason; o.void_by = ok.by; S.save('orders', o);

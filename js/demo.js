@@ -127,7 +127,7 @@ export function wipeDemoStore() {
 }
 // Leave: delete the demo storage and go back to the real app on this device.
 export function leaveDemo() {
-  try { localStorage.removeItem(DEMO_KEY); localStorage.removeItem('bd-demo-new'); localStorage.removeItem('bd-user'); } catch (e) {}
+  try { localStorage.removeItem(DEMO_KEY); localStorage.removeItem('bd-demo-new'); localStorage.removeItem('bd-user'); localStorage.setItem('bd-from-demo', '1'); } catch (e) {}
   const go = () => { location.href = location.pathname; };
   try { const r = indexedDB.deleteDatabase('laala-demo'); r.onsuccess = r.onerror = r.onblocked = go; } catch (e) { go(); }
 }

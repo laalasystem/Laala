@@ -10,6 +10,68 @@ export function printText(text, withLogo = true, big = false) {
   setTimeout(() => window.print(), 60);
 }
 
+// ---------- the receipt: big, bold and black ----------
+// Paper width for this device's printer: 80 mm (most) or 58 mm (small Bluetooth printers).
+export const paper = () => { try { return localStorage.getItem('bd-paper') === '58' ? '58' : '80'; } catch (e) { return '80'; } };
+export const setPaper = v => { try { localStorage.setItem('bd-paper', v === '58' ? '58' : '80'); } catch (e) {} };
+// d comes from M.receiptData.
+export function receiptHtml(d) {
+  const row = (k, v, cls = '') => `<div class="rp-row${cls}"><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
+  return `<div class="rp">
+    ${d.logo ? `<img class="rp-logo" src="${esc(d.logo)}" alt="">` : ''}
+    <div class="rp-name">${esc(d.name.toUpperCase())}</div>
+    ${d.tagline ? `<div class="rp-c">${esc(d.tagline)}</div>` : ''}${d.address ? `<div class="rp-c">${esc(d.address)}</div>` : ''}
+    ${d.contact ? `<div class="rp-c">${esc(d.contact)}</div>` : ''}${d.tin ? `<div class="rp-c">${esc(d.tin)}</div>` : ''}
+    <div class="rp-title">${esc(d.title)}${d.title === 'RECEIPT' ? ' ' + esc(d.number) : ''}</div>
+    ${d.title !== 'RECEIPT' ? `<div class="rp-c">No. ${esc(d.number)}</div>` : ''}<div class="rp-c">${esc(d.date)}</div>
+    ${d.meta.length ? `<div class="rp-sec">${d.meta.map(([k, v]) => row(k, v)).join('')}</div>` : ''}
+    <div class="rp-sec rp-items">${d.items.map(i => `<div class="rp-item"><div class="rp-row"><span><b>${i.qty} x</b> ${esc(i.name)}</span><b>${esc(i.amount)}</b></div>${i.qty !== 1 || i.note ? `<div class="rp-sub">${i.qty !== 1 ? esc(i.each) + ' each' : ''}${i.note ? (i.qty !== 1 ? ' · ' : '') + esc(i.note) : ''}</div>` : ''}</div>`).join('')}</div>
+    <div class="rp-sec">${d.sums.map(([k, v]) => row(k, v)).join('')}
+      <div class="rp-row rp-total"><span>TOTAL</span><b>${esc(d.total)}</b></div>
+      <div class="rp-row"><span>In ${esc(d.totalLocal.replace(/[\d,.-]/g, '').trim() || 'local money')}</span><b>${esc(d.totalLocal)}</b></div>
+      <div class="rp-row rp-small"><span>Rate</span><b>${esc(d.rate)}</b></div></div>
+    ${d.pays.length ? `<div class="rp-sec">${d.pays.map(([k, v, ref]) => row(k, v) + (ref ? `<div class="rp-sub">${esc(ref)}</div>` : '')).join('')}</div>` : ''}
+    ${d.how.length ? `<div class="rp-sec">${d.how.map(x => `<div class="rp-l">${esc(x)}</div>`).join('')}</div>` : ''}
+    ${d.extra.length ? `<div class="rp-sec">${d.extra.map(([k, v]) => row(k, v)).join('')}</div>` : ''}
+    ${d.footer || d.social ? `<div class="rp-sec rp-foot">${d.footer ? `<div>${esc(d.footer)}</div>` : ''}${d.social ? `<div>${esc(d.social)}</div>` : ''}</div>` : ''}
+  </div>`;
+}
+export function printReceipt(d) {
+  const p = $('#printarea');
+  p.className = 'rcp p' + paper();
+  p.innerHTML = receiptHtml(d);
+  setTimeout(() => window.print(), 60);
+}
+// Receipt-sized PDF of the same receipt (bold, black, 80 or 58 mm wide).
+export async function receiptSlipPdf(d, filename) {
+  await loadPdf();
+  const Wd = paper() === '58' ? 58 : 80, x0 = 4, x1 = Wd - 4, cw = x1 - x0;
+  const make = (H, draw) => { const P = plainPdf(new window.jspdf.jsPDF({ unit: 'mm', format: [Wd, H] })); P.setTextColor(0); P.setDrawColor(0); return P; };
+  const logo = d.logo ? await logoData(d.logo) : null, ratio = logo ? await imageRatio(logo) : 1;
+  const big = Wd === 58 ? 0.85 : 1;
+  const run = P => {
+    let y = 5;
+    const fs = (n, bold = true) => { P.setFont('helvetica', bold ? 'bold' : 'normal'); P.setFontSize(n * big); };
+    const center = (t, n, bold = true) => { fs(n, bold); for (const l of P.splitTextToSize(t, cw)) { P.text(l, Wd / 2, y + n * 0.3, { align: 'center' }); y += n * 0.42; } };
+    const row = (k, v, n = 10) => { fs(n); const vw = P.getTextWidth(v) + 2, ks = P.splitTextToSize(k, cw - vw); ks.forEach((l, i) => P.text(l, x0, y + n * 0.3 + i * n * 0.42)); P.text(v, x1, y + n * 0.3, { align: 'right' }); y += ks.length * n * 0.42 + 0.6; };
+    const sub = t => { fs(8.5, false); for (const l of P.splitTextToSize(t, cw - 4)) { P.text(l, x0 + 3, y + 2.6); y += 3.6; } };
+    const rule = () => { y += 1.2; P.setLineWidth(0.4); P.setLineDashPattern([1.2, 0.8], 0); P.line(x0, y, x1, y); P.setLineDashPattern([], 0); y += 2.4; };
+    if (logo) { try { const h = Math.min(20, (cw * 0.6) / ratio), w = h * ratio; P.addImage(logo, 'JPEG', Wd / 2 - w / 2, y, w, h); y += h + 2; } catch (e) {} }
+    center(d.name.toUpperCase(), 14); [d.tagline, d.address, d.contact, d.tin].filter(Boolean).forEach(t => center(t, 9));
+    rule(); center(d.title + (d.title === 'RECEIPT' ? ' ' + d.number : ''), 12); if (d.title !== 'RECEIPT') center('No. ' + d.number, 9); center(d.date, 9);
+    if (d.meta.length) { rule(); d.meta.forEach(([k, v]) => row(k, v, 9.5)); }
+    rule(); d.items.forEach(i => { row(i.qty + ' x ' + i.name, i.amount); if (i.qty !== 1 || i.note) sub([i.qty !== 1 ? i.each + ' each' : '', i.note].filter(Boolean).join(' · ')); });
+    rule(); d.sums.forEach(([k, v]) => row(k, v)); row('TOTAL', d.total, 15); row('', d.totalLocal, 11); row('Rate', d.rate, 9);
+    if (d.pays.length) { rule(); d.pays.forEach(([k, v, ref]) => { row(k, v); if (ref) sub(ref); }); }
+    if (d.how.length) { rule(); d.how.forEach(t => center(t, 9)); }
+    if (d.extra.length) { rule(); d.extra.forEach(([k, v]) => row(k, v, 9.5)); }
+    if (d.footer || d.social) { rule(); [d.footer, d.social].filter(Boolean).forEach(t => center(t, 10)); }
+    return y + 6;
+  };
+  const H = run(make(1000)), P = make(H); run(P);
+  await saveBlob(P.output('blob'), filename, 'application/pdf');
+}
+
 let jspdfP = null;
 export const loadPdf = () => window.jspdf ? Promise.resolve() : (jspdfP || (jspdfP = new Promise((res, rej) => {
   const s = document.createElement('script'); s.src = 'vendor/jspdf.umd.min.js'; s.onload = res; s.onerror = () => { jspdfP = null; rej(new Error('PDF maker did not load')); };

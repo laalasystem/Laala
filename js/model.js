@@ -18,7 +18,7 @@ export const roleList = () => Object.entries(ROLES).filter(([k]) => MOD.has('eve
 export const isEventsBrand = k => k === 'events' || k === 'bailey';
 const rgbOf = h => /^#[0-9a-f]{6}$/i.test(h || '') ? [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) : null;
 export function brand(key) {
-  const s = settings(), color = rgbOf(s.color) || [15, 27, 45];
+  const s = settings(), color = rgbOf(s.color) || [11, 110, 79];
   if (isEventsBrand(key)) {
     const b = { ...EVENTS_BRAND, ...(s.bailey || {}), ...(s.events_brand || {}) };
     for (const k of ['address', 'om', 'momo', 'bank', 'tin']) if (!b[k]) b[k] = s[k];
@@ -193,7 +193,7 @@ export function receiptText(order, lines, pays, opts = {}) {
   if (st.tin) o.push(c('TIN ' + st.tin));
   o.push(line, c(opts.bill ? 'BILL - NOT PAID' : order.status === 'void' ? '*** VOIDED ***' : 'RECEIPT ' + order.number));
   o.push(c(new Date(order.closed_at || Date.now()).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })));
-  if (order.table_label && order.place !== 'Counter') o.push('Table: ' + order.table_label);
+  if (order.table_label && order.place !== 'Counter' && order.table_label !== 'Counter') o.push('Table: ' + order.table_label);
   if (order.server_name) o.push('Server: ' + order.server_name);
   if (opts.cashier) o.push('Cashier: ' + opts.cashier);
   o.push(line);
@@ -226,5 +226,41 @@ export function receiptText(order, lines, pays, opts = {}) {
   o.push(line, c(st.footer || ''));
   if (st.social) o.push(c(st.social));
   return o.join('\n');
+}
+// The same receipt as parts, for the printed slip, the slip PDF and the receipt shown on screen
+// (big, bold and black; the WhatsApp text above stays plain).
+export function receiptData(order, lines, pays, opts = {}) {
+  const st = settings(), t = totals(order, lines, order.rate || rate());
+  const m = (v, cur) => (v < 0 ? '-' : '') + (cur === 'LRD' ? LOCAL.sym + Math.abs(Math.round(v)).toLocaleString('en-US') : '$' + Math.abs(Number(v)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const d = { logo: st.logo || '', name: bizName(), tagline: st.tagline || MOD.type().label, address: st.address || '',
+    contact: [st.phone ? 'Tel ' + st.phone : '', st.whatsapp ? 'WhatsApp ' + st.whatsapp : ''].filter(Boolean).join(' · '), tin: st.tin ? 'TIN ' + st.tin : '',
+    title: opts.bill ? 'BILL · NOT PAID' : order.status === 'void' ? 'VOIDED' : 'RECEIPT', number: order.number,
+    date: new Date(order.closed_at || Date.now()).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), meta: [], items: [], sums: [], pays: [], extra: [], how: [], footer: st.footer || '', social: st.social || '' };
+  if (order.table_label && order.place !== 'Counter' && order.table_label !== 'Counter') d.meta.push(['Table', order.table_label]);
+  if (order.server_name && order.server_name !== opts.cashier) d.meta.push(['Served by', order.server_name]);
+  if (opts.cashier) d.meta.push(['Cashier', opts.cashier]);
+  const cu = order.customer_id && S.get('customers', order.customer_id); if (cu) d.meta.push(['Customer', cu.name]);
+  for (const l of lines) if (!l.void) d.items.push({ qty: Number(l.qty), name: l.name, note: l.note || '', each: m(l.price, l.currency), amount: m(lineTotal(l), l.currency) });
+  if (t.disc || t.svc || t.tax) d.sums.push(['Subtotal', m(t.sub, 'USD')]);
+  if (t.disc) d.sums.push(['Discount ' + order.discount_pct + '%', '-' + m(t.disc, 'USD')]);
+  if (t.svc) d.sums.push(['Service ' + order.service_pct + '%', m(t.svc, 'USD')]);
+  if (t.tax) d.sums.push(['Tax ' + order.tax_pct + '%', m(t.tax, 'USD')]);
+  d.total = m(t.usd, 'USD'); d.totalLocal = m(t.lrd, 'LRD'); d.rate = LOCAL.sym + t.rate + ' = $1';
+  if (!opts.bill && pays && pays.length) for (const p of pays) {
+    if (p.amount < 0) { d.pays.push([p.method === 'Cash' ? 'Change given' : 'Change by ' + p.method, m(-p.amount, p.currency)]); continue; }
+    d.pays.push([p.method === 'Cash' ? (p.currency === 'LRD' ? 'Cash ' + LOCAL.sym : 'Cash US$') : p.method, m(p.amount, p.currency), p.ref ? 'Ref ' + p.ref : '']);
+    if (p.change) d.pays.push(['Cash given', m(p.tendered, p.currency)], ['Change', m(p.change, p.currency)]);
+  }
+  if (opts.bill) {
+    const W = country().w, lr = isLiberia();
+    if (st.om) d.how.push('Pay by ' + W[0] + ': merchant code ' + st.om + (lr ? ' (L$ *144*253#, US$ *144*164#)' : ''));
+    if (st.momo) d.how.push('Pay by ' + W[1] + ': merchant no. ' + st.momo + (lr ? ' (dial *156*3#)' : ''));
+  }
+  if (!opts.bill && cu && order.status === 'paid' && loyal().on) {
+    const mv = S.all('points_moves', x => x.order_id === order.id && !x.void);
+    const got = mv.filter(x => x.kind === 'earn').reduce((a, x) => a + Number(x.points), 0), used = -mv.filter(x => x.kind === 'use').reduce((a, x) => a + Number(x.points), 0);
+    if (used) d.extra.push(['Points used', String(used)]); d.extra.push(['Points earned', String(got)], ['Points now', String(pointsOf(cu))]);
+  }
+  return d;
 }
 export const pad2 = pad;

@@ -4,7 +4,7 @@ import * as M from '../model.js';
 import { $, esc, usd, lrd, money, nowIso, toast, ago } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, approve, ask } from '../ui.js';
 import { openPay, showReceipt, phoneFor } from './pay.js';
-import { printText, receiptPdf } from '../print.js';
+import { receiptHtml, printReceipt, receiptSlipPdf } from '../print.js';
 import { sendMenu } from '../send.js';
 import { receiptA4 } from '../pdfkit.js';
 import { billToInvoice } from './docs.js';
@@ -89,7 +89,7 @@ function ticketHtml() {
       <div class="tot big"><span>Total</span><span class="num">${t.onlyLrd ? lrd(t.lrd) : usd(t.usd)}</span></div>
       <div class="tot"><span></span><span class="num small">${t.onlyLrd ? usd(t.usd) : lrd(t.lrd)} at L$${t.rate}</span></div>` : ''}
       <div class="acts">${MOD.has('kitchen') || MOD.has('bar') ? `<button class="btn" data-act="od_send" ${unsent ? '' : 'disabled'}>Send${unsent ? ' (' + unsent + ')' : ''}</button>` : ''}
-      <button class="btn" data-act="od_bill" ${live ? '' : 'disabled'}>Bill</button>
+      <button class="btn" data-act="od_bill" ${live ? '' : 'disabled'}>Bill or quote</button>
       ${o && MOD.has('layaway') && A.user.role !== 'server' && !o.return_of ? `<button class="btn" data-act="od_keep" ${live ? '' : 'disabled'}>Keep it for me</button>` : ''}
       ${o && MOD.has('delivery') && !o.return_of ? `<button class="btn" data-act="od_deliver" ${live ? '' : 'disabled'}>Deliver</button>` : ''}
       ${o && MOD.has('wholesale') ? `<button class="btn${o.wholesale ? ' dark' : ''}" data-act="od_whole">Wholesale ${o.wholesale ? 'on' : 'off'}</button>` : ''}
@@ -257,12 +257,14 @@ acts.od_send = () => {
 
 acts.od_bill = () => {
   const o = order(); if (!o) return;
-  const txt = M.receiptText(o, M.orderLines(o.id), [], { bill: true });
-  openModal(`${mhead('Bill · ' + esc(o.table_label || o.number))}<pre class="rcpt">${esc(txt)}</pre>
-    <div class="row" style="margin-top:12px"><button class="btn" data-act="od_billprint">🖨 Print</button><button class="btn go" data-act="od_billshare">💬 WhatsApp / PDF</button></div>`);
-  acts.od_billprint = () => printText(txt);
-  acts.od_billshare = () => sendMenu({ title: 'Bill ' + o.number, phone: phoneFor(o), print: () => printText(txt),
-    message: `*${M.bizName()}* — your bill (not paid yet)\n\`\`\`\n${txt}\n\`\`\``, makePdf: () => receiptA4(o, { bill: true }), makePdfSlip: () => receiptPdf(txt, 'Bill ' + o.number + '.pdf') });
+  const txt = M.receiptText(o, M.orderLines(o.id), [], { bill: true }), rd = M.receiptData(o, M.orderLines(o.id), [], { bill: true });
+  openModal(`${mhead('Bill · ' + esc(o.table_label || o.number))}${receiptHtml(rd)}
+    <div class="rc-acts"><button class="btn go" data-act="od_billshare">WhatsApp bill</button><button class="btn" data-act="od_billprint">Print bill</button><button class="btn" data-act="od_billa4">A4 bill</button><button class="btn" data-act="od_quote">Quotation</button></div>`);
+  acts.od_billprint = () => printReceipt(rd);
+  acts.od_billa4 = () => receiptA4(o, { bill: true });
+  acts.od_quote = () => receiptA4(o, { quote: true });
+  acts.od_billshare = () => sendMenu({ title: 'Bill ' + o.number, phone: phoneFor(o), print: () => printReceipt(rd),
+    message: `*${M.bizName()}* — your bill (not paid yet)\n\`\`\`\n${txt}\n\`\`\``, makePdf: () => receiptA4(o, { bill: true }), makePdfSlip: () => receiptSlipPdf(rd, 'Bill ' + o.number + '.pdf') });
 };
 
 acts.od_pay = () => { const o = order(); if (o) { A.sheet = false; openPay(o.id); } };

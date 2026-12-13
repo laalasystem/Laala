@@ -12,7 +12,9 @@ import { COUNTRIES, countrySettings, applyCountry } from '../country.js';
 import { LANGS, setDeviceLang, current } from '../lang.js';
 import { DEMO_TYPES, startDemo } from '../demo.js';
 
-let step = 'signin', busy = '', err = '', note = '', email = '', agreed = false;
+let step = 'signin', busy = '', err = '', note = '', email = '', agreed = false, newBiz = { name: '', type: 'shop', phone: '' };
+// Just left the demo: open on "Create your login", ready to start their own business.
+try { if (localStorage.getItem('bd-from-demo')) { localStorage.removeItem('bd-from-demo'); step = 'signup'; note = 'Welcome! Create your login to start your own business. Your demo data was not kept.'; } } catch (e) {}
 const legal = `<a href="terms.html" target="_blank" rel="noopener">Terms of use</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy note</a>`;
 
 export function needsSetup() {
@@ -23,7 +25,7 @@ export function needsSetup() {
 export function vSetup() {
   if (S.meta.device && !S.all('staff').length) step = 'owner';
   // Laptop: the product on the left, the form on the right. Phone: logo on top, form below.
-  const STEPS = ['Sign in', 'Device', ...((S.meta.account || {}).role && S.meta.account.role !== 'owner' ? [] : ['Owner PIN'])], at = { signin: 0, signup: 0, terms: 0, device: 1, owner: 2 }[step] || 0;
+  const STEPS = ['Sign in', 'Device', ...((S.meta.account || {}).role && S.meta.account.role !== 'owner' ? [] : ['Owner PIN'])], at = { signin: 0, signup: 0, newbiz: 0, terms: 0, device: 1, owner: 2 }[step] || 0;
   const wrap = inner => `<div class="login su"><aside class="su-side">
       <div class="su-brand"><img src="img/logo.jpg" alt=""><span>${esc(APP.name)}</span></div>
       <h1 class="su-big">${esc(APP.slogan)}</h1>
@@ -43,7 +45,7 @@ export function vSetup() {
   if (step === 'signin' || step === 'signup') {
     const up = step === 'signup';
     return wrap(`<h2>${up ? 'Create your login' : 'Welcome. Sign in to set up this device'}</h2>
-    <p class="mut su-lead">${up ? 'Use the email your business was registered with. Choose a password only you know.' : 'Use your business owner login, or the staff devices login. You do this once on each phone, tablet or computer.'}</p>${offNote}${e}${n}
+    <p class="mut su-lead">${up ? 'New here? Create your login, then name your business and start your free trial. Already added by us? Use that email.' : 'Use your business owner login, or the staff devices login. You do this once on each phone, tablet or computer.'}</p>${offNote}${e}${n}
     <label class="f">Email<input id="su-email" type="email" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(email)}" autofocus></label>
     <label class="f">Password${up ? ' (at least 8 characters)' : ''}<span class="su-pw"><input id="su-pw" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" data-enter="${up ? 'su_signup' : 'su_signin'}">${eye('su-pw')}</span></label>
     ${up ? '<label class="f">Type the password again<input id="su-pw2" type="password" autocomplete="new-password" data-enter="su_signup"></label>' : ''}
@@ -53,6 +55,13 @@ export function vSetup() {
       <div class="chips" style="flex-wrap:wrap">${DEMO_TYPES.map(k => `<button class="chip" data-act="su_demo" data-v="${k}">${esc(MOD.TYPES[k].label)}</button>`).join('')}</div></details>`}
     <p class="small su-switch">${up ? 'Already have a login? <a href="#" data-act="su_mode" data-v="signin">Sign in</a>' : 'First time here? <a href="#" data-act="su_mode" data-v="signup">Create your login</a>'}</p>`);
   }
+  if (step === 'newbiz') return wrap(`<h2>Start your business</h2>
+    <p class="mut su-lead">Welcome! Tell us about your business. You get a <b>free trial</b>, with everything switched on. No payment needed now.</p>${e}
+    <label class="f">Business name<input id="su-bname" value="${esc(newBiz.name)}" placeholder="Kollie General Store" autofocus maxlength="80"></label>
+    <label class="f">Type of business<select id="su-btype">${Object.entries(MOD.TYPES).map(([k, v]) => `<option value="${k}" ${newBiz.type === k ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
+    <label class="f">Phone or WhatsApp<input id="su-bphone" type="tel" inputmode="tel" value="${esc(newBiz.phone)}" placeholder="0777 123 456" data-enter="su_newbiz" maxlength="30"></label>
+    <button class="btn pri block lg" data-act="su_newbiz">Start my free trial</button>
+    <p class="small su-switch">Signed in as ${esc(email)}. <a href="#" data-act="su_notme">Not you?</a></p>`);
   if (step === 'terms') return wrap(`<h2>Terms of use</h2>
     <p class="mut small" style="margin-top:0">Before you start, please read the ${legal}. They explain your licence, and that your records belong to you.</p>${e}
     <label class="small su-agree"><input id="su-terms" type="checkbox"> <span>I have read and accept the ${legal}.</span></label>
@@ -111,7 +120,7 @@ async function afterSignIn() {
   busy = 'Opening your business…'; render();
   let role = await Y.rpc('my_role');
   if (!role) role = await Y.rpc('join_business');
-  if (!role) { await Y.signOut(); throw new Error('This email is not linked to a business yet. Ask ' + APP.name + ' to add your business with this email.'); }
+  if (!role) { busy = ''; step = 'newbiz'; return render(); }   // a new person: they start their own business on the free trial
   await S.setMeta('account', { email, role });
   busy = 'Downloading the business data…'; render();
   await Y.firstPull(t => { busy = 'Downloading ' + t.replace('_', ' ') + '…'; render(); });
@@ -123,6 +132,17 @@ async function afterSignIn() {
   }
   step = 'device'; render();
 }
+
+acts.su_newbiz = async () => {
+  const p = { name: $('#su-bname').value.trim(), type: $('#su-btype').value, phone: $('#su-bphone').value.trim() };
+  if (p.name.length < 2) { err = 'Enter your business name.'; return render(); }
+  if (p.phone.replace(/\D/g, '').length < 7) { err = 'Enter a phone number we can reach you on.'; return render(); }
+  if (!navigator.onLine) { err = 'This needs internet.'; return render(); }
+  newBiz = p; err = ''; busy = 'Making your business…'; render();
+  try { await Y.rpc('start_my_business', { p }); await afterSignIn(); }
+  catch (e) { busy = ''; err = e.message || String(e); render(); }
+};
+acts.su_notme = async () => { try { await Y.signOut(); } catch (e) {} step = 'signin'; err = ''; note = ''; render(); };
 
 async function acceptTerms() {
   const at = await Y.rpc('accept_terms', { p_version: TERMS_VERSION });
