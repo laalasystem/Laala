@@ -42,7 +42,7 @@ function business() {
     <div class="logo-pick"><span class="lp-img" id="bs-logo-prev" style="${s.logo ? `background-image:url('${esc(s.logo)}')` : ''}">${s.logo ? '' : 'Logo'}</span>
       ${owner ? `<div><label class="btn sm" style="cursor:pointer">Choose logo<input id="bs-logo-file" type="file" accept="image/*" data-in="bs_logo" hidden></label>${s.logo ? ' <button class="btn sm ghost" data-act="bs_logo_rm">Remove</button>' : ''}<p class="mut small" style="margin:6px 0 0">A square picture works best.</p></div>` : ''}</div>
     <div class="col-pick"><span class="mut small" style="font-weight:700">Your colour</span><div class="chips" style="margin:6px 0 0">${BRAND_COLS.map(c => `<button class="swatch${(s.color || '').toLowerCase() === c ? ' on' : ''}" style="background:${c}" data-act="bs_col" data-v="${c}" aria-label="Colour ${c}" ${owner ? '' : 'disabled'}></button>`).join('')}
-      <label class="swatch any" title="Any colour" style="background:${esc(s.color || '#0F1B2D')}"><input id="bs-color" type="color" value="${esc(s.color || '#0F1B2D')}" data-in="bs_colin" ${owner ? '' : 'disabled'}></label></div>
+      <label class="swatch any" title="Any colour" style="background:${esc(s.color || '#0B6E4F')}"><input id="bs-color" type="color" value="${esc(s.color || '#0B6E4F')}" data-in="bs_colin" ${owner ? '' : 'disabled'}></label></div>
       <p class="mut small" style="margin:6px 0 0">Used on your gift cards. ${s.logo ? '' : 'When you add a logo, its colour is picked for you.'}</p></div>
     ${PROFILE.map(([h, rows]) => `<h3 style="margin:16px 0 8px">${h}</h3><div class="grid2">${rows.map(([k, l, ph]) => `<label class="f">${l}<input id="bs-${k}" value="${esc((k === 'name' ? M.bizName() : s[k]) ?? '')}" placeholder="${esc(ph || '')}" ${owner ? '' : 'disabled'}></label>`).join('')}</div>`).join('')}
     ${owner ? '<button class="btn pri" data-act="st_biz">Save business profile</button>' : ''}</div>
@@ -73,7 +73,7 @@ acts.st_biz = async () => {
 };
 // The logo is made small (256 px) so it stays light for slow internet and receipt printers.
 let logoDraft;
-const BRAND_COLS = ['#0f1b2d', '#0b7a55', '#b3261e', '#c98a1b', '#6d4fc2', '#2563a8', '#b4436c', '#1f1f1f'];
+const BRAND_COLS = ['#0b6e4f', '#0f1b2d', '#b3261e', '#c98a1b', '#6d4fc2', '#2563a8', '#b4436c', '#1f1f1f'];
 const pickCol = v => { const i = $('#bs-color'); if (i) { i.value = v; i.parentElement.style.background = v; } document.querySelectorAll('.swatch[data-v]').forEach(x => x.classList.toggle('on', x.dataset.v === v)); };
 acts.bs_col = el => pickCol(el.dataset.v);
 inputs.bs_colin = el => pickCol(el.value.toLowerCase());

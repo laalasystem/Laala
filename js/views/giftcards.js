@@ -191,12 +191,12 @@ acts.gs_go = () => {
 
 // ---------- one card ----------
 // ---------- the card's look: the business's own colour, logo and details ----------
-const hexRgb = h => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); const n = m ? parseInt(m[1], 16) : 0x0f1b2d; return [n >> 16, (n >> 8) & 255, n & 255]; };
+const hexRgb = h => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); const n = m ? parseInt(m[1], 16) : 0x0b6e4f; return [n >> 16, (n >> 8) & 255, n & 255]; };
 const rgbHex = c => '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
 const mix = (c, t, k) => c.map((v, i) => v + (t[i] - v) * k);
 // c1 = the business colour, c2 = a deeper shade for the gradient, ink = text that reads well on it
 export function cardLook() {
-  const st = M.settings(), c = hexRgb(st.color || '#0f1b2d');
+  const st = M.settings(), c = hexRgb(st.color || '#0b6e4f');
   const lum = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255, light = lum > 0.62;
   const c2 = mix(c, [0, 0, 0], light ? 0.18 : 0.45), c3 = mix(c, [255, 255, 255], 0.16);
   return { c, c2, c3, light, ink: light ? [20, 24, 32] : [255, 255, 255], sub: light ? [70, 76, 88] : [225, 232, 242], accent: light ? mix(c, [0, 0, 0], 0.55) : [255, 214, 120],

@@ -32,9 +32,9 @@ const keepLen = (s, n) => { try { const l = lens(); l[s.id] = { n, salt: s.pin_s
 
 // The business's own colour, with text that stays readable on it.
 function brandVars() {
-  const m = /^#?([0-9a-f]{6})$/i.exec(M.settings().color || ''), n = m ? parseInt(m[1], 16) : 0x0f1b2d;
+  const m = /^#?([0-9a-f]{6})$/i.exec(M.settings().color || ''), n = m ? parseInt(m[1], 16) : 0x0b6e4f;
   const r = n >> 16, g = (n >> 8) & 255, b = n & 255, lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-  return `--lb:#${n.toString(16).padStart(6, '0')};--lbink:${lum > 0.6 ? '#0F1B2D' : '#fff'};--lbsub:${lum > 0.6 ? 'rgba(15,27,45,.72)' : 'rgba(255,255,255,.78)'}`;
+  return `--lb:#${n.toString(16).padStart(6, '0')};--lbink:${lum > 0.6 ? '#14201B' : '#fff'};--lbsub:${lum > 0.6 ? 'rgba(20,32,27,.72)' : 'rgba(255,255,255,.78)'}`;
 }
 // Internet and saving, in plain words, so staff know they can keep working.
 function netChip() {
