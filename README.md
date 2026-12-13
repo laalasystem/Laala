@@ -1,6 +1,6 @@
 # LaaLa
 
-*LaaLa* means **trust** in the Kpelle language of Liberia.
+*LaaLa* means **trust** in the Kpelle language of Liberia. Slogan: **Run your business on trust.**
 
 A business management system for businesses in Liberia: restaurants, bars, lodges, hotels,
 shops, supermarkets and pharmacies. One system serves every client; each client sees only

@@ -1,8 +1,8 @@
 // Product name and the connection to the online database.
 // APP: the product name. LaaLa means "trust" in Kpelle. If it ever changes, also change index.html, manifest.json and the images in img/.
-export const APP = { name: 'LaaLa', short: 'LaaLa', support: '',
+export const APP = { name: 'LaaLa', short: 'LaaLa', slogan: 'Run your business on trust.', support: '',
   // Shown in the Terms of use and Privacy note. Fill these in before going live.
-  company: '', address: '', email: '' };
+  company: '', address: '', email: 'laala.system@gmail.com' };
 
 // Change this whenever terms.html or privacy.html change in a real way: every owner is asked to accept again.
 export const TERMS_VERSION = '2026-12';

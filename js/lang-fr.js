@@ -47,7 +47,7 @@ export const FR = {
   "PIN keypad": "Clavier du PIN", "Delete last number": "Effacer le dernier chiffre", "You can also type your PIN on the keyboard.": "Vous pouvez aussi taper votre PIN au clavier.",
   "Forgot PIN?": "PIN oublié ?", "Clock out & leave": "Fin de service et partir", "Wrong PIN. Try again.": "Mauvais PIN. Réessayez.",
   "Good morning 👋": "Bonjour 👋", "Good afternoon 👋": "Bon après-midi 👋", "Good evening 👋": "Bonsoir 👋",
-  "Run your business from one place.": "Gérez votre entreprise depuis un seul endroit.", "Keeps working with no internet": "Marche sans internet",
+  "Run your business on trust.": "Gérez votre entreprise en toute confiance.", "Keeps working with no internet": "Marche sans internet",
   "Sales are saved on the device and send by themselves later.": "Les ventes sont gardées sur l’appareil et s’envoient toutes seules plus tard.",
   "US$ and L$, cash and mobile money": "US$ et L$, espèces et mobile money", "Orange Money and MTN MoMo, on the same bill.": "Orange Money et MTN MoMo, sur la même addition.",
   "Your records are private": "Vos données sont privées", "Only your business sees them. Staff open the app with their own PIN.": "Seule votre entreprise les voit. Le personnel ouvre l’application avec son propre PIN.",

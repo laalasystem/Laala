@@ -26,7 +26,7 @@ export function vSetup() {
   const STEPS = ['Sign in', 'Device', ...((S.meta.account || {}).role && S.meta.account.role !== 'owner' ? [] : ['Owner PIN'])], at = { signin: 0, signup: 0, terms: 0, device: 1, owner: 2 }[step] || 0;
   const wrap = inner => `<div class="login su"><aside class="su-side">
       <div class="su-brand"><img src="img/logo.jpg" alt=""><span>${esc(APP.name)}</span></div>
-      <h1 class="su-big">Run your business from one place.</h1>
+      <h1 class="su-big">${esc(APP.slogan)}</h1>
       <ul class="su-why">
         <li><span aria-hidden="true">📶</span><div><b>Keeps working with no internet</b><br>Sales are saved on the device and send by themselves later.</div></li>
         <li><span aria-hidden="true">💵</span><div><b>US$ and L$, cash and mobile money</b><br>Orange Money and MTN MoMo, on the same bill.</div></li>
