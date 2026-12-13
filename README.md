@@ -9,7 +9,9 @@ its own data. The parts a client gets switch on by business type.
 - Works offline: every device keeps its own copy and uploads when the internet is back.
 - US$ and L$, with the day's exchange rate. Cash, Orange Money, MTN MoMo, card, bank, pay later.
 - Gift cards in US$ or L$ (Settings → Gift cards chooses how tills take them, so no card is spent twice offline).
-- Product owner console (`admin.html`): add clients, choose type and parts, plan, paid-until date.
+- LaaLa Console (`admin.html`): Home (to do today, money each month), clients and each client's page, payments, renewals,
+  resellers, plans and prices, support, team, who did what, settings. The owner can invite a team (Manager, Payments,
+  Support, Resellers, Viewer); the database checks each person's role (`database/parts/33-console-team.sql`).
 - Plans and add-ons: each plan (Starter, Business, Pro) includes a set of parts and a number of tills/phones;
   clients can buy add-ons on top (Licence page, paid by Orange Money / MTN MoMo, confirmed in the console).
   The product owner changes all of it in the console under Prices and rules. A free trial gets everything in Pro.

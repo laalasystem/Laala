@@ -10,3 +10,4 @@ The browser tests run the real app in Chrome against the real database rules
 (`tests/ui/server.mjs` imitates only Supabase's network layer). Screenshots go to `tests/ui/shots/`.
 4. Launch tools (mobile money check, missing stock, expiry discounts, NASSCORP, demo, resellers): `PGHOST=/tmp/pg PGPORT=5433 node tests/ui/launch.mjs`
 5. Customer pages (order, book a table, rooms, rewards club, feedback) show only the business's own name, logo and colour: `PGHOST=/tmp/pg PGPORT=5433 node tests/ui/public.mjs`
+6. The console (pages, team roles, who did what, phone layout): `PGHOST=/tmp/pg PGPORT=5433 node tests/ui/console.mjs`

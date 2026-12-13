@@ -436,6 +436,77 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
 select test.fails($$update businesses set reseller_id = null where id = my_business()$$, 'a client cannot change who brought them');
 reset role;
 
+-- ===== the console team: each person only does what their role allows =====
+reset role;
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000000b1', 'mary@team.test'),
+  ('00000000-0000-0000-0000-0000000000b2', 'james@team.test'),
+  ('00000000-0000-0000-0000-0000000000b3', 'sarah@team.test');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select test.ok(console_me()->>'role' = 'owner', 'Abel is the owner of the console team');
+select test.ok(admin_team_invite('{"email":"Mary@team.test","name":"Mary","role":"payments"}') is not null, 'Abel invites Mary to check payments');
+select test.ok(admin_team_invite('{"email":"james@team.test","name":"James","role":"support"}') is not null, 'Abel invites James for support');
+select test.ok(admin_team_invite('{"email":"sarah@team.test","name":"Sarah","role":"viewer","perms":{"clients":true,"prices":true}}') is not null, 'Abel invites Sarah to look, and lets her write notes too');
+select test.fails($$select admin_team_invite('{"email":"x@team.test","role":"owner"}')$$, 'nobody can be invited as a second owner');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000009';
+select test.ok(console_me() is null, 'a stranger who signs in to the console gets nothing');
+select test.fails($$select admin_list_clients()$$, 'a stranger cannot list clients');
+-- Mary: payments
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b1';
+select test.ok(console_me()->>'role' = 'payments', 'Mary joins the team on her first sign-in');
+select test.ok(not is_admin(), 'Mary is not the product owner');
+select test.ok(jsonb_array_length(admin_list_clients()) > 0, 'Mary can see the clients and their licences');
+select test.fails($$select admin_create_client('{"name":"Mary Shop","owner_email":"m@shop.test"}')$$, 'Mary cannot add a client');
+select test.fails($$select admin_update_client((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'), '{"licence_until":"2030-01-01"}')$$, 'Mary cannot move a paid-until date by hand');
+select test.fails($$select admin_save_platform('{}')$$, 'Mary cannot change prices');
+select test.fails($$select admin_team()$$, 'Mary cannot see or change the team');
+select test.fails($$select admin_delete_business((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'Mama Shop'), 'Mama Shop')$$, 'Mary cannot delete a business');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000011';
+select request_renewal('Starter', 'monthly', 'MTN MoMo', 'MP-TEAM-0001', '0886000000');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b1';
+select test.ok(admin_confirm_payment((select (p->>'id')::uuid from jsonb_array_elements(admin_list_payments()) p where p->>'ref' = 'MP-TEAM-0001')) is not null, 'Mary confirms a payment and the licence moves');
+-- James: support
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b2';
+select test.ok(console_me()->>'role' = 'support', 'James joins as support');
+select test.ok(admin_create_client('{"name":"James Bar","type":"bar","owner_email":"jb@bar.test"}') is not null, 'James adds a client on the free trial');
+select test.fails($$select admin_create_client('{"name":"Free Pro","owner_email":"fp@shop.test","plan":"Pro","licence_until":"2030-01-01"}')$$, 'James cannot add a client on a paid plan');
+select admin_update_client((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'James Bar'), '{"contact_phone":"0777000111"}');
+select test.ok((select c->>'contact_phone' from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'James Bar') = '0777000111', 'James can change a client''s phone');
+select test.fails($$select admin_update_client((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'James Bar'), '{"plan":"Pro"}')$$, 'James cannot change a plan');
+select test.fails($$select admin_update_client((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'James Bar'), '{"status":"suspended"}')$$, 'James cannot suspend a client');
+select test.fails($$select admin_set_addons((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'James Bar'), '{"watch":1}', '{"watch":1}')$$, 'James cannot give add-ons');
+select test.fails($$select admin_list_payments()$$, 'James cannot see money collected');
+select test.fails($$select admin_income()$$, 'James cannot see income by month');
+select admin_note_action('Sent a renewal reminder', (select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'James Bar'));
+select test.fails($$select admin_note_action('Deleted everything', null)$$, 'only known actions can be written in the log');
+select test.fails($$select * from console_log$$, 'nobody reads the log table directly');
+-- Sarah: viewer with one extra box
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b3';
+select test.ok(console_me()->'perms' ? 'clients' and not (console_me()->'perms' ? 'prices'), 'Sarah gets the extra box Abel ticked, but never an owner-only power');
+select admin_add_note((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'James Bar'), 'Wants training in January');
+select test.ok(jsonb_array_length(admin_client((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'James Bar'))->'notes') = 1, 'the note is kept on the client with who wrote it');
+select test.ok(jsonb_array_length(admin_list_payments()) > 0, 'a viewer sees money collected');
+select test.fails($$select admin_confirm_payment(gen_random_uuid())$$, 'a viewer cannot confirm payments');
+-- Abel sees who did what, and can remove people
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select test.ok(exists (select 1 from jsonb_array_elements(admin_log()) l where l->>'who' = 'Mary' and l->>'action' = 'Confirmed a payment' and l->>'detail' like '%MP-TEAM-0001%'), 'the log shows Mary confirmed the payment');
+select test.ok(exists (select 1 from jsonb_array_elements(admin_log()) l where l->>'who' = 'James' and l->>'action' = 'Added a client'), 'the log shows James added a client');
+select test.ok(admin_client((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'James Bar'))->>'reminded' is not null, 'the client page shows when a reminder was sent');
+select test.ok(jsonb_array_length(admin_income()) = 12, 'income by month covers 12 months');
+select test.ok(jsonb_array_length(admin_team()->'people') = 4, 'Abel sees all four people on the team');
+select test.fails($$select admin_team_remove('00000000-0000-0000-0000-00000000000a')$$, 'the owner cannot be removed');
+select admin_team_save('00000000-0000-0000-0000-0000000000b2', '{"role":"manager"}');
+select admin_team_remove('00000000-0000-0000-0000-0000000000b1');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b1';
+select test.fails($$select admin_list_clients()$$, 'once removed, Mary cannot open the console at all');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b2';
+select admin_update_client((select (c->>'id')::uuid from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'James Bar'), '{"plan":"Starter"}');
+select test.ok((select c->>'plan' from jsonb_array_elements(admin_list_clients()) c where c->>'name' = 'James Bar') = 'Starter', 'James, now a manager, can change a plan');
+select test.fails($$select admin_save_plans('{}', '[]')$$, 'a manager still cannot change prices');
+reset role;
+select test.ok(exists (select 1 from pg_proc where proname = 'admin_confirm_payment' and prosrc like '%admin_need(''payments''%'), 'console functions check the role, not only the team');
+
 -- ===== public pages (no login) only reach the business they name =====
 reset role;
 set role anon;
