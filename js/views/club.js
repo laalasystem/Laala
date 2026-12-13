@@ -157,7 +157,7 @@ function vMembers() {
     <div class="list">${L.map(c => { const v = visits(c), rw = rewardsOf(c), act = rw.filter(r => r.status === 'active' && r.valid_until >= today()); return `<button class="li" data-act="cl_member" data-id="${c.id}">
       <div class="grow"><b>${esc(c.name)}</b> ${c.consent === false ? '<span class="tag red">no messages</span>' : ''}${c.source === 'friend' ? ' <span class="tag blue">invited by a friend</span>' : ''}<br>
       <span class="mut small">${esc(c.phone || '')}${c.email ? ' · ' + esc(c.email) : ''} · joined ${esc((c.joined_at || '').slice(0, 10))}${c.birthday ? ' · 🎂 ' + fmtD(c.birthday) : ''} · ${v.length} visit(s) · ${M.pointsOf(c)} pts</span></div>
-      ${act.length ? `<span class="tag gold">${act.length} reward(s)</span>` : ''}</button>`; }).join('') || '<p class="empty">No members yet. Print the QR poster and put it on the tables and at the counter.</p>'}</div>`;
+      ${act.length ? `<span class="tag gold">${act.length} reward(s)</span>` : ''}</button>`; }).join('') || '<p class="empty">No members yet. Print the QR poster and put it ' + (M.servesFood() ? 'on the tables and ' : '') + 'at the counter.</p>'}</div>`;
 }
 inputs.cl_q = el => { q = el.value; render(); };
 acts.cl_csv = async () => {
@@ -307,7 +307,7 @@ function vSetup() {
   return `<div class="card" style="max-width:780px;margin-bottom:14px"><h2>Your sign-up link and QR code</h2>
       <div class="row" style="align-items:center;flex-wrap:wrap"><div id="cl-qr" style="flex:none;background:#fff;padding:8px;border-radius:12px;border:1px solid var(--line)">${qrSvg(url, 132)}</div>
       <div class="grow" style="min-width:220px"><p class="small" style="word-break:break-all;margin-top:0">${esc(url)}</p>
-      <div class="row" style="flex-wrap:wrap"><button class="btn sm" data-act="cl_copy">📋 Copy link</button><button class="btn sm" data-act="cl_poster">🖨 A4 poster</button><button class="btn sm" data-act="cl_tent">🖨 Table cards</button><a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener">👀 Open the page</a></div></div></div></div>
+      <div class="row" style="flex-wrap:wrap"><button class="btn sm" data-act="cl_copy">📋 Copy link</button><button class="btn sm" data-act="cl_poster">🖨 A4 poster</button>${M.servesFood() ? '<button class="btn sm" data-act="cl_tent">🖨 Table cards</button>' : '<button class="btn sm" data-act="cl_tent">🖨 Counter cards</button>'}<a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener">👀 Open the page</a></div></div></div></div>
     <div class="card" style="max-width:780px"><h2>How the club works</h2>${owner ? '' : '<div class="info">Only the owner login can change these settings.</div>'}
       <label class="f" style="display:flex;gap:10px;align-items:center;flex-direction:row;font-size:16px"><input type="checkbox" id="ck-enabled" ${k.enabled ? 'checked' : ''} ${owner ? '' : 'disabled'} style="width:24px;height:24px"> <b>Rewards Club is ON</b> (customers can join and you get daily messages to send)</label>
       <div class="grid2">${f('welcome_title', 'Welcome gift')}${f('welcome_value', 'Welcome gift worth up to (US$)', 'number')}${f('valid_days', 'Welcome gift valid for (days)', 'number', 'min="1" max="90"')}${f('reminder_days', '“We still owe you” reminder after (days)', 'number')}
@@ -317,7 +317,7 @@ function vSetup() {
       ${owner ? '<button class="btn pri" data-act="cl_save">Save</button>' : ''}
       <h3 style="margin-top:18px">The journey</h3><ol class="small" style="line-height:1.7;margin:0;padding-left:18px">
         <li><b>Scan & join</b> → welcome gift code on their phone + a welcome message from you.</li>
-        <li><b>After each visit</b> → thank-you + “rate us”. Happy guests are sent to Google reviews.</li>
+        <li><b>After each visit</b> → thank-you + “rate us”. Happy ${M.servesFood() ? "guests" : "customers"} are sent to Google reviews.</li>
         <li><b>Gift not used after ${k.reminder_days} days</b> → “we still owe you…”. Two days before any reward expires → last-chance reminder.</li>
         <li><b>After using the gift</b> → bring-a-friend link. When the friend uses their gift, you both get ${k.friend_pct}% off.</li>
         <li><b>A week before the birthday</b> → birthday treat code. <b>On the birthday</b> → reminder.</li>
@@ -371,7 +371,7 @@ acts.cl_poster = async () => {
 // Table cards: 4 per A4 page to cut and fold
 acts.cl_tent = async () => {
   const k = club(), url = joinUrl();
-  const P = await K.newDoc('main', 'Table cards', [], { subtitle: 'Cut along the lines · 4 cards' }), lk = P.lk;
+  const P = await K.newDoc('main', M.servesFood() ? 'Table cards' : 'Counter cards', [], { subtitle: 'Cut along the lines · 4 cards' }), lk = P.lk;
   P.deletePage(1); P.addPage();
   const cw = 105, ch = 148.5;
   for (let i = 0; i < 4; i++) {

@@ -98,7 +98,7 @@ export function vDash() {
       <div class="card"><small class="mut">Open bills now</small><div class="big num">${usd(openU)}</div><span class="mut small">${open.length} not paid yet</span></div>
       <div class="card"><small class="mut">Owed on invoices</small><div class="big num">${usd(owed)}</div><span class="mut small">catering & accounts</span></div>
       ${bcCard(D)}
-      <div class="card"><small class="mut">Now</small><div class="big num">${atWork.length} at work</div><span class="mut small">${inRooms.length}/${rooms.length} rooms taken${s.voided.length ? ' · ' + s.voided.length + ' voided sale(s)' : ''}</span></div></div>
+      <div class="card"><small class="mut">Now</small><div class="big num">${atWork.length} at work</div><span class="mut small">${MOD.has('rooms') ? inRooms.length + '/' + rooms.length + ' rooms taken' : ''}${s.voided.length ? ' · ' + s.voided.length + ' voided sale(s)' : ''}</span></div></div>
     <div class="grid2" style="gap:14px;margin-top:14px;align-items:start">
       <div class="card"><h2>Sales by area</h2>${bars(Object.entries(s.area).sort((a, b) => b[1] - a[1]), usd)}</div>
       <div class="card"><h2>${D.length > 1 ? 'Sales by day' : 'Sales by hour'}</h2>${D.length > 1 ? bars(s.perDay.map(([d, v]) => [d.slice(5), v]), usd) : bars(s.hours.map((v, h) => [String(h).padStart(2, '0') + ':00', v]).filter(x => x[1] > 0), usd)}</div>

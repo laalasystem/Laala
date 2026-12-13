@@ -95,15 +95,15 @@ function edit() {
     <label class="f">Email<input type="email" data-in="dc_f" data-k="customer.email" value="${esc(c.email || '')}"></label>
     <label class="f">Address<input data-in="dc_f" data-k="customer.address" value="${esc(c.address || '')}"></label>
     <label class="f">Customer TIN (tax number, if they have one)<input data-in="dc_f" data-k="customer.tin" id="dc-tin" value="${esc(c.tin || '')}"></label></div>
-    <h3>Event (for catering)</h3><div class="grid2">
+    ${M.servesFood() || MOD.has('events') || MOD.has('rentals') || e.name ? `<h3>Event (for catering)</h3><div class="grid2">
     <label class="f">Event<input data-in="dc_f" data-k="event.name" value="${esc(e.name || '')}" placeholder="Wedding, workshop, birthday…"></label>
     <label class="f">Event date<input type="date" data-in="dc_f" data-k="event.date" value="${esc(e.date || '')}"></label>
     <label class="f">Place<input data-in="dc_f" data-k="event.place" value="${esc(e.place || '')}"></label>
-    <label class="f">Number of guests<input type="number" data-in="dc_f" data-k="event.guests" value="${esc(e.guests || '')}"></label></div>
+    <label class="f">Number of guests<input type="number" data-in="dc_f" data-k="event.guests" value="${esc(e.guests || '')}"></label></div>` : ''}
     <h3>Items</h3>
     <div class="chips" style="margin-bottom:10px"><button class="chip${D.currency === 'USD' ? ' on' : ''}" data-act="dc_cur" data-v="USD">Prices in US$</button><button class="chip${D.currency === 'LRD' ? ' on' : ''}" data-act="dc_cur" data-v="LRD">Prices in L$</button></div>
     <div id="dc-lines">${linesHtml()}</div>
-    <div class="row" style="margin:8px 0 14px;flex-wrap:wrap"><button class="btn sm" data-act="dc_line">+ Add line</button><button class="btn sm" data-act="dc_menu">+ From the menu</button></div>
+    <div class="row" style="margin:8px 0 14px;flex-wrap:wrap"><button class="btn sm" data-act="dc_line">+ Add line</button><button class="btn sm" data-act="dc_menu">+ From ${M.servesFood() ? 'the menu' : 'your products'}</button></div>
     <div class="grid2">
     <label class="f">Discount %<input type="number" data-in="dc_f" data-k="discount_pct" value="${D.discount_pct}"></label>
     <label class="f">Service charge %<input type="number" data-in="dc_f" data-k="service_pct" value="${D.service_pct}"></label>
@@ -112,7 +112,7 @@ function edit() {
     <label class="f">Date<input type="date" data-in="dc_f" data-k="doc_date" value="${esc(D.doc_date)}"></label>
     ${D.type === 'quote' ? `<label class="f">Valid until<input type="date" data-in="dc_f" data-k="valid_until" value="${esc(D.valid_until || '')}"></label>` : `<label class="f">Payment due<input type="date" data-in="dc_f" data-k="due_date" value="${esc(D.due_date || '')}"></label>`}
     </div>
-    <label class="f">Notes (menu details, setup, etc.)<textarea rows="2" data-in="dc_f" data-k="notes">${esc(D.notes || '')}</textarea></label>
+    <label class="f">Notes${M.servesFood() ? ' (menu details, setup, etc.)' : ' (delivery, sizes, colours, etc.)'}<textarea rows="2" data-in="dc_f" data-k="notes">${esc(D.notes || '')}</textarea></label>
     <label class="f">Terms<textarea rows="2" data-in="dc_f" data-k="terms">${esc(D.terms || '')}</textarea></label>
     <div class="due" id="dc-tot">${totHtml(t)}</div>
     <button class="btn pri block lg" data-act="dc_save">Save</button>`, { wide: true });

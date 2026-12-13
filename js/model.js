@@ -12,7 +12,8 @@ export const isEventsUnit = u => u === 'events' || u === 'Bailey Caters';   // s
 export const unitName = u => isEventsUnit(u) ? brand('events').name : bizName();
 export const isEventRole = r => r === 'event' || r === 'event_lead';
 // Roles offered when adding staff (event roles only when the events part is on).
-export const roleList = () => Object.entries(ROLES).filter(([k]) => MOD.has('events') || !isEventRole(k));
+// Server, Kitchen and Bar roles only for businesses that serve food or drinks.
+export const roleList = () => Object.entries(ROLES).filter(([k]) => (MOD.has('events') || !isEventRole(k)) && (k !== 'server' || MOD.servesFood()) && (k !== 'kitchen' || MOD.has('kitchen')) && (k !== 'bar' || MOD.has('bar')));
 // Who issues documents: the business itself ('main'), or its events/catering brand ('events').
 // Records made before December 2026 may still say 'cg' / 'bailey' for these two: isEventsBrand reads both.
 export const isEventsBrand = k => k === 'events' || k === 'bailey';
@@ -31,6 +32,8 @@ export const EVENTS_BRAND = { name: 'Events & Catering', tagline: 'Events · Cat
   terms_quote: 'Prices valid until the date above. A deposit confirms your event date.', terms_proforma: 'Please pay the deposit to confirm the booking. The balance is due before the event.' };
 // Groups on the selling screen and places for tables depend on the business type.
 export const areas = () => MOD.areas();
+export const servesFood = () => MOD.servesFood();
+export const itemsWord = () => MOD.itemsWord();
 export const places = () => [MOD.has('tables') ? (MOD.typeKey() === 'bar' ? 'Bar' : 'Restaurant') : 'Shop', ...(MOD.has('bar') && MOD.typeKey() !== 'bar' ? ['Bar'] : []), ...(MOD.has('rooms') ? ['Lodge'] : [])];
 // The first screen after signing in: tables for restaurants and bars, the till for everyone else.
 export const home = () => MOD.has('tables') ? 'tables' : 'sell';
