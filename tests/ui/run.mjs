@@ -1404,7 +1404,7 @@ try {
   await G.click('.chip:has-text("Exact")');
   await G.waitForSelector('#modal .paid');
   await G.click('#modal summary');
-  const grc = await G.textContent('#modal pre.rcpt');
+  const grc = await G.textContent('#modal .rp');
   ok(grc.includes('Gift card') && grc.includes('left $0.00') && !grc.includes(code1), 'the receipt shows the gift card (last 4 only) and what is left on it');
   ok((await G.textContent('#modal .paid')).includes('Gift card'), 'the paid screen says Gift card, not Pay later');
   await G.setViewportSize({ width: 390, height: 844 }); await G.waitForTimeout(500); await G.evaluate(() => document.getElementById('toast')?.classList.remove('show')); await G.waitForTimeout(300); await shot(G, 'gc-3-paid-with-card'); await G.setViewportSize({ width: 1280, height: 800 }); await G.waitForTimeout(200);
@@ -1525,8 +1525,8 @@ try {
   await G.fill('#py-cust', 'Musu Kollie · 0777 555 111'); await G.click('[data-act=py_link]'); await G.waitForSelector('#py-pts');
   ok((await G.textContent('#py-pts')).includes('0 points'), 'a new customer is linked at the till by name and phone');
   await G.click('.chip:has-text("Exact")'); await G.waitForSelector('#modal .paid'); await G.click('#modal summary');
-  const r1 = await G.textContent('#modal pre.rcpt');
-  ok(/Points earned\s+40/.test(r1) && /Points now\s+40/.test(r1), 'the receipt shows 40 points earned and 40 points now');
+  const r1 = await G.textContent('#modal .rp');
+  ok(/Points earned\s*40/.test(r1) && /Points now\s*40/.test(r1), 'the receipt shows 40 points earned and 40 points now');
   await G.click('#modal button:has-text("New sale")');
   // sale 2: the L$1,500 head tie, part paid with points
   await G.click('.it:has-text("Head tie")'); await G.click('[data-act=od_pay]'); await G.waitForSelector('#py-amt');
@@ -1536,9 +1536,9 @@ try {
   ok((await G.textContent('#modal .due')).includes('1,420'), 'the points pay L$80: L$1,420 still to pay');
   await phoneShot(G, 'nw-4-till-points');
   await G.click('.chip:has-text("Exact")'); await G.waitForSelector('#modal .paid'); await G.click('#modal summary');
-  const r2 = await G.textContent('#modal pre.rcpt'), rate2 = await local(G, async () => (await import('/js/model.js')).rate());
+  const r2 = await G.textContent('#modal .rp'), rate2 = await local(G, async () => (await import('/js/model.js')).rate());
   const earn2 = Math.floor(1420 / rate2 + 1e-9);
-  ok(/Points used\s+40/.test(r2) && new RegExp('Points earned\\s+' + earn2).test(r2) && new RegExp('Points now\\s+' + earn2 + '\\b').test(r2), `the receipt shows 40 points used, ${earn2} earned on the L$1,420 paid in money, ${earn2} now`);
+  ok(/Points used\s*40/.test(r2) && new RegExp('Points earned\\s*' + earn2).test(r2) && new RegExp('Points now\\s*' + earn2 + '\\b').test(r2), `the receipt shows 40 points used, ${earn2} earned on the L$1,420 paid in money, ${earn2} now`);
   await phoneShot(G, 'nw-5-receipt-points');
   await G.click('#modal button:has-text("New sale")');
   await synced(G);
@@ -1659,7 +1659,7 @@ try {
   ok((await G.textContent('#py-give')).includes('L$500') && (await G.locator('#modal .due').last().textContent()).includes('by Orange Money'), 'no small notes in the drawer: the L$500 change is sent by Orange Money');
   await phoneShot(G, 'mx-4-change-by-orange');
   await G.click('[data-act=py_chok]'); await G.waitForSelector('#modal .paid'); await G.click('#modal summary');
-  ok(/Change by Orange Money\s+L\$500/.test(await G.textContent('#modal pre.rcpt')), 'the receipt says "Change by Orange Money L$500"');
+  ok(/Change by Orange Money\s*L\$500/.test(await G.textContent('#modal .rp')), 'the receipt says "Change by Orange Money L$500"');
   const noC = await lastNo(); await G.click('#modal button:has-text("New sale")');
   await G.context().setOffline(false); await G.evaluate(() => window.dispatchEvent(new Event('online'))); await synced(G);
   const pC = await payRows(noC);
@@ -2055,8 +2055,14 @@ try {
   await st.click('text=Create your login');
   await st.fill('#su-email', 'someone@random.test'); await st.fill('#su-pw', 'random-pass-1'); await st.fill('#su-pw2', 'random-pass-1');
   await st.check('#su-terms'); await st.click('[data-act=su_signup]');
-  await st.waitForSelector('.warnbox');
-  ok((await st.textContent('.warnbox')).includes('not linked to a business'), 'a stranger who signs up gets nothing and is told to ask the supplier');
+  await st.waitForSelector('#su-bname');
+  ok((await st.textContent('.su-card')).includes('free trial'), 'a new person who signs up is asked to start their own business on the free trial');
+  await st.click('[data-act=su_newbiz]'); await st.waitForSelector('.warnbox');
+  ok((await st.textContent('.warnbox')).includes('business name'), 'the business name is needed');
+  await st.fill('#su-bname', 'Stranger Shop'); await st.selectOption('#su-btype', 'pharmacy'); await st.fill('#su-bphone', '0777 555 123'); await st.click('[data-act=su_newbiz]');
+  await st.waitForSelector('#su-dev, #su-terms', { timeout: 20000 });
+  const sb = await db(`select plan, type, source, status, licence_until - current_date as days, (select count(*)::int from members m where m.business_id = b.id and m.role = 'owner') as owners from businesses b where name = 'Stranger Shop'`);
+  ok(sb.length === 1 && sb[0].plan === 'Trial' && sb[0].type === 'pharmacy' && sb[0].source === 'self' && sb[0].status === 'active' && sb[0].days > 0 && sb[0].owners === 1, `self sign-up makes a pharmacy on the free trial (${sb[0] && sb[0].days} days), with them as owner`);
 
   // a stranger cannot open the console
   const { page: st2 } = await newPage('stranger-console');

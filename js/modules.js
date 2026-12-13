@@ -48,21 +48,21 @@ export const MODULES = {
 // What each business type starts with. "areas" are the groups on the selling screen.
 export const TYPES = {
   restaurant:  { label: 'Restaurant', word: 'Menu', areas: ['Food', 'Drinks'], modules: ['tables', 'kitchen', 'bar', 'online', 'invoices', 'rewards', 'credit', 'giftcards', 'points'] },
-  bar:         { label: 'Bar', word: 'Menu', areas: ['Drinks', 'Food'], modules: ['tables', 'bar', 'tabs', 'empties', 'nightcount', 'gate', 'happyhour', 'rewards', 'credit', 'giftcards', 'points'] },
+  bar:         { label: 'Bar', word: 'Menu', areas: ['Drinks', 'Food'], modules: ['tables', 'bar', 'tabs', 'empties', 'nightcount', 'gate', 'happyhour', 'rewards', 'credit', 'giftcards', 'points', 'invoices'] },
   lodge:       { label: 'Lodge or guest house', word: 'Price list', areas: ['Rooms', 'Food', 'Drinks'], modules: ['rooms', 'credit', 'invoices', 'giftcards', 'points'] },
   hotel:       { label: 'Hotel', word: 'Price list', areas: ['Rooms', 'Food', 'Drinks'], modules: ['rooms', 'tables', 'kitchen', 'bar', 'online', 'invoices', 'rewards', 'credit', 'giftcards', 'points'] },
   shop:        { label: 'Shop or store', word: 'Products', areas: ['Products'], modules: ['barcode', 'expiry', 'cartons', 'credit', 'invoices', 'giftcards', 'points'] },
-  supermarket: { label: 'Supermarket or wholesale', word: 'Products', areas: ['Products'], modules: ['barcode', 'expiry', 'cartons', 'wholesale', 'credit', 'rewards', 'giftcards', 'points'] },
-  pharmacy:    { label: 'Pharmacy', word: 'Products', areas: ['Products'], modules: ['barcode', 'expiry', 'rx', 'insurance', 'credit', 'giftcards', 'points'] },
-  salon:       { label: 'Salon or barber shop', word: 'Services', areas: ['Services', 'Products'], modules: ['appointments', 'commission', 'credit', 'rewards', 'giftcards', 'points'] },
-  phoneshop:   { label: 'Phone shop', word: 'Products', areas: ['Products'], modules: ['barcode', 'serials', 'repairs', 'credit', 'giftcards', 'points'] },
+  supermarket: { label: 'Supermarket or wholesale', word: 'Products', areas: ['Products'], modules: ['barcode', 'expiry', 'cartons', 'wholesale', 'credit', 'rewards', 'giftcards', 'points', 'invoices'] },
+  pharmacy:    { label: 'Pharmacy', word: 'Products', areas: ['Products'], modules: ['barcode', 'expiry', 'rx', 'insurance', 'credit', 'giftcards', 'points', 'invoices'] },
+  salon:       { label: 'Salon or barber shop', word: 'Services', areas: ['Services', 'Products'], modules: ['appointments', 'commission', 'credit', 'rewards', 'giftcards', 'points', 'invoices'] },
+  phoneshop:   { label: 'Phone shop', word: 'Products', areas: ['Products'], modules: ['barcode', 'serials', 'repairs', 'credit', 'giftcards', 'points', 'invoices'] },
   momo:        { label: 'Mobile money agent', word: 'Products', areas: ['Products'], modules: ['agent', 'barcode', 'credit'] },
   hardware:    { label: 'Hardware or building materials', word: 'Products', areas: ['Products'], modules: ['barcode', 'cartons', 'measure', 'delivery', 'invoices', 'wholesale', 'credit', 'giftcards', 'points'] },
-  bakery:      { label: 'Bakery', word: 'Products', areas: ['Products'], modules: ['production', 'distributors', 'wholesale', 'credit', 'barcode', 'giftcards', 'points'] },
-  water:       { label: 'Water factory (sachet and bottled)', word: 'Products', areas: ['Products'], modules: ['production', 'distributors', 'wholesale', 'cartons', 'credit'] },
+  bakery:      { label: 'Bakery', word: 'Products', areas: ['Products'], modules: ['production', 'distributors', 'wholesale', 'credit', 'barcode', 'giftcards', 'points', 'invoices'] },
+  water:       { label: 'Water factory (sachet and bottled)', word: 'Products', areas: ['Products'], modules: ['production', 'distributors', 'wholesale', 'cartons', 'credit', 'invoices'] },
   hall:        { label: 'Hall, chair and tent rental', word: 'Products', areas: ['Products'], modules: ['rentals', 'invoices', 'credit'] },
   church:      { label: 'Church or ministry', word: 'Products', areas: ['Products'], modules: ['church'] },
-  boutique:    { label: 'Clothing store or boutique', word: 'Products', areas: ['Products'], modules: ['barcode', 'variants', 'layaway', 'tailoring', 'credit', 'rewards', 'giftcards', 'points'] },
+  boutique:    { label: 'Clothing store or boutique', word: 'Products', areas: ['Products'], modules: ['barcode', 'variants', 'layaway', 'tailoring', 'credit', 'rewards', 'giftcards', 'points', 'invoices'] },
 };
 // Every type has Books and taxes (it is a part so plans can include it or not).
 // Every type has Owner watch too (Business and Pro plans, or an add-on).

@@ -3,7 +3,7 @@
 import * as S from '../store.js';
 import * as M from '../model.js';
 import * as MOD from '../modules.js';
-import { esc, usd, lrd, dayKey } from '../util.js';
+import { esc, usd, lrd, dayKey, icon } from '../util.js';
 import { A, acts, render } from '../ui.js';
 import { summary } from './dash.js';
 import { dayMoney, closeDay } from './money.js';
@@ -76,6 +76,14 @@ export function alerts() {
   return out;
 }
 
+const RANK = { bad: 0, warn: 1, info: 2 };
+// The owner's most used jobs, one tap from the first screen.
+function quick() {
+  const q = [[M.home(), 'New sale', 'orders']];
+  if (MOD.has('invoices')) q.push(['docs', 'Quote or invoice', 'docs']);
+  q.push(['stock', 'Stock', 'stock'], ['money', 'Money', 'money'], ['customers', 'Customers', 'customers'], ['dash', 'Reports', 'dash']);
+  return q;
+}
 const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 
 export function vToday() {
@@ -94,6 +102,7 @@ export function vToday() {
   const first = String(A.user.name || '').split(' ')[0];
   return `<div class="today">
     <div class="hello"><div><span class="mut small">${esc(new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))}</span><h1>${greet()}, ${esc(first)}</h1></div></div>
+    <nav class="td-quick" aria-label="Quick actions">${quick().map(([v, l, ic, tab]) => `<button class="td-q" data-act="sh_nav" data-v="${v}"${tab ? ` data-tab="${tab}"` : ''}><span class="td-qi">${icon(ic)}</span><span>${l}</span></button>`).join('')}</nav>
     ${cheerCard()}
     ${mineCard()}
     <div class="td-grid">
@@ -120,7 +129,10 @@ export function vToday() {
     </div>
     </div>
     <div class="td-row" style="margin:22px 2px 10px"><h2>Needs your eye</h2><span class="mut small">${al.length} alert${al.length === 1 ? '' : 's'}</span></div>
-    <div class="list">${al.map(a => `<button class="li alert ${a.kind}" data-act="sh_nav" data-v="${a.go}"${a.tab ? ` data-tab="${a.tab}"` : ''}><span class="ai">!</span><div class="grow"><b>${esc(a.title)}</b><br><span class="mut small">${esc(a.body)}</span></div></button>`).join('') || '<div class="li"><span class="ai ok">✓</span><div class="grow"><b>All good</b><br><span class="mut small">Nothing needs you right now.</span></div></div>'}</div>
+    ${(() => { const one = a => `<button class="li alert ${a.kind}" data-act="sh_nav" data-v="${a.go}"${a.tab ? ` data-tab="${a.tab}"` : ''}><span class="ai">!</span><div class="grow"><b>${esc(a.title)}</b><br><span class="mut small">${esc(a.body)}</span></div><span class="td-go" aria-hidden="true">›</span></button>`;
+      const sorted = [...al].sort((a, b) => RANK[a.kind] - RANK[b.kind]), top = sorted.slice(0, 4), rest = sorted.slice(4);
+      return `<div class="list td-alerts">${top.map(one).join('') || '<div class="li"><span class="ai ok">✓</span><div class="grow"><b>All good</b><br><span class="mut small">Nothing needs you right now.</span></div></div>'}</div>
+      ${rest.length ? `<details class="td-more"><summary>Show ${rest.length} more</summary><div class="list td-alerts">${rest.map(one).join('')}</div></details>` : ''}`; })()}
     ${closed ? `<div class="info" style="margin-top:16px">✓ Today was closed by ${esc(closed.closed_by || '')}. <button class="btn sm" data-act="td_report">Send the report again</button></div>`
       : `<button class="btn dark lg block" style="margin-top:18px" data-act="td_close">Close the day and send report</button>`}
     ${helpBtn('btn ghost block') ? `<div style="margin-top:12px">${helpBtn('btn ghost block')}</div>` : ''}

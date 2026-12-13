@@ -517,4 +517,23 @@ select test.fails($$select admin_list_clients()$$, 'a visitor with no login cann
 reset role;
 select test.ok(not exists (select 1 from pg_tables where schemaname = 'public' and not rowsecurity),
   'every table has row security switched on (so new Supabase default permissions cannot leak data)');
+
+-- ===== self sign-up (part 34) =====
+reset role;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-5e1f00000001', 'newbie@self.test'), ('00000000-0000-0000-0000-5e1f00000002', 'other@self.test');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-5e1f00000001';
+select test.fails($$select start_my_business('{"name":"","type":"shop","phone":"0777123456"}')$$, 'self sign-up needs a business name');
+select test.fails($$select start_my_business('{"name":"Newbie Shop","type":"spaceship","phone":"0777123456"}')$$, 'self sign-up refuses an unknown type');
+select test.fails($$select start_my_business('{"name":"Newbie Shop","type":"shop","phone":"12"}')$$, 'self sign-up needs a real phone number');
+select test.ok(start_my_business('{"name":"Newbie Shop","type":"salon","phone":"0777 123 456"}') = 'owner', 'a new person starts their own business and is its owner');
+select test.ok((select plan = 'Trial' and type = 'salon' and source = 'self' and status = 'active' and licence_until > current_date from businesses) , 'it starts on the free trial, marked as a self sign-up');
+select test.ok(start_my_business('{"name":"Second","type":"shop","phone":"0777123456"}') = 'owner' and (select count(*) from businesses) = 1, 'asking again does not make a second business');
+select test.fails($$update businesses set plan = 'Pro', licence_until = current_date + 900$$, 'the new owner cannot give themselves a paid plan');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-5e1f00000002';
+select test.fails($$select admin_client_sources()$$, 'a client cannot see the console''s sign-up list');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select test.fails($$select start_my_business('{"name":"Abel Shop","type":"shop","phone":"0777123456"}')$$, 'the console login cannot be used for a business');
+reset role;
+select test.ok((select count(*) from businesses where name = 'Second') = 0, 'only one business was made');
 select 'ALL DATABASE TESTS PASSED' as result;
