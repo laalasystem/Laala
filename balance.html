@@ -7,23 +7,23 @@
 <meta name="description" content="See what is left on your gift card.">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#0F1B2D">
+<meta name="theme-color" content="#0B6E4F">
 <link rel="icon" href="img/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-  :root{--ink:#0F1B2D;--mut:#5B6472;--line:#E6E2DA;--bg:#F4F2ED;--pay:#0B7A55;--bad:#B3261E;--c:#0F1B2D}
+  :root{--ink:#14201B;--mut:#56655D;--line:#E3DCCB;--bg:#F7F1E3;--pay:#0B6E4F;--bad:#B3261E;--c:#0B6E4F}
   *{box-sizing:border-box}html,body{margin:0}
   body{font-family:Inter,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);min-height:100dvh}
   .hero{background:radial-gradient(700px 420px at 25% -10%,color-mix(in srgb,var(--c) 70%,#fff) 0%,var(--c) 55%,color-mix(in srgb,var(--c) 70%,#000) 100%);color:#fff;padding:30px 20px 74px;text-align:center}
-  .logo{width:76px;height:76px;border-radius:20px;background:#fff;display:inline-grid;place-items:center;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.3);font:700 28px "Space Grotesk",sans-serif;color:var(--c)}
+  .logo{width:76px;height:76px;border-radius:20px;background:#fff;display:inline-grid;place-items:center;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.3);font:700 28px "Bricolage Grotesque",sans-serif;color:var(--c)}
   .logo img{width:100%;height:100%;object-fit:contain}
-  .name{font:700 22px "Space Grotesk",sans-serif;margin:14px 0 2px}
+  .name{font:700 22px "Bricolage Grotesque",sans-serif;margin:14px 0 2px}
   h1{font:600 15px Inter,sans-serif;margin:0;opacity:.85;letter-spacing:.02em}
   main{max-width:480px;margin:-50px auto 0;padding:0 14px 40px}
-  .card{background:#fff;border-radius:22px;box-shadow:0 16px 50px rgba(15,27,45,.14);padding:22px 20px}
+  .card{background:#fff;border-radius:22px;box-shadow:0 16px 50px rgba(7,59,44,.14);padding:22px 20px}
   label{display:block;font-weight:700;font-size:14px;margin:0 0 6px}
-  input{width:100%;font:600 22px "Space Grotesk",monospace;letter-spacing:.12em;text-transform:uppercase;text-align:center;padding:14px;border:1.5px solid #D6D0C6;border-radius:14px;outline:0;color:var(--ink)}
+  input{width:100%;font:600 22px "Bricolage Grotesque",monospace;letter-spacing:.12em;text-transform:uppercase;text-align:center;padding:14px;border:1.5px solid #D6D0C6;border-radius:14px;outline:0;color:var(--ink)}
   input:focus{border-color:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 18%,transparent)}
   .hint{color:var(--mut);font-size:13px;margin:8px 2px 16px;line-height:1.45}
   button{font:inherit;cursor:pointer}
@@ -32,7 +32,7 @@
   .err{color:var(--bad);font-weight:700;min-height:20px;margin:12px 0 0;text-align:center}
   .res{margin-top:18px;border-radius:18px;padding:20px;text-align:center;background:linear-gradient(150deg,var(--c),color-mix(in srgb,var(--c) 70%,#000));color:#fff}
   .res small{opacity:.8;font-weight:600;letter-spacing:.08em;text-transform:uppercase;font-size:12px}
-  .left{font:700 44px "Space Grotesk",sans-serif;margin:4px 0 2px}
+  .left{font:700 44px "Bricolage Grotesque",sans-serif;margin:4px 0 2px}
   .of{opacity:.85;font-size:14px}
   .tag{display:inline-block;margin-top:12px;padding:6px 12px;border-radius:99px;font-weight:800;font-size:13px;background:rgba(255,255,255,.16)}
   .tag.bad{background:#fff;color:var(--bad)}

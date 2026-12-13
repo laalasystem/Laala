@@ -1,6 +1,6 @@
 // The customer pages (order, book a table, rooms, rewards club, feedback) wear the business's own
 // name, logo and colour, never the product's. d = { name, logo, color } from the database.
-const DEF = '#0F1B2D';
+const DEF = '#0B6E4F';
 const lightColour = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255); return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55; };
 export const initials = name => String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
 export function brandPage(d) {

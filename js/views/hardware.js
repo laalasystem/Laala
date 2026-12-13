@@ -86,7 +86,7 @@ acts.dl_stage = el => {
 acts.dl_note = el => {
   const d = S.get('deliveries', el.dataset.id), st = M.settings(), items = itemsOf(d);
   const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print the delivery note');
-  w.document.write(`<!doctype html><title>Delivery note ${esc(d.number)}</title><style>body{font:14px Inter,Arial,sans-serif;margin:14mm;color:#0F1B2D}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{border-bottom:1px solid #ccc;padding:8px;text-align:left}.sig{display:flex;gap:40px;margin-top:50px}.sig div{flex:1;border-top:1px solid #000;padding-top:6px}</style>
+  w.document.write(`<!doctype html><title>Delivery note ${esc(d.number)}</title><style>body{font:14px "Plus Jakarta Sans",Arial,sans-serif;margin:14mm;color:#14201B}table{width:100%;border-collapse:collapse;margin:14px 0}td,th{border-bottom:1px solid #ccc;padding:8px;text-align:left}.sig{display:flex;gap:40px;margin-top:50px}.sig div{flex:1;border-top:1px solid #000;padding-top:6px}</style>
     <h1 style="margin:0">${esc(M.bizName())}</h1><div>${esc(st.address || '')} ${st.phone ? '· Tel ' + esc(st.phone) : ''}</div>
     <h2>Delivery note ${esc(d.number)}</h2><div>To: <b>${esc(d.customer)}</b> · ${esc(d.phone)}<br>Deliver to: <b>${esc(d.address)}</b><br>Date: ${fmtD(d.due)}${d.driver ? ' · Driver: ' + esc(d.driver) : ''}${d.vehicle ? ' · Truck: ' + esc(d.vehicle) : ''}</div>
     <table><thead><tr><th>Item</th><th>Quantity</th></tr></thead><tbody>${items.map(l => `<tr><td>${esc(l.name)}</td><td>${fmtQ(l.qty)}</td></tr>`).join('')}</tbody></table>
