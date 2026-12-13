@@ -64,6 +64,7 @@ try {
   ok(true, 'product owner creates the console login and becomes the product owner');
 
   async function addClient(name, type, email, extra = {}) {
+    if (!(await adm.locator('[data-act=new]').count())) await adm.click('.side [data-act=go][data-v=clients]');
     await adm.click('[data-act=new]');
     await adm.fill('#c-name', name); await adm.selectOption('#c-type', type); await adm.fill('#c-email', email);
     if (extra.billing) await adm.selectOption('#c-billing', extra.billing);
@@ -1228,10 +1229,11 @@ try {
   ok(ldb[0].s === 1 && ldb[0].h === 'clean' && ldb[0].r === 1 && ldb[0].m === 1, 'guest register, housekeeping, bookings and joined bills are saved online');
 
   // ================= Phase 5: licences =================
-  await adm.click('[data-act=reload]'); await adm.click('[data-act=rules]');
+  await adm.click('[data-act=reload]'); await adm.click('.side [data-act=go][data-v=plans]');
   ok(await adm.inputValue('#r-pStarter') === '10' && await adm.inputValue('#r-pPro') === '45' && await adm.inputValue('#r-grace') === '7', 'the console starts with Starter $10, Pro $45 and 7 grace days');
   await adm.fill('#r-om', '0770 000 111'); await adm.fill('#r-mtn', '0880 000 222'); await adm.fill('#r-name', 'LaaLa Liberia');
   await adm.click('[data-act=rsave]'); await adm.waitForSelector('text=Saved');
+  await adm.click('.side [data-act=go][data-v=clients]');
   ok((await adm.textContent('tbody')).includes('Free trial') && (await adm.textContent('tbody')).includes('Founding'), 'new clients start on a free trial as founding clients');
   await shot(adm, '47-console-licences');
   const SL = shop.page;
@@ -1250,7 +1252,7 @@ try {
   await adm.waitForFunction(() => document.querySelector('#a-wait')?.textContent.trim() === '1', null, { timeout: 8000 }).catch(() => {});
   ok((await adm.textContent('#a-wait')).trim() === '1', 'the console shows 1 payment to check');
   adm.once('dialog', d => d.accept());
-  await adm.click('[data-act=confirm]'); await adm.waitForSelector('text=is paid until');
+  await adm.click('.side [data-act=go][data-v=payments]'); await adm.click('[data-act=confirm]'); await adm.waitForSelector('text=is paid until');
   const lic = await db(`select plan, billing, licence_until::text u, (current_date + 30 + interval '12 months')::date::text want from businesses where name = 'Mama Shop'`);
   ok(lic[0].plan === 'Starter' && lic[0].billing === 'annual' && lic[0].u === lic[0].want, 'confirming adds 12 months after the trial ends: ' + lic[0].u);
   await local(SL, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
@@ -1267,7 +1269,7 @@ try {
   await shot(SL, '50-licence-readonly');
   await SL.click('nav.nav a[data-v=dash]'); await SL.waitForTimeout(300);
   ok(!(await SL.textContent('#app')).includes('Something went wrong'), 'a read-only shop can still look at its reports');
-  await adm.click('[data-act=reload]');
+  await adm.click('[data-act=reload]'); await adm.click('.side [data-act=go][data-v=clients]');
   await adm.waitForFunction(() => document.querySelector('[data-act=filt][data-v=readonly]')?.textContent.includes('(1)'), null, { timeout: 8000 }).catch(() => {});
   ok((await adm.textContent('[data-act=filt][data-v=readonly]')).includes('(1)'), 'the console filter shows 1 read-only client');
   // three days after the end: grace
@@ -1311,7 +1313,7 @@ try {
   await SL.fill('#rec-confirm', 'delete'); await SL.click('[data-act=rec_send]'); await SL.waitForSelector('#rec-req');
   await shot(SL, '51-your-records');
   ok((await db(`select count(*)::int n from data_requests where status = 'open'`))[0].n === 1, 'the delete request is saved');
-  await adm.click('[data-act=reload]'); await adm.waitForSelector('#a-reqs');
+  await adm.click('[data-act=reload]'); await adm.click('.side [data-act=go][data-v=support]'); await adm.waitForSelector('#a-reqs');
   ok((await adm.textContent('#a-reqs')).includes('Mama Shop') && (await adm.textContent('#a-reqs')).includes('Testing'), 'the console lists the delete request with the reason');
   await SL.click('[data-act=rec_keep]'); await SL.waitForSelector('[data-act=rec_del]');
   ok((await db(`select count(*)::int n from data_requests where status = 'open'`))[0].n === 0, 'the owner can cancel the request and keep the records');
@@ -1843,12 +1845,12 @@ try {
   }
 
   // ---------- plans and add-ons ----------
-  await adm.click('[data-act=reload]'); await adm.click('[data-act=rules]');
+  await adm.click('[data-act=reload]'); await adm.click('.side [data-act=go][data-v=plans]');
   ok(await adm.inputValue('[data-pdev=Starter]') === '1' && await adm.inputValue('[data-pdev=Business]') === '3' && await adm.isChecked('[data-pf=Business][data-f=giftcards]') && !(await adm.isChecked('[data-pf=Starter][data-f=giftcards]')),
     'the console shows what each plan includes: Starter 1 device without gift cards, Business 3 devices with them');
   ok((await adm.locator('[data-ak]').count()) >= 10 && (await adm.inputValue('[data-ak=device] [data-ap]')) === '3', 'the console lists the add-ons with their prices (extra till $3)');
   await adm.waitForTimeout(600); await adm.locator('#r-plans').scrollIntoViewIfNeeded(); await adm.waitForTimeout(300); await shot(adm, 'pl-1-console-plans');
-  await adm.click('[data-act=rclose]');
+  await adm.click('.side [data-act=go][data-v=clients]');
   await G.click('nav.nav a[data-v=licence]'); await G.waitForSelector('#lc-mine');
   ok((await G.textContent('#lc-mine')).includes('Free trial: everything in Pro') && (await G.textContent('.plan[data-plan=Business]')).includes('Gift cards'), 'on the free trial the owner has everything, and each plan lists what it includes');
   ok((await G.textContent('.plan[data-plan=Starter]')).includes('Sizes and colours') && !(await G.textContent('.plan[data-plan=Starter]')).includes('Gift cards'), 'Starter includes the boutique\'s sizes and colours, not gift cards');
@@ -1878,9 +1880,9 @@ try {
   await G.click('[data-act=lc_send]'); await G.waitForSelector('text=Payment waiting to be confirmed');
   const addRow = await db(`select amount_usd::float a, kind from licence_payments where ref = 'MP2612.0901.ADD1'`);
   ok(addRow[0].kind === 'addon' && Math.abs(addRow[0].a - addAmt) < 0.011, 'the database charges the same amount the owner saw');
-  await adm.click('[data-act=reload]'); await adm.waitForSelector('text=Add-on: Gift cards and loyalty points');
+  await adm.click('[data-act=reload]'); await adm.click('.side [data-act=go][data-v=payments]'); await adm.waitForSelector('text=Add-on: Gift cards and loyalty points');
   adm.once('dialog', d => d.accept());
-  await adm.click('[data-act=confirm]'); await adm.waitForSelector('text=is paid until');
+  await adm.click('.side [data-act=go][data-v=payments]'); await adm.click('[data-act=confirm]'); await adm.waitForSelector('text=is paid until');
   await local(G, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
   await G.click('nav.nav a[data-v=today]'); await G.waitForSelector('nav.nav a[data-v=giftcards]:not(.locked)');
   ok(await G.locator('nav.nav a.locked[data-v=books]').count() >= 1, 'after Abel confirms, Gift cards opens again; Books is still locked');
@@ -1902,7 +1904,7 @@ try {
   await G.waitForTimeout(500); await G.evaluate(() => document.getElementById('toast')?.classList.remove('show')); await shot(G, 'pl-7-renew-addons');
   await G.click('[data-act=lc_send]'); await G.waitForSelector('text=Payment waiting to be confirmed');
   await adm.click('[data-act=reload]'); adm.once('dialog', d => d.accept());
-  await adm.click('[data-act=confirm]'); await adm.waitForSelector('text=is paid until');
+  await adm.click('.side [data-act=go][data-v=payments]'); await adm.click('[data-act=confirm]'); await adm.waitForSelector('text=is paid until');
   const kb = (await db(`select plan, addons from businesses where name = 'Kula Fashion'`))[0];
   ok(kb.plan === 'Business' && kb.addons.device === 1 && !kb.addons.giftpoints, 'confirmed: Business with 1 extra device (the gift card add-on is now part of the plan)');
   await G2.click('[data-act=su_device]'); await G2.waitForSelector('#su-full', { state: 'detached' }).catch(() => {});
@@ -1920,7 +1922,7 @@ try {
   for (const pg of [G, G2]) await local(pg, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
   // the console shows the plan, add-ons and devices; Abel can give an add-on by hand
   await adm.click('[data-act=reload]'); await adm.waitForTimeout(500);
-  await adm.click(`tr:has-text("Kula Fashion")`); await adm.waitForSelector('#c-adds');
+  await adm.click(".side [data-act=go][data-v=clients]"); await adm.click(`tr:has-text("Kula Fashion")`); await adm.click('[data-act=edit]'); await adm.waitForSelector('#c-adds');
   ok((await adm.textContent('#c-adds')).includes('Extra till') && (await adm.textContent('.box')).includes('2</b> in use of <b>4'.replace(/<\/?b>/g, '')) , 'the console shows Kula uses 2 of 4 devices');
   const priceBefore = (await db(`select licence_quote(id, plan, 'monthly', addons)::float p from businesses where name = 'Kula Fashion'`))[0].p;
   await adm.check('[data-gift=online]'); await adm.click('[data-act=save]'); await adm.waitForSelector('text=Saved');
@@ -1951,7 +1953,7 @@ try {
   }
   {
     // a new client in Côte d'Ivoire who reads French
-    await adm.click('[data-act=new]');
+    await adm.click('.side [data-act=go][data-v=clients]'); await adm.click('[data-act=new]');
     await adm.fill('#c-name', 'Boutique Awa'); await adm.selectOption('#c-type', 'shop'); await adm.fill('#c-email', 'awa@abidjan.test');
     await adm.click('[data-act=save]'); await adm.waitForSelector('td:has-text("Boutique Awa")');
     const { ctx: actx, page: W } = await newPage('awa', { width: 390, height: 844 });
