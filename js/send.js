@@ -19,6 +19,7 @@ export function sendMenu(opts) {
   openModal(`${mhead(esc(opts.title))}
     <label class="f">${esc(opts.phoneLabel || "Customer's WhatsApp number")}<input id="sd-ph" type="tel" inputmode="tel" value="${esc(opts.phone || '')}" placeholder="0777 123 456 (leave empty to choose in WhatsApp)"></label>
     <div class="grid2" style="gap:10px">
+      ${opts.makeImage ? '<button class="btn go lg" data-act="sd_img">🖼 Send card picture</button>' : ''}
       <button class="btn go lg" data-act="sd_wa">💬 WhatsApp message</button>
       ${opts.sms ? '<button class="btn lg" data-act="sd_sms">✉ Send by SMS</button>' : ''}
       ${opts.makePdfSlip ? `<div class="chips" style="grid-column:1/-1"><span class="mut small" style="align-self:center">PDF style:</span><button class="chip${job.size !== 'slip' ? ' on' : ''}" data-act="sd_size" data-v="a4">A4 page with letterhead</button><button class="chip${job.size === 'slip' ? ' on' : ''}" data-act="sd_size" data-v="slip">Small till slip</button></div>` : ''}
@@ -49,6 +50,20 @@ acts.sd_wapdf = async () => {
     window.open(waUrl(job.title + ' is attached as a PDF.'), '_blank');
     toast('PDF saved. In WhatsApp, tap 📎 and attach "' + f.name + '"');
     M.log('Sent PDF', job.title); if (job.onSend) job.onSend('pdf');
+  } catch (e) { toast(e.message); }
+};
+// A picture (PNG) instead of a PDF, e.g. the front of a gift card: shared straight to WhatsApp where the phone allows it.
+acts.sd_img = async () => {
+  try {
+    const f = await job.makeImage();
+    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+      try { await navigator.share({ files: [f], title: job.title }); M.log('Sent picture', job.title); if (job.onSend) job.onSend('image'); return; }
+      catch (e) { if (e.name === 'AbortError') return; }
+    }
+    downloadBlob(f, f.name);
+    window.open(waUrl(job.title + ': the picture is attached.'), '_blank');
+    toast('Picture saved. In WhatsApp, tap 📎 and attach "' + f.name + '"');
+    M.log('Sent picture', job.title); if (job.onSend) job.onSend('image');
   } catch (e) { toast(e.message); }
 };
 acts.sd_save = async () => { try { const f = await makeFile(); downloadBlob(f, f.name); toast('Saved ' + f.name); } catch (e) { toast(e.message); } };

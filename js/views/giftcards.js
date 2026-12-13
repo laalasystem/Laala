@@ -13,7 +13,7 @@ import * as MOD from '../modules.js';
 import { $, esc, usd, lrd, money, nowIso, toast, dayKey, uuid } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, approve, ask } from '../ui.js';
 import { sendMenu } from '../send.js';
-import { printText, loadPdf, logoData, plainPdf, saveBlob } from '../print.js';
+import { printText, loadPdf, logoData, plainPdf, saveBlob, downloadBlob } from '../print.js';
 import { qrSvg, drawQr } from './club.js';
 import { shiftId } from './shifts.js';
 
@@ -245,17 +245,26 @@ export function showCard(id, fresh = false) {
     ${fresh ? `<div class="info">Give the code to the buyer: print it or send it by WhatsApp. ${navigator.onLine ? '' : 'Saved on this device; it uploads when the internet is back.'}</div>` : ''}
     ${cardHtml(g, show)}
     <details class="gc-flip"><summary class="mut small" style="font-weight:700;text-align:center;margin-top:8px">See the back of the card (safety tips)</summary>${backHtml(g)}</details>
-    <div class="row" style="margin:12px 0;flex-wrap:wrap"><span class="tag ${t[0]}">${t[1]}</span><b class="num" style="flex:none">Left: ${money(leftOn(g), g.currency)}</b>${pay ? `<span class="mut small">Paid ${money(pay.amount, pay.currency)} · ${esc(pay.method)}${pay.ref ? ' · ' + esc(pay.ref) : ''} · ${esc(g.sold_by || '')}</span>` : ''}</div>
-    ${show || st === 'active' && mgr ? `<div class="row" style="flex-wrap:wrap">${show ? '<button class="btn go" data-act="gc_send">Send or print</button>' : `<button class="btn" data-act="gc_reveal" data-id="${id}">Show the code</button>`}</div>` : ''}
+    <div class="gc-meta"><div class="gc-meta-l"><span class="tag ${t[0]}">${t[1]}</span><b class="num">Left: ${money(leftOn(g), g.currency)}</b></div>${pay ? `<div class="mut small">Paid ${money(pay.amount, pay.currency)} · ${esc(pay.method)}${pay.ref ? ' · ' + esc(pay.ref) : ''}${g.sold_by ? ' · sold by ' + esc(g.sold_by) : ''}</div>` : ''}</div>
+    ${show ? `<div class="gc-acts"><button class="btn go" data-act="gc_pic">🖼 Card picture</button><button class="btn" data-act="gc_send">Send or print</button></div><p class="mut small" style="margin:6px 0 0;text-align:center">“Card picture” saves just the front of the card, ready to send by WhatsApp.</p>` : st === 'active' && mgr ? `<div class="gc-acts"><button class="btn" data-act="gc_reveal" data-id="${id}">Show the code</button></div>` : ''}
     ${uses.length ? `<h3 style="margin:16px 0 8px">Used</h3><div class="list">${uses.map(u => { const o = u.order_id && S.get('orders', u.order_id); return `<div class="li"><div class="grow">${u.kind === 'moved' ? 'Moved to a new card' : 'Sale ' + esc((o && o.number) || '')}<br><span class="mut small">${esc(String(u.at).slice(0, 16).replace('T', ' '))} · ${esc(u.by_name || '')}${u.void ? ' · given back: ' + esc(u.void_reason || '') : ''}</span></div><b class="num"${u.void ? ' style="text-decoration:line-through"' : ''}>${money(u.amount, u.currency)}</b></div>`; }).join('')}</div>` : ''}
-    ${mgr && !fresh ? `<div class="row" style="margin-top:14px;flex-wrap:wrap">
+    ${mgr && !fresh ? `<div class="gc-acts gc-mgr">
       ${st === 'active' ? `<button class="btn" data-act="gc_block" data-id="${id}">Stop (lost or stolen)</button>` : ''}
       ${st === 'blocked' ? `<button class="btn" data-act="gc_unblock" data-id="${id}">Start again</button><button class="btn go" data-act="gc_move" data-id="${id}">Move the money to a new card</button>` : ''}
       ${['active', 'expired'].includes(st) || (st === 'used' && expOf(g)) ? `<button class="btn" data-act="gc_extend" data-id="${id}">Give more time</button>` : ''}
       ${st === 'active' && !usesOf(id).length ? `<button class="btn danger" data-act="gc_cancel" data-id="${id}">Cancel and give the money back</button>` : ''}</div>` : ''}
     <button class="btn dark block lg" style="margin-top:12px" data-act="mclose">Done</button>`);
+  acts.gc_pic = async () => {
+    try {
+      const f = await cardPicture(g);
+      if (/Android|iPhone|iPad/i.test(navigator.userAgent) && navigator.canShare && navigator.canShare({ files: [f] })) {
+        try { await navigator.share({ files: [f], title: 'Gift card' }); M.log('Sent a gift card picture', masked(g.code)); return; } catch (e) { if (e.name === 'AbortError') return; }
+      }
+      downloadBlob(f, f.name); toast('Saved ' + f.name); M.log('Saved a gift card picture', masked(g.code));
+    } catch (e) { toast(e.message || 'Could not make the picture'); }
+  };
   acts.gc_send = () => sendMenu({ title: 'Gift card ' + masked(g.code), phone: g.to_phone || g.buyer_phone || '', phoneLabel: 'WhatsApp number of the person getting the card',
-    message: cardText(g), print: () => printText(cardText(g).replace(/\*/g, '').replace('🎁 ', '')), makePdf: () => cardPdf(g) });
+    message: cardText(g), makeImage: () => cardPicture(g), print: () => printText(cardText(g).replace(/\*/g, '').replace('🎁 ', '')), makePdf: () => cardPdf(g) });
 }
 acts.gc_open = el => { revealed = null; showCard(el.dataset.id); };
 acts.gc_reveal = el => { revealed = el.dataset.id; const g = S.get('gift_cards', revealed); M.log('Looked at a gift card code', masked(g.code)); showCard(revealed); };
@@ -319,36 +328,70 @@ acts.gc_cam = async el => {
 };
 acts.gc_camstop = el => { stopCam(); el.closest('.gc-cam').remove(); };
 
-// ---------- the card as a PDF: a gift certificate and a wallet card (front and back) to cut out ----------
-function pdfFace(P, g, L, logo, x, y, w, h) {
-  const k = w / 160;                                  // sizes are drawn for a 160 mm card and scaled
-  // everything on the face stays inside the card's rounded shape
-  P.saveGraphicsState(); P.roundedRect(x, y, w, h, 6 * k, 6 * k, null); P.clip(); P.discardPath();
-  // gradient from the business colour to its deeper shade
-  const steps = 60; for (let i = 0; i < steps; i++) { const c = mix(L.c, L.c2, i / (steps - 1)); P.setFillColor(...c.map(Math.round)); P.rect(x + w * i / steps, y, w / steps + 0.3, h, 'F'); }
+// ---------- the card front as a picture (PNG), drawn on a canvas so it looks the same everywhere ----------
+// Also used inside the PDF: one smooth picture instead of many thin strips (those showed white lines on iPhone).
+const loadImg = src => new Promise(res => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+function rrect(x, X, Y, W, H, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + W, Y, X + W, Y + H, r); x.arcTo(X + W, Y + H, X, Y + H, r); x.arcTo(X, Y + H, X, Y, r); x.arcTo(X, Y, X + W, Y, r); x.closePath(); }
+const fitText = (x, t, max) => { if (x.measureText(t).width <= max) return t; while (t.length > 1 && x.measureText(t + '…').width > max) t = t.slice(0, -1); return t.trimEnd() + '…'; };
+export async function cardCanvas(g, { showCode = true, width = 1600, white = true } = {}) {
+  const L = cardLook(), Wd = width, Ht = Math.round(width / 1.6), u = Wd / 160;        // drawn in "mm" of a 160 × 100 card
+  const cv = document.createElement('canvas'); cv.width = Wd; cv.height = Ht; const x = cv.getContext('2d');
+  const rgb = (c, a = 1) => `rgba(${c.map(Math.round).join(',')},${a})`;
+  try { await Promise.all(['800 40px "Plus Jakarta Sans"', '700 40px "Plus Jakarta Sans"', 'italic 400 40px "Plus Jakarta Sans"', '700 40px "Bricolage Grotesque"'].map(f => document.fonts.load(f))); } catch (e) {}
+  const F = (w, s, fam = '"Plus Jakarta Sans","Segoe UI",Roboto,Arial,sans-serif', st = '') => `${st}${w} ${Math.round(s * u)}px ${fam}`;
+  const HEAD = '"Bricolage Grotesque","Plus Jakarta Sans",Arial,sans-serif', MONO = 'ui-monospace,Menlo,Consolas,"Courier New",monospace';
+  if (white) { x.fillStyle = '#fff'; x.fillRect(0, 0, Wd, Ht); }      // white corners (a JPEG has no see-through)
+  x.save(); rrect(x, 0, 0, Wd, Ht, 7 * u); x.clip();
+  // background: the business colour to its deeper shade, with a soft light sweep
+  const bg = x.createLinearGradient(0, 0, Wd, Ht); bg.addColorStop(0, rgb(L.c)); bg.addColorStop(1, rgb(L.c2)); x.fillStyle = bg; x.fillRect(0, 0, Wd, Ht);
+  const sh = x.createLinearGradient(0, 0, Wd * 0.7, Ht * 0.3); sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.5, 'rgba(255,255,255,.08)'); sh.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = sh; x.fillRect(0, 0, Wd, Ht);
   // fine rings, like the security pattern on bank cards
-  P.setDrawColor(...mix(L.c2, L.light ? [0, 0, 0] : [255, 255, 255], 0.13).map(Math.round)); P.setLineWidth(0.3 * k);
-  for (let r = 20; r < 110; r += 6) P.circle(x + w * 1.0, y + h * 1.1, r * k, 'S');
-  const ink = L.ink, sub = L.sub;
-  // logo badge
-  const bs = 18 * k; P.setFillColor(255, 255, 255); P.roundedRect(x + 8 * k, y + 7 * k, bs, bs, 3 * k, 3 * k, 'F');
-  if (logo) { try { P.addImage(logo, 'JPEG', x + 9 * k, y + 8 * k, bs - 2 * k, bs - 2 * k); } catch (e) {} }
-  else { P.setTextColor(...L.c2.map(Math.round)); P.setFont('helvetica', 'bold'); P.setFontSize(20 * k); P.text(initialsOf(L.name), x + 8 * k + bs / 2, y + 7 * k + bs * 0.68, { align: 'center' }); }
-  P.setTextColor(...ink); P.setFont('helvetica', 'bold'); P.setFontSize(15 * k); P.text(P.splitTextToSize(L.name, 80 * k)[0], x + 31 * k, y + 15 * k);
-  P.setFontSize(8 * k); P.setTextColor(...L.accent.map(Math.round)); P.setCharSpace && P.setCharSpace(1.2 * k); P.text('GIFT CARD', x + 31 * k, y + 21 * k); P.setCharSpace && P.setCharSpace(0);
-  P.setTextColor(...ink); P.setFontSize(32 * k); P.text(money(g.value, g.currency).replace('L$', 'L$ '), x + 8 * k, y + 46 * k);
-  P.setFont('helvetica', 'normal'); P.setFontSize(11 * k);
-  let ty = y + 55 * k; if (g.to_name) { P.text('For ' + g.to_name, x + 8 * k, ty); ty += 5.5 * k; }
-  P.setTextColor(...sub); if (g.buyer && g.to_name) { P.setFontSize(9 * k); P.text('From ' + g.buyer, x + 8 * k, ty); ty += 5 * k; }
-  if (g.message) { P.setFont('helvetica', 'italic'); P.setFontSize(9 * k); P.text(P.splitTextToSize('"' + g.message + '"', 92 * k).slice(0, 2), x + 8 * k, ty); }
-  // QR on a white tile
-  const qs = 34 * k; P.setFillColor(255, 255, 255); P.roundedRect(x + w - qs - 12 * k, y + 26 * k, qs + 6 * k, qs + 6 * k, 3 * k, 3 * k, 'F');
-  drawQr(P, fmtCode(g.code), x + w - qs - 9 * k, y + 29 * k, qs);
-  P.setFont('helvetica', 'normal'); P.setFontSize(6 * k); P.setTextColor(...sub); P.text('CARD CODE', x + 8 * k, y + h - 16 * k); P.text('VALID THRU', x + w - 8 * k, y + h - 16 * k, { align: 'right' });
-  P.setFont('courier', 'bold'); P.setFontSize(16 * k); P.setTextColor(...ink); P.text(fmtCode(g.code), x + 8 * k, y + h - 9 * k);
-  P.setFont('helvetica', 'bold'); P.setFontSize(11 * k); P.text(validThru(g), x + w - 8 * k, y + h - 9 * k, { align: 'right' });
-  P.restoreGraphicsState();
+  x.strokeStyle = L.light ? 'rgba(0,0,0,.09)' : 'rgba(255,255,255,.10)'; x.lineWidth = 0.28 * u;
+  for (let r = 14; r < 150; r += 5.5) { x.beginPath(); x.arc(Wd * 1.02, Ht * 1.12, r * u, 0, Math.PI * 2); x.stroke(); }
+  for (let r = 10; r < 70; r += 6.5) { x.beginPath(); x.arc(-4 * u, -14 * u, r * u, 0, Math.PI * 2); x.stroke(); }
+  const ink = rgb(L.ink), sub = rgb(L.sub), acc = rgb(L.accent);
+  // logo tile
+  const bs = 18 * u, lx = 9 * u, ly = 8 * u, logo = L.logo ? await loadImg(await logoData(L.logo)) : null;
+  x.fillStyle = '#fff'; rrect(x, lx, ly, bs, bs, 3.2 * u); x.fill();
+  if (logo) { x.save(); rrect(x, lx, ly, bs, bs, 3.2 * u); x.clip(); const r = logo.naturalWidth / logo.naturalHeight || 1, s = r > 1 ? [bs, bs / r] : [bs * r, bs]; x.drawImage(logo, lx + (bs - s[0]) / 2, ly + (bs - s[1]) / 2, s[0], s[1]); x.restore(); }
+  else { x.fillStyle = rgb(L.c2); x.font = F(800, 8); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(initialsOf(L.name), lx + bs / 2, ly + bs / 2 + 0.3 * u); }
+  x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+  x.fillStyle = acc; x.font = F(800, 4.2); x.letterSpacing = (0.9 * u) + 'px'; const lab = 'GIFT CARD', labW = x.measureText(lab).width;
+  x.textAlign = 'right'; x.fillText(lab, Wd - 9 * u, ly + bs / 2 + 1.5 * u); x.letterSpacing = '0px'; x.textAlign = 'left';
+  x.fillStyle = ink; x.font = F(700, 7.4, HEAD); x.fillText(fitText(x, L.name, Wd - 9 * u - labW - 6 * u - (lx + bs + 5 * u)), lx + bs + 5 * u, ly + bs / 2 + 2.6 * u);
+  // value, names and message
+  const qs = showCode ? 38 * u : 0, textW = Wd - 18 * u - (showCode ? qs + 12 * u : 30 * u);
+  x.fillStyle = ink; x.font = F(800, 17); x.fillText(fitText(x, money(g.value, g.currency), textW), 9 * u, 52 * u);
+  let ty = 61 * u;
+  if (g.to_name) { x.font = F(500, 5.4); const a = 'For ', aw = x.measureText(a).width; x.fillText(a, 9 * u, ty); x.font = F(800, 5.4); x.fillText(fitText(x, g.to_name, textW - aw), 9 * u + aw, ty); ty += 7 * u; }
+  x.fillStyle = sub; if (g.buyer && g.to_name) { x.font = F(500, 4.6); x.fillText(fitText(x, 'From ' + g.buyer, textW), 9 * u, ty); ty += 6.5 * u; }
+  if (g.message) { x.font = F(400, 4.4, undefined, 'italic '); x.fillText(fitText(x, '“' + g.message + '”', textW), 9 * u, ty); }
+  // QR on a white tile, or a gold chip when the code is hidden
+  if (showCode && window.qrcode) {
+    const tx = Wd - 9 * u - qs, tyq = 27 * u; x.fillStyle = '#fff'; x.shadowColor = 'rgba(0,0,0,.22)'; x.shadowBlur = 2 * u; x.shadowOffsetY = 0.6 * u; rrect(x, tx, tyq, qs, qs, 3 * u); x.fill(); x.shadowColor = 'transparent';
+    const qr = window.qrcode(0, 'M'); qr.addData(fmtCode(g.code)); qr.make(); const n = qr.getModuleCount(), pad = 3 * u, m = (qs - 2 * pad) / n;
+    x.fillStyle = '#000'; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) x.fillRect(Math.floor(tx + pad + c * m), Math.floor(tyq + pad + r * m), Math.ceil(m), Math.ceil(m));
+  } else if (!showCode) {
+    const cx = Wd - 9 * u - 17 * u, cy = 38 * u, cg = x.createLinearGradient(cx, cy, cx + 17 * u, cy + 13 * u); cg.addColorStop(0, '#f6dc8a'); cg.addColorStop(0.55, '#c99a2e'); cg.addColorStop(1, '#f3d57d');
+    x.fillStyle = cg; rrect(x, cx, cy, 17 * u, 13 * u, 2.6 * u); x.fill(); x.strokeStyle = 'rgba(0,0,0,.25)'; x.lineWidth = 0.3 * u; x.stroke();
+  }
+  // card code and end date
+  x.fillStyle = sub; x.font = F(700, 3.2); x.letterSpacing = (0.5 * u) + 'px'; x.fillText('CARD CODE', 9 * u, Ht - 17 * u); x.textAlign = 'right'; x.fillText('VALID THRU', Wd - 9 * u, Ht - 17 * u); x.letterSpacing = '0px';
+  x.fillStyle = ink; x.font = F(800, 6); x.fillText(validThru(g), Wd - 9 * u, Ht - 8.5 * u); x.textAlign = 'left';
+  x.font = F(800, 7.6, MONO); x.letterSpacing = (0.2 * u) + 'px'; x.fillText(showCode ? fmtCode(g.code) : masked(g.code), 9 * u, Ht - 8.5 * u); x.letterSpacing = '0px';
+  x.restore();
+  return cv;
 }
+const canvasBlob = (cv, type = 'image/png', q) => new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error('Could not make the picture')), type, q));
+// Save or share just the front of the card as a picture (for WhatsApp, Facebook Messenger …)
+export async function cardPicture(g) {
+  const cv = await cardCanvas(g, { showCode: true, width: 1600, white: false }), blob = await canvasBlob(cv);
+  return new File([blob], `Gift card ${normCode(g.code).slice(-4)}.png`, { type: 'image/png' });
+}
+
+// ---------- the card as a PDF: a gift certificate and a wallet card (front and back) to cut out ----------
+// The face is the same picture as "Card picture": one smooth image, so no white lines between colour strips.
+function pdfFace(P, img, x, y, w, h) { P.addImage(img, 'JPEG', x, y, w, h, 'gcface', 'SLOW'); }
 function pdfBack(P, g, L, x, y, w, h) {
   const big = w > 120, f = big ? 1 : 0.8, lh = big ? 4.2 : 2.9;    // the wallet card gets small but readable print
   P.setFillColor(250, 250, 248); P.roundedRect(x, y, w, h, 4, 4, 'F');
@@ -363,23 +406,24 @@ function pdfBack(P, g, L, x, y, w, h) {
 const cutMarks = (P, x, y, w, h) => { P.setDrawColor(160); P.setLineWidth(0.2); P.setLineDashPattern([1.5, 1.5], 0); P.roundedRect(x - 2.5, y - 2.5, w + 5, h + 5, 4, 4, 'S'); P.setLineDashPattern([], 0); };
 export async function cardPdf(g) {
   await loadPdf();
-  const P = plainPdf(new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' })), L = cardLook(), logo = L.logo ? await logoData(L.logo) : null;
+  const P = plainPdf(new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' })), L = cardLook();
+  const face = (await cardCanvas(g, { showCode: true, width: 1800 })).toDataURL('image/jpeg', 0.93);
   // 1. the big gift certificate
   P.setFont('helvetica', 'bold'); P.setFontSize(9); P.setTextColor(140); P.text('GIFT CARD  ·  ' + L.name.toUpperCase(), 105, 14, { align: 'center' });
-  pdfFace(P, g, L, logo, 25, 20, 160, 100);
+  pdfFace(P, face, 25, 20, 160, 100);
   // 2. a wallet card: front and back side by side. Cut around both, fold in the middle, glue.
   P.setFont('helvetica', 'normal'); P.setFontSize(9); P.setTextColor(110);
   P.text('Wallet card: cut around the dotted line, fold on the middle line and glue the two sides together.', 105, 136, { align: 'center' });
   const cw = 88, ch = 55, cx = 105 - cw, cy = 142;
-  pdfFace(P, g, L, logo, cx, cy, cw, ch);
+  pdfFace(P, face, cx, cy, cw, ch);
   pdfBack(P, g, L, 105, cy, cw, ch);
-  P.setDrawColor(160); P.setLineWidth(0.2); P.setLineDashPattern([1.5, 1.5], 0); P.rect(cx - 2.5, cy - 2.5, cw * 2 + 5, ch + 5, 'S'); P.setLineDashPattern([4, 1, 1, 1], 0); P.line(105, cy - 6, 105, cy + ch + 6); P.setLineDashPattern([], 0);
+  P.setDrawColor(160); P.setLineWidth(0.2); P.setLineDashPattern([1.5, 1.5], 0); P.rect(cx - 2.5, cy - 2.5, cw * 2 + 5, ch + 5, 'S'); P.setLineDashPattern([4, 1, 1, 1], 0); P.line(105, cy - 2.5, 105, cy + ch + 5); P.setLineDashPattern([], 0);
   P.setFontSize(7); P.text('fold', 105, cy + ch + 9, { align: 'center' });
   // 3. how to use, for the person giving it
   let y = cy + ch + 20;
   P.setFont('helvetica', 'bold'); P.setFontSize(11); P.setTextColor(30); P.text('How to use your gift card', 25, y); y += 6;
   P.setFont('helvetica', 'normal'); P.setFontSize(9.5); P.setTextColor(70);
-  for (const t of [`Show this card, the QR code or the code at ${L.name}.`, 'Spend it all at once or a bit at a time. What is left stays on the card and is printed on your receipt.', ...SAFETY(L.name).slice(0, 3)]) { const ln = P.splitTextToSize('•  ' + t, 128); P.text(ln, 25, y); y += ln.length * 4.6 + 1; }
+  for (const t of [`Show this card, the QR code or the code at ${L.name}.`, 'Spend it all at once or a bit at a time. What is left stays on the card and is printed on your receipt.', ...SAFETY(L.name).slice(0, 3)]) { const ln = P.splitTextToSize(t, 124); P.setFillColor(...L.c.map(Math.round)); P.circle(26.2, y - 1.2, 0.8, 'F'); P.text(ln, 29, y); y += ln.length * 4.6 + 1; }
   { const qy = cy + ch + 15; drawQr(P, balanceUrl(), 161, qy, 24); P.setFontSize(7.5); P.setTextColor(90); P.text(['Scan to see', 'what is left'], 173, qy + 28, { align: 'center' }); P.setFontSize(9.5); P.setTextColor(70); }
   if (L.address || L.contact) { y += 3; P.setTextColor(110); P.text([L.address, L.contact].filter(Boolean).join(' · '), 25, y); }
   cutMarks(P, 25, 20, 160, 100);
