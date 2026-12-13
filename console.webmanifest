@@ -1,0 +1,18 @@
+{
+  "id": "./admin.html",
+  "name": "LaaLa Console",
+  "short_name": "LaaLa Console",
+  "description": "LaaLa product owner console: clients, licences, payments and resellers.",
+  "lang": "en",
+  "start_url": "./admin.html",
+  "scope": "./admin.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f1e2e",
+  "theme_color": "#0f1e2e",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

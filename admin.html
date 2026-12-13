@@ -6,6 +6,12 @@
 <title>LaaLa · Product owner console</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="img/icon-192.png">
+<link rel="manifest" href="console.webmanifest">
+<meta name="theme-color" content="#0F1B2D">
+<link rel="apple-touch-icon" href="img/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LaaLa Console">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
 <style>
@@ -27,5 +33,6 @@
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="vendor/supabase.js"></script>
 <script type="module" src="js/admin.js"></script>
+<script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
 </html>
