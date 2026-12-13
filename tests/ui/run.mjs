@@ -1593,9 +1593,10 @@ try {
     return { before: N.summaryDue(at([20, 59])), after: N.summaryDue(at([21, 1])), day: M.today(), cal: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) }; });
   if (due.cal === due.day) ok(due.before === null && due.after === due.day, 'the reminder comes at 21:00, not before');
   else ok(due.after === due.day, 'after midnight the reminder is still about the same business day');
-  await G.fill('#bs-nightAt', '00:00'); await G.click('[data-act=st_biz]'); await G.waitForSelector('.nightbar');
-  ok((await G.textContent('.nightbar')).includes("send today's summary"), 'at summary time every till shows a reminder to send today\'s summary');
+  await G.fill('#bs-nightAt', '00:00'); await G.click('[data-act=st_biz]'); await G.waitForSelector('text=Saved');
+  ok(await G.locator('.nightbar').count() === 0, 'the summary reminder does not take space on other screens (Settings)');
   await G.click('nav.nav a[data-v=today]'); await G.waitForSelector('.nightbar');
+  ok((await G.textContent('.nightbar')).includes("Send today's summary"), 'at summary time every till shows a reminder to send today\'s summary on Today');
   await phoneShot(G, 'nw-7-summary-reminder');
   await G.evaluate(() => { window.open = u => { window.__wa = u; return null; }; });
   await G.click('[data-act=nt_send]'); await G.waitForSelector('[data-act=sd_wa]');
