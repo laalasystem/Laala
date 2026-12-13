@@ -787,3 +787,21 @@ div.lg{grid-template-columns:minmax(340px,40%) 1fr}
 .theme-dark .btn.pri,.theme-dark .btn.dark,.theme-dark .chip.on{background:var(--flame);border-color:var(--flame);color:#fff}
 .theme-dark .tabs button.on,.theme-dark .av2,.theme-dark .sync{color:var(--main-ink)}
 .theme-dark .demobar{color:var(--ink)}
+
+/* Dec 13 phase 3: steadier layouts */
+.chips{flex-shrink:0}
+.srch-ex{flex:none;min-height:48px;padding:8px 12px;gap:6px;font-size:14px}
+.srch-ex svg{width:20px;height:20px}
+@media (max-width:640px){.srch-ex span{display:none}.srch-ex{width:48px;padding:0}}
+.upper-in{text-transform:uppercase}.upper-in::placeholder{text-transform:none}
+/* phones: small number cards two by two; cards with a list or table keep the full width */
+@media (max-width:640px){
+  .cards3{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .cards3>.card:has(table,.list,h2,h3,ul,.row){grid-column:1/-1}
+  .cards3>.card .big{font-size:26px}
+}
+/* toasts: one or two lines wide, not a narrow block in the middle of the screen */
+#toast{width:max-content;max-width:min(92vw,520px)}
+@media (max-width:640px){#toast{font-size:14px;padding:10px 16px}}
+.td-tiles .tile{white-space:normal;overflow-wrap:anywhere}
+.td-tiles .tile b.num{white-space:normal}
