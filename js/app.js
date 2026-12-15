@@ -52,7 +52,7 @@ import { langButton } from './views/language.js';
 import { picked } from './views/login.js';
 import { isDemo, demoType, buildDemo, wipeDemoStore, startDemo, leaveDemo, DEMO_TYPES } from './demo.js';
 import { TYPES } from './modules.js';
-import { applyTheme, setDraft } from './theme.js';
+import { applyTheme, setDraft, getDraft, logoHtml, logoStyle } from './theme.js';
 
 const LOCK_MIN = 10;              // lock the screen after 10 minutes without use
 let started = false, lastUse = Date.now();
@@ -144,7 +144,7 @@ function shell(body) {
   const badge = { orders: open, kitchen: newK, bar: newB, rooms: overdue, stock: M.isMgr(u) ? lowStock().length : 0, club: till(u) ? followUps().length : 0, online: till(u) ? onlineCount() : 0 };
   const tabs = tabsFor(u), logo = M.settings().logo, cur = M.cur();
   return `<div class="shell">
-    <nav class="nav" aria-label="Screens"><div class="brand">${logo ? `<img src="${esc(logo)}" alt="">` : `<span class="bmark">${esc(initials(M.bizName()))}</span>`}<div><b>${esc(M.bizName())}</b><small>${esc(APP.name)}</small></div></div>
+    <nav class="nav" aria-label="Screens"><div class="brand">${logoHtml(logo, (getDraft() || {}).logoStyle || logoStyle(M.settings()), M.bizName(), 'bmark')}<div><b>${esc(M.bizName())}</b><small>${esc(APP.name)}</small></div></div>
       ${NAV.filter(n => (navOn(n) && n[3](u)) || navLocked(n, u)).map(([v, l, ic, , part]) => navLocked(NAV.find(n => n[0] === v), u)
         ? `<a href="#" class="locked" data-act="sh_locked" data-v="${part}" title="Not in your plan: tap to add it">${icon(ic)}<span>${label(v, l)}</span>${LOCK}</a>`
         : `<a href="#" class="${A.view === v || (v === 'tables' && A.view === 'order') ? 'on' : ''}" data-act="sh_nav" data-v="${v}">${icon(ic)}<span>${label(v, l)}</span>${badge[v] ? `<span class="bd">${badge[v]}</span>` : ''}</a>`).join('')}

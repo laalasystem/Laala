@@ -13,7 +13,7 @@ import { recordsCard } from './records.js';
 import { ensureStaffNo, readPhoto, showCard, cardPdf } from './idcard.js';
 import * as MOD from '../modules.js';
 import { APP } from '../config.js';
-import { THEMES, GROUNDS, themeOf, setDraft, getDraft, applyTheme } from '../theme.js';
+import { THEMES, BGS, LOGO_STYLES, themeOf, themeShown, logoStyle, logoHtml, setDraft, getDraft, draftSettings, applyTheme } from '../theme.js';
 
 export const goTab = t => { tab = t; };
 let tab = 'business';
@@ -41,8 +41,8 @@ function business() {
     ${countryCard()}
     ${lookCard()}
     <div class="card" style="max-width:760px"><h2>Business profile</h2><p class="mut small" style="margin:4px 0 0">Your logo and details print on receipts, invoices and reports.</p>${owner ? '' : '<div class="info" style="margin-top:10px">Only the owner login can change these. Sign this device in with the owner login, or change them from the owner\'s phone.</div>'}
-    <div class="logo-pick"><span class="lp-img" id="bs-logo-prev" style="${s.logo ? `background-image:url('${esc(s.logo)}')` : ''}">${s.logo ? '' : 'Logo'}</span>
-      ${owner ? `<div><label class="btn sm" style="cursor:pointer">Choose logo<input id="bs-logo-file" type="file" accept="image/*" data-in="bs_logo" hidden></label>${s.logo ? ' <button class="btn sm ghost" data-act="bs_logo_rm">Remove</button>' : ''}<p class="mut small" style="margin:6px 0 0">A square picture works best.</p></div>` : ''}</div>
+    <div class="logo-pick"><span class="lp-img" id="bs-logo-prev" style="${lookLogo() ? `background-image:url('${esc(lookLogo())}')` : ''}">${lookLogo() ? '' : 'Logo'}</span>
+      ${owner ? `<div><label class="btn sm" style="cursor:pointer">Choose logo<input id="bs-logo-file" type="file" accept="image/*" data-in="bs_logo" hidden></label>${lookLogo() ? ' <button class="btn sm ghost" data-act="bs_logo_rm">Remove</button>' : ''}<p class="mut small" style="margin:6px 0 0">A square picture works best.</p></div>` : ''}</div>
     ${PROFILE.map(([h, rows]) => `<h3 style="margin:16px 0 8px">${h}</h3><div class="grid2">${rows.map(([k, l, ph]) => `<label class="f">${l}<input id="bs-${k}" value="${esc((k === 'name' ? M.bizName() : s[k]) ?? '')}" placeholder="${esc(ph || '')}" ${owner ? '' : 'disabled'}></label>`).join('')}</div>`).join('')}
     ${owner ? '<button class="btn pri" data-act="st_biz">Save business profile</button>' : ''}</div>
     ${plan()}
@@ -66,68 +66,115 @@ acts.st_biz = async () => {
   s.dayEnd = Math.min(12, Math.max(0, parseInt($('#bs-dayEnd').value) || 0));
   if (s.nightAt) { const m = /^(\d{1,2})(?:[:.h ]?(\d{2}))?\s*(am|pm)?$/i.exec(s.nightAt); if (!m || +m[1] > 23 || +(m[2] || 0) > 59) return toast('Write the summary time like 21:00'); let h = +m[1]; if (m[3] && /pm/i.test(m[3]) && h < 12) h += 12; if (m[3] && /am/i.test(m[3]) && h === 12) h = 0; s.nightAt = String(h).padStart(2, '0') + ':' + (m[2] || '00'); }
   if (logoDraft !== undefined) s.logo = logoDraft || null;
-  const d = getDraft(); if (d) Object.assign(s, { color: d.main, color2: d.accent, ground: d.ground });
+  const d = getDraft(); if (d) Object.assign(s, lookSettings(d));
   try { await Y.saveBusinessSettings(s); logoDraft = undefined; setDraft(null); M.log('Changed the business profile'); toast('Saved'); render(); }
   catch (e) { toast(navigator.onLine ? e.message : 'Connect to the internet to save the business profile'); }
 };
 // The logo is made small (256 px) so it stays light for slow internet and receipt printers.
 let logoDraft;
-// ---------- Your look: the business's colours (js/theme.js) ----------
-const lookNow = () => getDraft() || themeOf(M.settings());
+// ---------- Your look: a full colour theme and how the logo sits (js/theme.js) ----------
+// The draft holds { main, accent, menu ('' = worked out from main), bg, logoStyle } while the owner tries things.
+const lookNow = () => getDraft() || { ...themeOf(M.settings()), logoStyle: logoStyle(M.settings()) };
+const lookSettings = d => ({ ...draftSettings(d), logoStyle: d.logoStyle || 'tile' });
+const lookLogo = () => logoDraft !== undefined ? logoDraft : M.settings().logo;
 function lookCard() {
-  const owner = (S.meta.account || {}).role === 'owner', dis = owner ? '' : 'disabled', t = lookNow(), d = getDraft();
-  const same = x => x.main === t.main && x.accent === t.accent;
-  return `<div class="card look" style="max-width:760px;margin-bottom:16px" id="look"><h2>Your look</h2>
-    <p class="mut small" style="margin:4px 0 0">Pick your colours. The whole app, receipts, invoices, quotations, gift cards and staff ID cards use them.</p>
+  const owner = (S.meta.account || {}).role === 'owner', dis = owner ? '' : 'disabled', t = lookNow(), d = getDraft(), c = themeShown(t);
+  const same = x => x.main === t.main && x.accent === t.accent && (x.menu || '') === (t.menu || '') && x.bg === t.bg;
+  const swatch = (x, i) => { const v = themeShown(x); return `<button class="look-t${same(x) ? ' on' : ''}" data-act="lk_pick" data-v="${i}" ${dis} aria-label="${esc(x.name)} theme">
+      <span class="lt-mock" style="background:${v.bg}"><span class="lt-menu" style="background:${v.menu}"><i></i><i></i><i></i></span><span class="lt-body"><span class="lt-card" style="background:${v.surface};border-color:${v.line}"><i style="background:${v.accent}"></i></span><span class="lt-btn" style="background:${v.main}"></span></span></span>
+      <b>${esc(x.name)}</b></button>`; };
+  const pick = (id, key, label, hint, val) => `<label class="look-c"><input type="color" id="${id}" value="${esc(val)}" data-in="lk_col" data-k="${key}" ${dis}><span><b>${label}</b><small>${hint}</small></span></label>`;
+  return `<div class="card look" style="max-width:860px;margin-bottom:16px" id="look"><h2>Your look</h2>
+    <p class="mut small" style="margin:4px 0 0">A full colour theme for your business. The app, lock screen, receipts, reports, invoices, quotations, gift cards and staff ID cards all use it.</p>
     <h3 class="look-h">1. Pick a theme</h3>
-    <div class="look-themes">${THEMES.map((x, i) => `<button class="look-t${same(x) ? ' on' : ''}" data-act="lk_pick" data-v="${i}" ${dis}><span class="look-dots"><i style="background:${x.main}"></i><i style="background:${x.accent}"></i></span><b>${esc(x.name)}</b></button>`).join('')}</div>
-    <h3 class="look-h">2. Or your own colours</h3>
-    <div class="look-own"><label class="look-c"><input type="color" id="lk-main" value="${esc(t.main)}" data-in="lk_main" ${dis}><span>Main colour</span></label>
-      <label class="look-c"><input type="color" id="lk-acc" value="${esc(t.accent)}" data-in="lk_acc" ${dis}><span>Second colour</span></label></div>
-    <h3 class="look-h">3. Background</h3>
-    <div class="look-g">${GROUNDS.map(([k, l]) => `<button class="chip${t.ground === k ? ' on' : ''}" data-act="lk_ground" data-v="${k}" ${dis}>${l}</button>`).join('')}</div>
+    <div class="look-themes">${THEMES.map(swatch).join('')}</div>
+    <h3 class="look-h">2. Make it your own</h3>
+    <div class="look-own">
+      ${pick('lk-main', 'main', 'Buttons', 'New sale, Pay, Save', t.main)}
+      ${pick('lk-acc', 'accent', 'Highlights', 'Badges, stripes on papers', t.accent)}
+      ${pick('lk-menu', 'menu', 'Menu and headers', t.menu ? 'Side menu, top of papers' : 'Now: worked out from Buttons', t.menu || c.menu)}
+      ${pick('lk-bg', 'bg', 'Background', 'Behind the cards', t.bg)}
+    </div>
+    <div class="look-g" style="margin-top:10px">${BGS.map(([h, l]) => `<button class="look-bg${t.bg === h ? ' on' : ''}" data-act="lk_bg" data-v="${h}" style="background:${h}" title="${esc(l)}" aria-label="Background: ${esc(l)}" ${dis}></button>`).join('')}
+      ${t.menu ? `<button class="chip" data-act="lk_menuauto" ${dis}>Menu colour: work it out for me</button>` : ''}${lookLogo() && owner ? '<button class="chip" data-act="lk_fromlogo">🎨 Colours from my logo</button>' : ''}</div>
+    <h3 class="look-h">3. Your logo</h3>
+    <div class="look-logo"><div class="look-g">${LOGO_STYLES.map(([k, l]) => `<button class="look-ls${t.logoStyle === k ? ' on' : ''}" data-act="lk_ls" data-v="${k}" ${dis}><span class="ls-demo" style="background:${c.menu}">${logoHtml(lookLogo(), k, M.bizName(), 'ls-lg')}</span><b>${l}</b></button>`).join('')}</div>
+      ${owner ? `<p class="mut small" style="margin:8px 0 0">${lookLogo() ? '“Just the logo” looks best when your logo has a see-through background (a PNG file).' : 'No logo yet: your initials are used. Add your logo in Business profile below.'}</p>` : ''}</div>
+    <h3 class="look-h">4. How it looks on your things</h3>
+    ${lookPreview(t, c)}
     ${owner ? `<div class="row" style="margin-top:16px">${d ? '<button class="btn" data-act="lk_undo">Back to how it was</button>' : ''}<button class="btn go" data-act="lk_save" ${d ? '' : 'disabled'}>Use this look</button></div>
-      <p class="mut small" style="margin:8px 0 0">${d ? 'You are trying this look. Tap “Use this look” to keep it for every device.' : 'Text colours are chosen for you so words stay easy to read.'}</p>` : '<p class="mut small" style="margin:10px 0 0">Only the owner login can change the look.</p>'}</div>`;
+      <p class="mut small" style="margin:8px 0 0">${d ? 'You are trying this look: the app already shows it. Tap “Use this look” to keep it on every device.' : 'Words are made dark or light for you, so they stay easy to read on any colour.'}</p>` : '<p class="mut small" style="margin:10px 0 0">Only the owner login can change the look.</p>'}</div>`;
+}
+// Small drawings of the app, an A4 invoice, a receipt and a gift card in the look being tried.
+function lookPreview(t, c) {
+  const s = M.settings(), logo = lookLogo(), name = M.bizName(), ls = t.logoStyle;
+  return `<div class="look-prev">
+    <figure><div class="lp-app" style="background:${c.bg}"><div class="lp-menu" style="background:${c.menu}">${logoHtml(logo, ls, name, 'lp-lg')}<i></i><i class="on" style="background:${c.main}"></i><i></i><i></i></div>
+      <div class="lp-body"><div class="lp-card" style="background:${c.surface};border-color:${c.line};color:${c.ink}"><small style="color:${c.mut}">Sales today</small><b>$29.46</b><span class="lp-badge" style="background:${c.accent};color:${c.onAccent}">6</span></div>
+      <span class="lp-btn" style="background:${c.main}">New sale</span></div></div><figcaption>The app</figcaption></figure>
+    <figure><div class="lp-a4"><div class="lp-band" style="background:${c.menu}">${logoHtml(logo, ls, name, 'lp-lg')}<span><b>${esc(name.toUpperCase())}</b><small style="color:${c.accentOnMenu}">${esc(s.tagline || MOD.type().label)}</small></span></div>
+      <div class="lp-stripe" style="background:${c.main}"></div><div class="lp-stripe2" style="background:${c.accent}"></div>
+      <div class="lp-doc"><b>INVOICE</b><i></i><i></i><i class="s"></i><span class="lp-tot"><small>Total</small><b style="color:${c.main}">$120.00</b></span></div></div><figcaption>Invoices and reports</figcaption></figure>
+    <figure><div class="lp-rc">${logo ? `<img src="${esc(logo)}" alt="">` : ''}<b>${esc(name.toUpperCase())}</b><i></i><i></i><i class="s"></i><span><b>TOTAL</b><b>$29.46</b></span></div><figcaption>Receipt (black and white)</figcaption></figure>
+    <figure><div class="lp-gc" style="background:linear-gradient(120deg,${c.main},${c.menu})">${logoHtml(logo, ls, name, 'lp-lg')}<small style="color:${c.accentOnMenu}">GIFT CARD</small><b>$25.00</b><span>${esc(name)}</span></div><figcaption>Gift card</figcaption></figure>
+  </div>`;
 }
 const tryLook = ch => { setDraft({ ...lookNow(), ...ch }); render(); };
-acts.lk_pick = el => { const x = THEMES[+el.dataset.v]; tryLook({ main: x.main, accent: x.accent }); };
-acts.lk_ground = el => tryLook({ ground: el.dataset.v });
-// colour wheels: show the colour at once, redraw when the person lets go
-inputs.lk_main = el => { setDraft({ ...lookNow(), main: el.value.toLowerCase() }); applyTheme(M.settings()); $('[data-act=lk_save]')?.removeAttribute('disabled'); };
-inputs.lk_acc = el => { setDraft({ ...lookNow(), accent: el.value.toLowerCase() }); applyTheme(M.settings()); $('[data-act=lk_save]')?.removeAttribute('disabled'); };
+acts.lk_pick = el => { const x = THEMES[+el.dataset.v]; tryLook({ main: x.main, accent: x.accent, menu: x.menu, bg: x.bg }); };
+acts.lk_bg = el => tryLook({ bg: el.dataset.v });
+acts.lk_ls = el => tryLook({ logoStyle: el.dataset.v });
+acts.lk_menuauto = () => tryLook({ menu: '' });
+acts.lk_fromlogo = async () => {
+  const src = lookLogo(); if (!src) return;
+  const img = new Image(); img.src = src; try { await img.decode(); } catch (e) { return toast('That logo could not be read'); }
+  const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight; cv.getContext('2d').drawImage(img, 0, 0);
+  const [a, b] = logoColours(cv);
+  if (!a) return toast('Your logo has no strong colours: pick a theme instead');
+  tryLook({ main: a, accent: b || lookNow().accent, menu: '' }); toast('Colours taken from your logo. Tap “Use this look” to keep them.');
+};
+// colour wheels: show the colour at once, redraw the card when the person lets go
+inputs.lk_col = el => { setDraft({ ...lookNow(), [el.dataset.k]: el.value.toLowerCase() }); applyTheme(M.settings()); $('[data-act=lk_save]')?.removeAttribute('disabled'); clearTimeout(lkT); lkT = setTimeout(() => { if (!document.activeElement || document.activeElement.type !== 'color') render(); }, 700); };
+let lkT;
 acts.lk_undo = () => { setDraft(null); render(); };
 acts.lk_save = async () => {
   const t = getDraft(); if (!t) return;
-  try { await Y.saveBusinessSettings({ ...M.settings(), color: t.main, color2: t.accent, ground: t.ground }); setDraft(null); M.log('Changed the look', `${t.main} · ${t.accent} · ${t.ground}`); toast('Your new look is saved'); render(); }
+  const s = { ...M.settings(), ...lookSettings(t) }; if (logoDraft !== undefined) s.logo = logoDraft || null;
+  try { await Y.saveBusinessSettings(s); logoDraft = undefined; setDraft(null); M.log('Changed the look', `${t.main} · ${t.accent} · ${t.menu || 'auto'} · ${t.bg} · logo ${t.logoStyle}`); toast('Your new look is saved'); render(); }
   catch (e) { toast(navigator.onLine ? e.message : 'Connect to the internet to save the look'); }
 };
-// The strongest colour in the logo (ignores white, black and greys).
-function logoColour(c) {
+// The two strongest colours in the logo (ignores white, black, greys and see-through parts).
+function logoColours(c) {
   const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, bins = {};
   for (let i = 0; i < d.length; i += 16) {
     const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-    if (mx - mn < 40 || mx < 50 || mn > 225) continue;
+    if (d[i + 3] < 128 || mx - mn < 40 || mx < 50 || mn > 225) continue;
     const k = (r >> 5) + ',' + (g >> 5) + ',' + (b >> 5); (bins[k] = bins[k] || [0, 0, 0, 0]); bins[k][0]++; bins[k][1] += r; bins[k][2] += g; bins[k][3] += b;
   }
-  const best = Object.values(bins).sort((a, b) => b[0] - a[0])[0]; if (!best) return null;
-  return '#' + [1, 2, 3].map(j => Math.round(best[j] / best[0]).toString(16).padStart(2, '0')).join('');
+  const hx = x => '#' + [1, 2, 3].map(j => Math.round(x[j] / x[0]).toString(16).padStart(2, '0')).join('');
+  const L = Object.values(bins).sort((a, b) => b[0] - a[0]); if (!L.length) return [null, null];
+  const far = L.slice(1).find(x => Math.abs(x[1] / x[0] - L[0][1] / L[0][0]) + Math.abs(x[2] / x[0] - L[0][2] / L[0][0]) + Math.abs(x[3] / x[0] - L[0][3] / L[0][0]) > 120 && x[0] > L[0][0] * 0.05);
+  return [hx(L[0]), far ? hx(far) : null];
 }
 inputs.bs_logo = el => {
   const f = el.files && el.files[0]; if (!f) return;
   const img = new Image(), url = URL.createObjectURL(f);
   img.onload = () => {
-    const k = Math.min(1, 256 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    const k = Math.min(1, 320 / Math.max(img.width, img.height)), c = document.createElement('canvas');
     c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-    logoDraft = c.toDataURL('image/jpeg', 0.85); URL.revokeObjectURL(url);
-    if (!M.settings().color) { const lc = logoColour(c); if (lc) { setDraft({ ...lookNow(), main: lc }); render(); } }
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height);
+    // a logo with a see-through background stays a PNG (so it can sit on any colour); others become a small JPEG
+    const px = g.getImageData(0, 0, c.width, c.height).data; let clear = false; for (let i = 3; i < px.length; i += 16) if (px[i] < 250) { clear = true; break; }
+    if (!clear) { g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); }
+    logoDraft = clear ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.85); URL.revokeObjectURL(url);
+    if (!M.settings().color) { const [a, b] = logoColours(c); if (a) setDraft({ ...lookNow(), main: a, accent: b || lookNow().accent, menu: '', ...(clear ? { logoStyle: 'plain' } : {}) }); }
+    render();
     const p = $('#bs-logo-prev'); if (p) { p.style.backgroundImage = `url('${logoDraft}')`; p.textContent = ''; }
-    toast('Logo ready. Tap "Save business profile".');
+    toast('Logo ready. Tap "Use this look" or "Save business profile" to keep it.');
   };
   img.onerror = () => toast('That picture could not be opened');
   img.src = url;
 };
-acts.bs_logo_rm = () => { logoDraft = null; const p = $('#bs-logo-prev'); if (p) { p.style.backgroundImage = ''; p.textContent = 'Logo'; } };
+acts.bs_logo_rm = () => { logoDraft = null; render(); };
 
 // What this business has switched on. Set by the product owner when the client is added.
 function plan() {

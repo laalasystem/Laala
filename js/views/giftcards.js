@@ -15,7 +15,7 @@ import { A, acts, inputs, render, openModal, closeModal, mhead, approve, ask } f
 import { sendMenu } from '../send.js';
 import { printText, loadPdf, logoData, plainPdf, saveBlob, downloadBlob } from '../print.js';
 import { qrSvg, drawQr } from './club.js';
-import { readable } from '../theme.js';
+import { readable, themeOf, themeShown, logoStyle, logoHtml } from '../theme.js';
 import { shiftId } from './shifts.js';
 
 const r2 = v => Math.round(v * 100) / 100;
@@ -199,9 +199,10 @@ const mix = (c, t, k) => c.map((v, i) => v + (t[i] - v) * k);
 export function cardLook() {
   const st = M.settings(), c = hexRgb(st.color || '#0b6e4f'), second = hexRgb(st.color2 || '');
   const lum = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255, light = lum > 0.62;
-  const c2 = mix(c, [0, 0, 0], light ? 0.18 : 0.45), c3 = mix(c, [255, 255, 255], 0.16);
+  // the deep end of the card: the business's menu colour when it picked one
+  const th = themeOf(st), c2 = th.menu ? hexRgb(themeShown(th).menu) : mix(c, [0, 0, 0], light ? 0.18 : 0.45), c3 = mix(c, [255, 255, 255], 0.16);
   return { c, c2, c3, light, ink: light ? [20, 24, 32] : [255, 255, 255], sub: light ? [70, 76, 88] : [225, 232, 242], accent: second ? readable(second, mix(c, [0, 0, 0], light ? 0.18 : 0.45), 3.5) : light ? mix(c, [0, 0, 0], 0.55) : [255, 214, 120],
-    hex: rgbHex(c), hex2: rgbHex(c2), hex3: rgbHex(c3), logo: st.logo || '', name: M.bizName(),
+    hex: rgbHex(c), hex2: rgbHex(c2), hex3: rgbHex(c3), logo: st.logo || '', logoStyle: logoStyle(st), name: M.bizName(),
     contact: [st.phone && 'Tel ' + st.phone, st.whatsapp && 'WhatsApp ' + st.whatsapp].filter(Boolean).join(' · '), address: st.address || '', hours: st.hours || '', social: st.social || '' };
 }
 const initialsOf = t => String(t || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'GC';
@@ -224,7 +225,7 @@ const cardText = g => [`🎁 *Gift card · ${M.bizName()}*`, g.to_name ? `For: $
 function cardHtml(g, showCode) {
   const L = cardLook(), ink = `rgb(${L.ink.join(',')})`;
   return `<div class="gcard${L.light ? ' light' : ''}" id="gc-card" style="--gc1:${L.hex};--gc2:${L.hex2};--gc3:${L.hex3};--gcink:${ink};--gcacc:rgb(${L.accent.map(Math.round).join(',')})">
-    <div class="gc-top"><span class="gc-logo">${L.logo ? `<img src="${esc(L.logo)}" alt="">` : esc(initialsOf(L.name))}</span><b>${esc(L.name)}</b><span class="gc-lab">GIFT CARD</span></div>
+    <div class="gc-top">${logoHtml(L.logo, L.logoStyle, L.name, 'gc-logo')}<b>${esc(L.name)}</b><span class="gc-lab">GIFT CARD</span></div>
     <div class="gc-mid"><div class="grow"><div class="gc-val num">${money(g.value, g.currency)}</div>${g.to_name ? `<div class="gc-to">For <b>${esc(g.to_name)}</b></div>` : ''}${g.buyer && g.to_name ? `<div class="small">From ${esc(g.buyer)}</div>` : ''}${g.message ? `<div class="gc-msg">“${esc(g.message)}”</div>` : ''}</div>
       ${showCode ? `<div class="gc-qr">${qrSvg(fmtCode(g.code), 96)}</div>` : '<span class="gc-chip" aria-hidden="true"></span>'}</div>
     <div class="gc-bot"><div><span class="gc-small">CARD CODE</span><div class="gc-code num" id="gc-code">${showCode ? esc(fmtCode(g.code)) : esc(masked(g.code))}</div></div>
@@ -353,9 +354,11 @@ export async function cardCanvas(g, { showCode = true, width = 1600, white = tru
   const ink = rgb(L.ink), sub = rgb(L.sub), acc = rgb(L.accent);
   // logo tile
   const bs = 18 * u, lx = 9 * u, ly = 8 * u, logo = L.logo ? await loadImg(await logoData(L.logo)) : null;
-  x.fillStyle = '#fff'; rrect(x, lx, ly, bs, bs, 3.2 * u); x.fill();
-  if (logo) { x.save(); rrect(x, lx, ly, bs, bs, 3.2 * u); x.clip(); const r = logo.naturalWidth / logo.naturalHeight || 1, s = r > 1 ? [bs, bs / r] : [bs * r, bs]; x.drawImage(logo, lx + (bs - s[0]) / 2, ly + (bs - s[1]) / 2, s[0], s[1]); x.restore(); }
-  else { x.fillStyle = rgb(L.c2); x.font = F(800, 8); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(initialsOf(L.name), lx + bs / 2, ly + bs / 2 + 0.3 * u); }
+  // the logo in the business's style: white tile, white circle, or just the logo
+  const shape = () => L.logoStyle === 'round' ? (x.beginPath(), x.arc(lx + bs / 2, ly + bs / 2, bs / 2, 0, Math.PI * 2)) : rrect(x, lx, ly, bs, bs, 3.2 * u);
+  if (L.logoStyle !== 'plain' || !logo) { x.fillStyle = L.logoStyle === 'plain' ? 'rgba(255,255,255,0)' : '#fff'; shape(); x.fill(); }
+  if (logo) { const pad = L.logoStyle === 'round' ? bs * 0.16 : L.logoStyle === 'plain' ? 0 : bs * 0.08, ib = bs - pad * 2, r = logo.naturalWidth / logo.naturalHeight || 1, s = r > 1 ? [ib, ib / r] : [ib * r, ib]; x.save(); shape(); x.clip(); x.drawImage(logo, lx + (bs - s[0]) / 2, ly + (bs - s[1]) / 2, s[0], s[1]); x.restore(); }
+  else { x.fillStyle = L.logoStyle === 'plain' ? ink : rgb(L.c2); x.font = F(800, 8); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(initialsOf(L.name), lx + bs / 2, ly + bs / 2 + 0.3 * u); }
   x.textAlign = 'left'; x.textBaseline = 'alphabetic';
   x.fillStyle = acc; x.font = F(800, 4.2); x.letterSpacing = (0.9 * u) + 'px'; const lab = 'GIFT CARD', labW = x.measureText(lab).width;
   x.textAlign = 'right'; x.fillText(lab, Wd - 9 * u, ly + bs / 2 + 1.5 * u); x.letterSpacing = '0px'; x.textAlign = 'left';

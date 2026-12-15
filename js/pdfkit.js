@@ -4,7 +4,7 @@ import * as M from './model.js';
 import { country, isLiberia } from './country.js';
 import { LOCAL } from './util.js';
 import { loadPdf, logoData, plainPdf, imageRatio } from './print.js';
-import { paperColours, readable } from './theme.js';
+import { paperColours, readable, pdfLogo, logoStyle } from './theme.js';
 
 export const W = 210, H = 297, L = 15, R = 195;
 
@@ -45,7 +45,8 @@ export async function newDoc(key, title, meta = [], opts = {}) {
 function letterhead(P, lk, logo) {
   const bandH = 34;
   P.setFillColor(...lk.band); P.rect(0, 0, W, bandH, 'F');
-  if (logo) { const h = 27, w = h * lk.ratio; try { P.addImage(logo, 'JPEG', L - 2, (bandH - h) / 2, w, h); } catch (e) {} }
+  // the logo in the business's style: on a white tile, in a white circle, or as it is
+  if (logo) { const st = logoStyle(M.settings()), h = 27, w = st === 'round' ? h : st === 'plain' ? h * lk.ratio : Math.min(h * 2.2, h * lk.ratio + 4); pdfLogo(P, logo, L - 2, (bandH - h) / 2, w, h, st, lk.ratio); }
   // name and contacts on the right of the band
   P.setTextColor(255, 255, 255); P.setFont('helvetica', 'bold'); P.setFontSize(18); P.text(lk.name.toUpperCase(), R, 12.5, { align: 'right' });
   P.setFont('helvetica', 'italic'); P.setFontSize(8.5); P.setTextColor(...lk.accent2); P.text(lk.tagline || '', R, 17.5, { align: 'right' });
@@ -64,7 +65,7 @@ function letterhead(P, lk, logo) {
 function contHeader(P) {
   const lk = P.lk;
   P.setFillColor(...lk.band); P.rect(0, 0, W, 13, 'F');
-  if (P.logo) try { const h = 10, w = h * lk.ratio; P.addImage(P.logo, 'JPEG', L - 1, 1.5, w, h); } catch (e) {}
+  if (P.logo) { const st = logoStyle(M.settings()), h = 10, w = st === 'round' ? h : st === 'plain' ? h * lk.ratio : Math.min(h * 2.2, h * lk.ratio + 1.5); pdfLogo(P, P.logo, L - 1, 1.5, w, h, st, lk.ratio); }
   P.setTextColor(255, 255, 255); P.setFont('helvetica', 'bold'); P.setFontSize(11); P.text(lk.name.toUpperCase(), R, 8.3, { align: 'right' });
   P.setFillColor(...lk.accent); P.rect(0, 13, W, 0.9, 'F');
   P.y = 22;

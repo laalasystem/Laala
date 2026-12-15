@@ -58,12 +58,12 @@ try {
     const T = await import(path.join(ROOT, 'js/theme.js'));
     const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
     const bad = [];
-    for (const th of [...T.THEMES, { name: 'very light', main: '#f6f0a8', accent: '#ffffff' }, { name: 'very dark', main: '#050505', accent: '#101010' }]) for (const [g] of T.GROUNDS) {
-      const v = T.themeVars({ main: th.main, accent: th.accent, ground: g });
+    for (const th of [...T.THEMES, { name: 'very light', main: '#f6f0a8', accent: '#ffffff', menu: '#fafafa' }, { name: 'very dark', main: '#050505', accent: '#101010', menu: '#000000' }, { name: 'bright background', main: '#ff00aa', accent: '#00ffaa', menu: '' }]) for (const bg of [th.bg || '#ffff00', ...T.BGS.map(x => x[0]), '#808080', '#ff0000']) {
+      const g = bg, v = T.themeVars({ main: th.main, accent: th.accent, menu: th.menu, bg });
       const pairs = [['white on buttons', v['--flame'], '#ffffff', 4.5], ['white on side menu', v['--brand'], '#ffffff', 7], ['text on cards', v['--surface'], v['--ink'], 7], ['hints on cards', v['--surface'], v['--mut'], 4.5], ['words on the second colour', v['--gold'], v['--on-gold'], 4.5], ['second-colour words on cards', v['--surface'], v['--gold-ink'], 4.5]];
       for (const [what, a, b, need] of pairs) if (T.contrast(rgb(a), rgb(b)) < need) bad.push(`${th.name}/${g}: ${what} ${T.contrast(rgb(a), rgb(b)).toFixed(1)}`);
     }
-    ok(!bad.length, 'every colour theme (8 ready ones, very light and very dark own colours) on Light, Warm and Dark keeps words readable' + (bad.length ? ': ' + bad.join('; ') : ''));
+    ok(!bad.length, 'every full colour theme (12 ready ones, very light, very dark and very bright own colours) on every background keeps words readable' + (bad.length ? ': ' + bad.join('; ') : ''));
   }
   // ---------- 1. product owner console ----------
   const { page: adm } = await newPage('console');
@@ -1365,13 +1365,14 @@ try {
   await synced(G);
   // the owner picks the business colour: the gift cards use it
   await G.click('nav.nav a[data-v=settings]'); await G.click('[data-act=st_tab][data-v=business]');
-  await G.click('[data-act=lk_pick]:has-text("Liberia red")');
+  await G.click('[data-act=lk_pick]:has-text("Liberia")');
   const tryLook = await G.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--flame').trim());
-  await G.click('[data-act=lk_ground][data-v=light]'); await G.click('[data-act=lk_save]'); await G.waitForSelector('text=Your new look is saved');
-  const look = await local(G, async () => { const s = (await import('/js/model.js')).settings(); return [s.color, s.color2, s.ground, getComputedStyle(document.documentElement).getPropertyValue('--flame').trim(), getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()].join(' '); });
-  ok(look === '#b3261e #1f3f8f light #b3261e #f4f5f3' && tryLook === '#b3261e', 'the owner picks a look in Settings (Liberia red, Light): the app changes colour at once and it is saved: ' + look);
+  await G.click('[data-act=lk_bg][data-v="#ffffff"]'); await G.click('[data-act=lk_ls][data-v=round]'); await G.click('[data-act=lk_save]'); await G.waitForSelector('text=Your new look is saved');
+  const look = await local(G, async () => { const s = (await import('/js/model.js')).settings(); return [s.color, s.color2, s.color3, s.bg, s.ground, s.logoStyle, getComputedStyle(document.documentElement).getPropertyValue('--flame').trim(), getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()].join(' '); });
+  ok(look === '#bf0a30 #5b8ee6 #002868 #ffffff light round #bf0a30 #ffffff' && tryLook === '#bf0a30', 'the owner picks a full theme in Settings (Liberia, white background, logo in a circle): the app changes colour at once and it is saved: ' + look);
+  ok(await G.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()) === '#002868' && await G.$('nav.nav .brand .blogo.s-round'), 'the side menu wears the chosen menu colour and the logo sits in a white circle');
   const lookPaper = await local(G, async () => { const K = await import('/js/pdfkit.js'); const l = K.look('main'); return [l.band.join(','), l.second.join(',')].join(' | '); });
-  ok(lookPaper.endsWith('31,63,143'), 'A4 receipts and invoices use the business colours (band and second-colour stripe): ' + lookPaper);
+  ok(lookPaper.startsWith('0,40,104 | 91,142,230'), 'A4 receipts and invoices use the business colours (menu colour band and second-colour stripe): ' + lookPaper);
   // sell a US$25 card, paid by Orange Money
   await G.click('nav.nav a[data-v=giftcards]'); await G.waitForSelector('[data-act=gc_sell]');
   await G.click('[data-act=gc_sell]');
@@ -1383,7 +1384,7 @@ try {
   await G.fill('#gs-ref', 'MP2612.0815.GC1'); await G.click('[data-act=gs_go]');
   await G.waitForSelector('#modal .gcard');
   const code1 = (await G.textContent('#gc-code')).trim();
-  ok((await G.getAttribute('#gc-card', 'style')).includes('--gc1:#b3261e'), 'the gift card is in the business colour');
+  ok((await G.getAttribute('#gc-card', 'style')).includes('--gc1:#bf0a30;--gc2:#002868'), 'the gift card is in the business colours (main colour to menu colour)');
   ok(/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(code1) && await G.locator('#modal .gc-qr svg').count() === 1, 'the card has a 12-character code and a QR code: ' + code1);
   await G.setViewportSize({ width: 390, height: 844 }); await G.waitForTimeout(500); await G.evaluate(() => document.getElementById('toast')?.classList.remove('show')); await G.waitForTimeout(300); await shot(G, 'gc-1-card-ready'); await G.click('#modal .gc-flip summary'); await G.locator('#gc-back').scrollIntoViewIfNeeded(); await G.waitForTimeout(300); await shot(G, 'gc-1b-card-back'); ok((await G.textContent('#gc-back')).includes('will never ask for your code'), 'the back of the card tells the customer how to keep it safe'); await G.setViewportSize({ width: 1280, height: 800 }); await G.waitForTimeout(200);
   await G.click('[data-act=gc_send]'); await G.waitForSelector('#sd-ph');

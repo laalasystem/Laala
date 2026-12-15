@@ -5,6 +5,7 @@
 import * as S from '../store.js';
 import { country, isLiberia } from '../country.js';
 import * as M from '../model.js';
+import { imgFormat } from '../theme.js';
 import { $, esc, usd, lrd, money, nowIso, toast, ago, dtm, tm } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, ask } from '../ui.js';
 import * as Y from '../sync.js';
@@ -265,7 +266,7 @@ acts.tq_go = async () => {
     const x = big ? 0 : (i % 2) * cw, y = big ? 0 : Math.floor((i % 4) / 2) * ch, cx = x + cw / 2;
     // dark band with the logo
     P.setFillColor(...lk.band); P.rect(x, y, cw, 26 * k, 'F');
-    if (P.logo) try { const lw = 27 * k; P.addImage(P.logo, 'JPEG', cx - lw / 2, y + 2 * k, lw, lw / lk.ratio); } catch (e) {}
+    if (P.logo) try { const lw = 27 * k; P.addImage(P.logo, imgFormat(P.logo), cx - lw / 2, y + 2 * k, lw, lw / lk.ratio); } catch (e) {}
     P.setFillColor(...lk.accent); P.rect(x, y + 26 * k, cw, 1.2 * k, 'F');
     // TABLE + the number, as big as fits
     P.setFont('helvetica', 'bold'); P.setFontSize(11 * k); P.setTextColor(...lk.accent);
