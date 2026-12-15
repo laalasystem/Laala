@@ -1,5 +1,5 @@
 // LaaLa: keeps the app working without internet. Data goes to Supabase directly (never cached here).
-const VERSION = 'laala-v38';
+const VERSION = 'laala-v39';
 const SHELL = ['./', 'index.html', 'css/app.css', 'css/console.css', 'manifest.json', 'admin.html', 'console.webmanifest', 'vendor/supabase.js', 'vendor/qrcode.js', 'join.html', 'feedback.html', 'order.html', 'book.html', 'rooms.html', 'balance.html', 'terms.html', 'privacy.html', 'delete-account.html', 'css/legal.css', 'js/legal.js', 'js/xlsx.js', 'vendor/jspdf.umd.min.js',
   'img/logo.jpg', 'img/logo-print.jpg', 'img/logo-hd.jpg', 'img/icon-192.png', 'img/icon-512.png', 'img/laala-mark.svg',
   'js/app.js', 'js/config.js', 'js/country.js', 'js/lang.js', 'js/lang-fr.js', 'js/lite.js', 'js/voice.js', 'js/modules.js', 'js/util.js', 'js/db.js', 'js/store.js', 'js/sync.js', 'js/model.js', 'js/seed.js', 'js/ui.js', 'js/print.js', 'js/brandpage.js', 'js/send.js', 'js/pdfkit.js', 'js/certificate.js', 'js/admin.js', 'js/reseller.js', 'reseller.html', 'js/tax.js', 'js/theme.js',

@@ -1069,3 +1069,48 @@ button.th-stat{cursor:pointer}button.th-stat:hover{background:rgba(255,255,255,.
 .give b{font:800 22px var(--head)}
 .give.short{background:var(--red-l);color:var(--red-d)}
 @media (max-width:640px){.notes{grid-template-columns:repeat(3,minmax(0,1fr))}.note.exact{grid-column:span 3}.tk-total b{font-size:30px}}
+
+/* ---------- Stock v2: "Needs you" cards first, then a clean list (Dec 15) ---------- */
+.sk-h{margin:4px 0 8px;font-size:12.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--soft)}
+.sk-needs{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-bottom:16px}
+.sk-need{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--line2);border-radius:14px;padding:12px;min-width:0}
+.sk-need .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.sk-need .grow>b{font-size:15px}
+.sk-need .grow>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sk-n{font:800 30px/1 var(--head);min-width:34px;text-align:center}
+.sk-need.bad{border-left-color:var(--red-d)}.sk-need.bad .sk-n{color:var(--red-d)}
+.sk-need.warn{border-left-color:var(--gold)}.sk-need.warn .sk-n{color:var(--gold-ink)}
+.sk-need.ok{border-left-color:var(--flame)}.sk-need.ok .sk-n{color:var(--flame);font-size:24px}
+.sk-act{flex:none;min-height:40px;padding:0 14px;font-weight:800;white-space:nowrap}
+.sk-need.bad .sk-act{background:var(--red-d);border-color:var(--red-d);color:#fff}
+.sk-need.warn .sk-act{background:var(--gold);border-color:var(--gold);color:#14201B}
+.sk-list.card{padding:4px 14px 6px}
+.sk-find{display:flex;gap:8px;align-items:center;padding:10px 0 8px}
+.sk-find input{flex:1;min-width:0}
+.sk-chips{margin:0 0 6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.sk-chips .chip{flex:none}
+.sk-list .list{gap:0}
+.sk-list .li.sk-row{border:0;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none;padding:11px 2px;gap:10px;align-items:center}
+.sk-list .li.sk-row:hover{background:var(--raise)}
+.sk-row .grow{min-width:0}
+.sk-row .grow>b{font-size:15px}
+.sk-row .grow .small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sk-dot{width:9px;height:9px;border-radius:5px;flex:none;background:var(--flame)}
+.sk-dot.low,.sk-dot.out{background:var(--red-d)}.sk-dot.exp{background:var(--gold)}
+.sk-q{font:800 19px var(--head);white-space:nowrap;flex:none}
+.sk-q.low,.sk-q.out{color:var(--red-d)}
+.sk-st{font-weight:800;color:var(--red-d)}
+.sk-row:has(.sk-dot.exp) .sk-st{color:var(--gold-ink)}
+@media (max-width:860px){
+  .sk-needs{grid-template-columns:1fr}
+  .sk-head .sk-fab{position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:30;width:auto;flex:none;height:54px;padding:0 20px;border-radius:28px;box-shadow:0 6px 18px rgba(7,59,44,.35)}
+  .sk-list{margin-bottom:76px}
+}
+@media (max-width:640px){
+  .sk-head>.row{flex:0 0 auto;width:auto}
+  .sk-head{flex-wrap:nowrap;align-items:center}
+  .sk-head>.row>.btn:not(.sk-fab){flex:none;min-height:40px;padding:0 12px}
+  .sk-need{padding:10px;gap:10px}
+  .sk-n{font-size:26px;min-width:28px}
+  .sk-act{padding:0 11px;font-size:13.5px}
+}

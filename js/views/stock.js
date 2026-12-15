@@ -134,18 +134,33 @@ export function vStock() {
   if (MOD.isRetail()) return vRetailStock(tabs);
   return stockList(tabs);
 }
+// "Needs you" cards on top of the Stock page: what is running low, what expires soon, sizes almost gone.
+const few = names => { const u = [...new Set(names)]; return esc(u.slice(0, 2).join(', ')) + (u.length > 2 ? ` + ${u.length - 2} more` : ''); };
+export function needsYou({ low = [], exp = [], sizes = [], see }) {
+  const mgr = M.isMgr(A.user), card = (cls, n, title, sub, btn) => `<div class="sk-need ${cls}"><b class="sk-n num">${n}</b><div class="grow"><b>${title}</b><span class="mut small">${sub}</span></div>${btn}</div>`;
+  const out = [];
+  if (low.length) out.push(card('bad', low.length, 'Running low', few(low.map(s => s.name)), mgr ? '<button class="btn sk-act" data-act="lo_open">Order now</button>' : `<button class="btn sk-act" ${see('low')}>See them</button>`));
+  if (exp.length) out.push(card('warn', exp.length, 'Expiring soon', few(exp.map(b => b.name)) + ` · ${exp.length} batch${exp.length === 1 ? '' : 'es'}`, mgr ? '<button class="btn sk-act" data-act="sh_nav" data-v="checks" data-tab="expiry">Put on sale</button>' : `<button class="btn sk-act" ${see('exp')}>See them</button>`));
+  if (sizes.length) out.push(card('warn', sizes.length, 'Sizes almost gone', few(sizes.map(x => x.label)), `<button class="btn sk-act" ${see('sizes')}>See them</button>`));
+  return `<h3 class="sk-h">Needs you</h3><div class="sk-needs">${out.join('') || '<div class="sk-need ok"><b class="sk-n">✓</b><div class="grow"><b>All good</b><span class="mut small">Nothing is running low or expiring.</span></div></div>'}</div>`;
+}
+// One row of the stock list: coloured dot, name, small line, count.
+export function skRow({ act, id, name, sub, n, unit, state, pre = '', tags = '' }) {
+  return `<button class="li sk-row" data-act="${act}" data-id="${id}"><i class="sk-dot ${state}" aria-hidden="true"></i>${pre}<div class="grow"><b>${esc(name)}</b>${tags}<br><span class="mut small">${sub}</span></div><b class="num sk-q ${state}">${fmtQ(n)} <small class="mut">${esc(unit || '')}</small></b></button>`;
+}
 function stockList(tabs) {
   const items = S.all('stock_items', s => s.active !== false).sort((a, b) => a.name.localeCompare(b.name));
-  const low = new Set(lowStock().map(s => s.id));
+  const lowL = lowStock(), low = new Set(lowL.map(s => s.id)), exp = expiringSoon(), expIds = new Set(exp.map(b => b.stock_item_id));
   const list = items.filter(s => (!q || s.name.toLowerCase().includes(q.toLowerCase())) && (!onlyLow || low.has(s.id)));
   const mgr = M.isMgr(A.user);
   const value = items.reduce((a, s) => a + Math.max(0, onHand(s.id)) * (Number(s.cost) || 0) / (s.cost_currency === 'LRD' ? M.rate() : 1), 0);
-  return `<div class="page-h"><div><h1>Stock</h1><span class="mut small">${items.length} items · ${low.size ? `<b style="color:var(--flame-d)">${low.size} running low</b>` : 'nothing running low'}${value ? ' · stock value about ' + money(value, 'USD') : ''}</span></div>
-    <div class="row" style="flex:none">${P.lowBtn('btn go')}${mgr ? '<button class="btn pri" data-act="sk_edit" data-id="">+ Stock item</button>' : ''}</div></div>${tabs}
-    <div class="row" style="margin-bottom:12px"><input placeholder="Search stock" value="${esc(q)}" data-in="sk_q"><button class="chip${onlyLow ? ' on' : ''}" style="flex:none" data-act="sk_low">Running low</button></div>
-    <div class="list">${list.map(s => { const n = onHand(s.id), isLow = low.has(s.id); return `<button class="li" data-act="sk_open" data-id="${s.id}">
-      <div class="grow"><b>${esc(s.name)}</b>${isLow ? ' <span class="tag red">low</span>' : ''}<br><span class="mut small">${s.reorder_level ? 'Reorder at ' + fmtQ(s.reorder_level) + ' · ' : ''}${S.all('menu_items', m => m.stock_item_id === s.id || (m.recipe || []).some(r => r.stock_item_id === s.id)).map(m => esc(m.name)).join(', ') || 'not linked to the menu'}</span></div>
-      <b class="num" style="font-size:18px${n < 0 ? ';color:var(--flame-d)' : ''}">${fmtQ(n)} <small class="mut">${esc(s.unit)}</small></b></button>`; }).join('') || `<p class="empty">${items.length ? 'Nothing matches.' : 'No stock items yet. Add drinks, gas, rice, chicken… and link them to the menu so sales take them out of stock.'}</p>`}</div>`;
+  return `<div class="page-h sk-head"><div><h1>Stock</h1><span class="mut small">${items.length} items${value && mgr ? ' · worth about ' + money(value, 'USD') : ''}</span></div>
+    <div class="row" style="flex:none">${mgr ? '<button class="btn pri" data-act="sk_edit" data-id="">+ Stock item</button>' : ''}</div></div>${tabs}
+    ${needsYou({ low: lowL, exp, see: () => 'data-act="sk_low"' })}
+    <div class="sk-list card"><div class="sk-find"><input type="search" placeholder="Find a stock item" value="${esc(q)}" data-in="sk_q"><button class="chip${onlyLow ? ' on' : ''}" style="flex:none" data-act="sk_low">Running low</button></div>
+    <div class="list">${list.map(s => { const n = onHand(s.id), isLow = low.has(s.id), state = n <= 0 ? 'out' : isLow ? 'low' : expIds.has(s.id) ? 'exp' : 'ok';
+      const used = S.all('menu_items', m => m.stock_item_id === s.id || (m.recipe || []).some(r => r.stock_item_id === s.id)).map(m => esc(m.name)).join(', ') || 'not linked to the menu';
+      return skRow({ act: 'sk_open', id: s.id, name: s.name, n, unit: s.unit, state, sub: `${n <= 0 ? '<b class="sk-st">out</b> · ' : isLow ? '<b class="sk-st">low</b> · ' : ''}${s.reorder_level ? 'Reorder at ' + fmtQ(s.reorder_level) + ' · ' : ''}${used}` }); }).join('') || `<p class="empty">${items.length ? 'Nothing matches.' : 'No stock items yet. Add drinks, gas, rice, chicken… and link them to the menu so sales take them out of stock.'}</p>`}</div></div>`;
 }
 inputs.sk_q = el => { q = el.value; render(); };
 acts.sk_low = () => { onlyLow = !onlyLow; render(); };
