@@ -39,13 +39,14 @@ const method = () => METHODS.find(x => x.k === P.m);
 const curOf = () => method().cur || P.cur;
 const dueIn = (s, cur) => cur === 'LRD' ? Math.round(s.rem * s.t.rate) : Math.round(s.rem * 100) / 100;
 
-export function openPay(orderId, skipGate) {
-  if (!skipGate && shiftGate(skip => openPay(orderId, skip))) return;
+export function openPay(orderId, skipGate, pick) {
+  if (!skipGate && shiftGate(skip => openPay(orderId, skip, pick))) return;
   const o = S.get('orders', orderId), t = M.totals(o, M.orderLines(o.id));
   // an exchange where the new items cost less than what came back: the difference is given back
   if (t.exact < -0.005) return giveBack(o, t);
   const loc = t.onlyLrd || localFirst();
   P = { orderId, m: loc ? 'cash_lrd' : 'cash_usd', cur: loc ? 'LRD' : 'USD', list: [] };
+  if (pick && METHODS.some(x => x.k === pick)) P.m = pick;   // a fast pay button on the bill (Orange Money, MTN MoMo)
   draw();
 }
 async function giveBack(o, t) {
@@ -74,13 +75,30 @@ function draw() {
       <label class="f">Card number<input id="py-card" autocomplete="off"></label><label class="f">Patient name<input id="py-pat" value="${esc(((s.o.rx || [])[0] || {}).patient || '')}"></label></div>` : ''}
     ${m.method === 'Account' ? `<div class="info">The customer pays later. It is added to their account (Money → Customer accounts).</div>` : ''}
     ${m.method === 'MTN MoMo' ? `<div class="info">Merchant number <b>${esc(st.momo)}</b> · guest dials <b>*156*3#</b> or scans the MoMoPay QR.</div>` : ''}
-    <label class="f">${cash ? 'Cash received' : 'Amount received'} (${cur === 'LRD' ? 'L$' : 'US$'})<input id="py-amt" type="number" inputmode="decimal" min="0" step="${cur === 'LRD' ? 1 : 0.01}" autofocus data-enter="py_add"></label>
-    <div class="chips" style="margin:-4px 0 12px">${quick.map((v, i) => `<button class="chip" data-act="py_q" data-v="${v}">${i === 0 ? 'Exact ' : ''}${money(v, cur)}</button>`).join('')}</div>
+    ${cash ? `<div class="notes-h"><span>Tap the ${cur === 'LRD' ? 'L$' : 'US$'} notes they give you</span><button class="linkbtn" data-act="py_nclear">Clear</button></div>
+    <div class="notes${cur === 'LRD' ? ' ld' : ''}">${notesFor(cur).map(v => `<button class="note" data-act="py_note" data-v="${v}">${money(v, cur).replace(/\.00$/, '')}</button>`).join('')}<button class="note exact chip" data-act="py_q" data-v="${due}">Exact ${money(due, cur)}</button></div>` : ''}
+    <label class="f">${cash ? 'Cash received' : 'Amount received'} (${cur === 'LRD' ? 'L$' : 'US$'})<input id="py-amt" type="number" inputmode="decimal" min="0" step="${cur === 'LRD' ? 1 : 0.01}" ${cash ? '' : 'autofocus'} data-enter="py_add" data-in="py_amt"></label>
+    ${cash ? '<div class="give" id="py-give" hidden></div>' : `<div class="chips" style="margin:-4px 0 12px">${quick.map((v, i) => `<button class="chip" data-act="py_q" data-v="${v}">${i === 0 ? 'Exact ' : ''}${money(v, cur)}</button>`).join('')}</div>`}
     ${needRef ? '<label class="f">Transaction ID (from the payment SMS)<input id="py-ref" autocomplete="off" data-enter="py_add"></label>' : m.method === 'Card' ? '<label class="f">Card slip number (optional)<input id="py-ref" autocomplete="off"></label>' : ''}
     <p id="py-msg" style="color:var(--warn);font-weight:700;min-height:20px;margin:0 0 6px"></p>
-    <button class="btn go block lg" data-act="py_add">Take ${m.label}</button>`}`}`, { wide: false });
+    <button class="btn go block lg" data-act="py_add" id="py-take">Take ${m.label}</button>`}`}`, { wide: false });
 }
 acts.py_m = el => { P.m = el.dataset.v; draw(); };
+// Cash: tap each note the customer hands over; the till adds them up and shows the change.
+const notesFor = cur => cur === 'LRD' ? (isLiberia() ? [20, 50, 100, 500, 1000] : [500, 1000, 2000, 5000, 10000]) : [1, 5, 10, 20, 50, 100];
+function showGive() {
+  const el = $('#py-amt'), g = $('#py-give'), tk = $('#py-take'); if (!el || !g) return;
+  const s = state(), cur = curOf(), due = dueIn(s, cur), a = parseFloat(el.value);
+  if (isNaN(a) || a <= 0) { g.hidden = true; if (tk) tk.textContent = 'Take ' + method().label; return; }
+  g.hidden = false;
+  const back = Math.round((a - due) * 100) / 100;
+  g.className = 'give' + (back < -0.004 ? ' short' : '');
+  g.innerHTML = back < -0.004 ? `<span>Still short</span><b class="num">${money(-back, cur)}</b>` : `<span>Give back</span><b class="num">${money(Math.max(0, back), cur)}</b>`;
+  if (tk) tk.textContent = back > 0.004 ? 'Done · give back ' + money(back, cur) : back < -0.004 ? 'Take ' + money(a, cur) + ' now' : 'Done · exact money';
+}
+acts.py_note = el => { const i = $('#py-amt'); const v = (parseFloat(i.value) || 0) + Number(el.dataset.v); i.value = Math.round(v * 100) / 100; el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 180); showGive(); };
+acts.py_nclear = () => { const i = $('#py-amt'); if (i) i.value = ''; showGive(); };
+inputs.py_amt = () => showGive();
 acts.py_cur = el => { P.cur = el.dataset.v; draw(); };
 acts.py_q = el => { $('#py-amt').value = el.dataset.v; acts.py_add(); };
 acts.py_rm = el => {

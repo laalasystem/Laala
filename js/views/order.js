@@ -20,6 +20,7 @@ import { isMeasured, askQty, packName } from './hardware.js';
 import { hasOpts, pickOptions } from './split.js';
 import * as V from '../voice.js';
 import * as Lite from '../lite.js';
+import { isLiberia } from '../country.js';
 
 let draft = null;   // a new bill that has no items yet
 
@@ -90,6 +91,7 @@ function ticketHtml() {
   const live = lines.filter(l => !l.void).length;
   return `<div class="th"><div style="flex:1"><h2>${esc(label || 'New bill')}</h2><span class="mut small">${o ? esc(o.number) + ' · ' + ago(o.opened_at) : 'Not started'}${o && o.server_name ? ' · ' + esc(o.server_name) : ''}</span></div>
     ${o ? '<button class="btn sm" data-act="od_more">More</button>' : ''}<button class="btn sm ghost mob" data-act="od_sheet" style="display:${innerWidth <= 860 ? 'inline-flex' : 'none'}">Close</button></div>
+    ${t && live ? `<div class="tk-total"><div><small>Total · ${(n => n + ' item' + (n === 1 ? '' : 's'))(lines.filter(l => !l.void).reduce((a, l) => a + Number(l.qty), 0))}</small><b class="num" id="tk-total">${t.onlyLrd ? lrd(t.lrd) : usd(t.usd)}</b></div><span class="num">${t.onlyLrd ? usd(t.usd) : lrd(t.lrd)}<br>at L$${t.rate}</span></div>` : ''}
     <div class="lines">${lines.length ? lines.map(l => {
       const sent = Number(l.sent_qty || 0);
       return `<div class="ln${l.void ? ' void' : ''}"><div><div class="nm">${esc(l.name)}</div>
@@ -98,7 +100,7 @@ function ticketHtml() {
         ${l.void ? '' : `<div class="ctl"><button data-act="ln_dec" data-id="${l.id}" aria-label="One less">−</button><span>${l.qty}</span><button data-act="ln_inc" data-id="${l.id}" aria-label="One more">+</button><button data-act="ln_note" data-id="${l.id}" style="width:auto;padding:0 10px;font-size:13px">Note</button></div>`}
       </div>`;
     }).join('') : `<p class="empty">${M.servesFood() ? 'Tap items on the menu to add them.' : 'Tap products to add them.'}</p>`}</div>
-    <div class="tf">${t ? `<div class="tot"><span>Subtotal</span><span class="num">${usd(t.sub)}</span></div>
+    <div class="tf">${t ? `${t.disc || t.svc || t.tax ? `<div class="tot"><span>Subtotal</span><span class="num">${usd(t.sub)}</span></div>` : ''}
       ${t.disc ? `<div class="tot"><span>Discount ${o.discount_pct}%</span><span class="num">−${usd(t.disc)}</span></div>` : ''}
       ${t.svc ? `<div class="tot"><span>Service ${o.service_pct}%</span><span class="num">${usd(t.svc)}</span></div>` : ''}
       ${t.tax ? `<div class="tot"><span>Tax ${o.tax_pct}%</span><span class="num">${usd(t.tax)}</span></div>` : ''}
@@ -109,7 +111,11 @@ function ticketHtml() {
       ${o && MOD.has('layaway') && A.user.role !== 'server' && !o.return_of ? `<button class="btn" data-act="od_keep" ${live ? '' : 'disabled'}>Keep it for me</button>` : ''}
       ${o && MOD.has('delivery') && !o.return_of ? `<button class="btn" data-act="od_deliver" ${live ? '' : 'disabled'}>Deliver</button>` : ''}
       ${o && MOD.has('wholesale') ? `<button class="btn${o.wholesale ? ' dark' : ''}" data-act="od_whole">Wholesale ${o.wholesale ? 'on' : 'off'}</button>` : ''}
-      ${A.user.role === 'server' ? '<p class="mut small" style="grid-column:1/-1;margin:4px 0 0">The cashier takes payment.</p>' : `<button class="btn go lg" data-act="od_pay" ${live ? '' : 'disabled'}>Pay${t ? ' ' + (t.onlyLrd ? lrd(t.lrd) : usd(t.usd)) : ''}</button>`}</div></div>`;
+      ${A.user.role === 'server' ? '<p class="mut small" style="grid-column:1/-1;margin:4px 0 0">The cashier takes payment.</p>' : `<div class="fastpay"><span class="fp-lab">${live ? 'Pay with one tap' : 'Add items, then pay'}</span>
+        <button class="btn fp fp-cash" data-act="od_pay" ${live ? '' : 'disabled'}>Cash${t ? `<small class="num">${t.onlyLrd ? lrd(t.lrd) : usd(t.usd)}</small>` : ''}</button>
+        <button class="btn fp fp-om${isLiberia() ? ' lr' : ''}" data-act="od_pay" data-m="om" ${live ? '' : 'disabled'}>Orange Money</button>
+        <button class="btn fp fp-momo${isLiberia() ? ' lr' : ''}" data-act="od_pay" data-m="momo" ${live ? '' : 'disabled'}>MTN MoMo</button>
+        <button class="btn fp-other" data-act="od_pay" data-m="more" ${live ? '' : 'disabled'}>Other ways or split</button></div>`}</div></div>`;
 }
 
 export function vOrder() {
@@ -282,7 +288,7 @@ acts.od_bill = () => {
     message: `*${M.bizName()}* — your bill (not paid yet)\n\`\`\`\n${txt}\n\`\`\``, makePdf: () => receiptA4(o, { bill: true }), makePdfSlip: () => receiptSlipPdf(rd, 'Bill ' + o.number + '.pdf') });
 };
 
-acts.od_pay = () => { const o = order(); if (o) { A.sheet = false; openPay(o.id); } };
+acts.od_pay = el => { const o = order(); if (o) { A.sheet = false; openPay(o.id, false, el && el.dataset ? el.dataset.m : ''); } };
 
 acts.od_more = () => {
   const o = order(); if (!o) return;
