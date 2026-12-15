@@ -7,8 +7,7 @@ import * as M from '../model.js';
 import * as MOD from '../modules.js';
 import { $, esc, money, nowIso, toast, dtm } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead } from '../ui.js';
-import { lowBtn } from './purchases.js';
-import { onHand, batchesOf, expiringSoon, lowStock, lowSizes, variantStock, variantKey } from './stock.js';
+import { onHand, batchesOf, expiringSoon, lowStock, lowSizes, variantStock, variantKey, needsYou, skRow } from './stock.js';
 import { readPhoto } from './idcard.js';
 import { slowSellers } from './extras.js';
 import { imeiList, checkNew, addSerials, inStock } from './phoneshop.js';
@@ -132,31 +131,27 @@ let q = '', show = 'all';
 export function vRetailStock(tabs = '') {
   const mgr = M.isMgr(A.user), X = MOD.has('expiry'), V = MOD.has('variants');
   const items = S.all('menu_items', m => m.stock_item_id).sort((a, b) => a.name.localeCompare(b.name));
-  const low = new Set(lowStock().map(s => s.id)), exp = expiringSoon(), sz = lowSizes();
+  const lowL = lowStock(), low = new Set(lowL.map(s => s.id)), exp = expiringSoon(), sz = lowSizes();
   const expIds = new Set(exp.map(b => b.stock_item_id)), szIds = new Set(sz.map(x => x.item.id));
+  const slow = new Set(slowSellers().map(m => m.id));
   const value = items.reduce((a, m) => { const s = stockOf(m); return a + Math.max(0, s ? onHand(s.id) : 0) * (costUsd(s) || 0); }, 0);
   const ql = q.toLowerCase();
   const L = items.filter(m => (!ql || m.name.toLowerCase().includes(ql) || String(m.barcode || '') === q) && (show === 'all' || (show === 'low' && low.has(m.stock_item_id)) || (show === 'exp' && expIds.has(m.stock_item_id)) || (show === 'sizes' && szIds.has(m.id)) || (show === 'slow' && slow.has(m.id))));
-  const slow = new Set(slowSellers().map(m => m.id));
-  const chips = [['all', 'All'], ['low', `Running low (${low.size})`], ['slow', `Not selling (${slow.size})`], ...(X ? [['exp', `Expiring (${exp.length})`]] : []), ...(V ? [['sizes', `Sizes low (${szIds.size})`]] : [])];
-  return `<div class="page-h"><div><h1>Stock</h1><span class="mut small">${items.length} products</span></div>
-      <div class="row" style="flex:none">${lowBtn('btn go')}${mgr ? '<button class="btn" data-act="pd_new">+ Product</button>' : ''}<button class="btn pri" data-act="pd_recv" data-id="">Receive new stock</button></div></div>${tabs}
-    <div class="td-tiles" style="grid-template-columns:repeat(auto-fit,minmax(105px,1fr));margin-bottom:14px">
-      <button class="card tile${low.size ? ' hot' : ''}" data-act="pd_show" data-v="low"><span class="td-lab">Running low</span><b class="num">${low.size}</b></button>
-      ${X ? `<button class="card tile${exp.length ? ' hot' : ''}" data-act="pd_show" data-v="exp"><span class="td-lab">Expiring soon</span><b class="num">${exp.length} batch${exp.length === 1 ? '' : 'es'}</b></button>` : ''}
-      ${V ? `<button class="card tile${sz.length ? ' hot' : ''}" data-act="pd_show" data-v="sizes"><span class="td-lab">Sizes almost gone</span><b class="num">${sz.length}</b></button>` : ''}
-      ${mgr ? `<div class="card tile"><span class="td-lab">Stock value (cost)</span><b class="num">${M.showMain(value)}</b></div>` : ''}</div>
-    <input type="search" placeholder="Search or scan a product" value="${esc(q)}" data-in="pd_q" style="margin-bottom:10px">
-    <div class="chips" style="margin-bottom:12px">${chips.map(([k, l]) => `<button class="chip${show === k ? ' on' : ''}" data-act="pd_show" data-v="${k}">${l}</button>`).join('')}</div>
-    <div class="list">${L.map(m => row(m, low, expIds)).join('') || `<p class="empty">${items.length ? 'Nothing here.' : 'No products yet. Tap “+ Product” to add your first one.'}</p>`}</div>`;
+  const chips = [['all', `All ${items.length}`], ['low', `Low ${low.size}`], ...(X ? [['exp', `Expiring ${exp.length}`]] : []), ...(V ? [['sizes', `Sizes low ${szIds.size}`]] : []), ['slow', `Not selling ${slow.size}`]];
+  return `<div class="page-h sk-head"><div><h1>Stock</h1><span class="mut small">${items.length} products${mgr && value ? ' · worth ' + M.showMain(value) : ''}</span></div>
+      <div class="row" style="flex:none">${mgr ? '<button class="btn" data-act="pd_new">+ Product</button>' : ''}<button class="btn pri sk-fab" data-act="pd_recv" data-id="">+ Receive stock</button></div></div>${tabs}
+    ${needsYou({ low: lowL, exp, sizes: sz, see: v => `data-act="pd_show" data-v="${v}"` })}
+    <div class="sk-list card"><div class="sk-find"><input type="search" placeholder="Find or scan a product" value="${esc(q)}" data-in="pd_q"></div>
+    <div class="chips sk-chips">${chips.map(([k, l]) => `<button class="chip${show === k ? ' on' : ''}" data-act="pd_show" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="list">${L.map(m => row(m, low, expIds)).join('') || `<p class="empty">${items.length ? 'Nothing here.' : 'No products yet. Tap “+ Product” to add your first one.'}</p>`}</div></div>`;
 }
 function row(m, low, expIds) {
-  const s = stockOf(m), n = s ? onHand(s.id) : 0;
-  let sub = money(m.price, m.currency);
+  const s = stockOf(m), n = s ? onHand(s.id) : 0, isLow = low.has(m.stock_item_id), isExp = expIds.has(m.stock_item_id);
+  const state = n <= 0 ? 'out' : isLow ? 'low' : isExp ? 'exp' : 'ok';
+  let sub = (n <= 0 ? '<b class="sk-st">out</b> · ' : isLow ? '<b class="sk-st">low</b> · ' : '') + money(m.price, m.currency);
   if (m.variants) { const st = variantStock(m.stock_item_id), cols = m.variants.colours.length ? m.variants.colours : ['']; sub += ' · ' + m.variants.sizes.map(z => `${esc(z)}: ${fmtQ(cols.reduce((a, c) => a + (st[variantKey(c, z)] || 0), 0))}`).join(' · '); }
-  if (MOD.has('expiry') && s) { const b = batchesOf(s.id).filter(x => x.qty > 0 && x.expiry)[0]; if (b) sub += ` · next expiry ${new Date(b.expiry + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`; }
-  return `<button class="li" data-act="pd_open" data-id="${m.id}">${m.image ? `<span class="mph sm" style="background-image:url(${m.image})"></span>` : ''}<div class="grow"><b>${esc(m.name)}</b>${low.has(m.stock_item_id) ? ' <span class="tag red">low</span>' : ''}${expIds.has(m.stock_item_id) ? ' <span class="tag gold">expiry</span>' : ''}${m.rx ? ' <span class="tag blue">Rx</span>' : ''}<br><span class="mut small">${sub}</span></div>
-    <b class="num" style="font-size:18px${n <= 0 ? ';color:var(--red-d)' : ''}">${fmtQ(n)} <small class="mut">${esc(s ? s.unit : '')}</small></b></button>`;
+  if (MOD.has('expiry') && s) { const b = batchesOf(s.id).filter(x => x.qty > 0 && x.expiry)[0]; if (b) sub += ` · ${isExp ? '<b class="sk-st">expires</b>' : 'next expiry'} ${new Date(b.expiry + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`; }
+  return skRow({ act: 'pd_open', id: m.id, name: m.name, n, unit: s ? s.unit : '', state, sub, pre: m.image ? `<span class="mph sm" style="background-image:url(${m.image})"></span>` : '', tags: m.rx ? ' <span class="tag blue">Rx</span>' : '' });
 }
 inputs.pd_q = el => { q = el.value.trim(); render(); };
 acts.pd_show = el => { show = show === el.dataset.v && el.dataset.v !== 'all' ? 'all' : el.dataset.v; render(); };
