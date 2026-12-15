@@ -1251,6 +1251,8 @@ try {
   await local(SL, async () => { const Y = await import('/js/sync.js'); await Y.run(); });
   await SL.click('nav.nav a[data-v=licence]'); await SL.waitForSelector('#lc-state');
   ok((await SL.textContent('#lc-state')).includes('Free trial'), 'the shop sees its free trial');
+  ok(/LL-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}/.test(await SL.textContent('#lc-code')), 'the Licence page shows the licence code');
+  { const [dl] = await Promise.all([SL.waitForEvent('download'), SL.click('[data-act=lc_cert]')]); ok(/^Licence .*LL-.*\.pdf$/.test(dl.suggestedFilename()), 'the owner downloads the licence certificate: ' + dl.suggestedFilename()); }
   ok((await SL.textContent('.plans')).includes('$7.00') && (await SL.textContent('.plans')).includes('30% off'), 'founding client: Starter is $7.00 a month (30% off $10)');
   await shot(SL, '48-licence-plans');
   await SL.click('[data-act=lc_pay][data-v=Starter]'); await SL.click('[data-act=lc_bill][data-v=annual]');

@@ -224,3 +224,6 @@ body .login .art .slogan{position:absolute;left:clamp(32px,5vw,64px);bottom:32px
 #toast.show{opacity:1;transform:translate(-50%,0)}
 @media (max-width:860px){#toast{bottom:86px}}
 @media print{.side,.bottom,.head .btn{display:none}}
+.lic-code{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 14px;padding:12px 14px;border:1px dashed var(--gold,#F2A900);border-radius:12px;background:#FFF8E6}
+.lic-code .l{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.lic-code .v{font:800 20px/1.2 ui-monospace,Consolas,Menlo,monospace;letter-spacing:.06em;color:#073B2C}

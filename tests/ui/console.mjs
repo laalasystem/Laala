@@ -94,6 +94,9 @@ try {
   await adm.waitForSelector('h1:has-text("Mama Kiadii Pharmacy")');
   await adm.waitForSelector('text=PP-NEW-003');
   ok((await adm.textContent('#main')).includes('Send a renewal reminder'), 'the client page offers a WhatsApp renewal reminder');
+  ok(/^LL-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test((await adm.textContent('#c-code')).trim()), 'the client page shows the licence code');
+  { const [dl] = await Promise.all([adm.waitForEvent('download'), adm.click('[data-act=cert]')]); const f = dl.suggestedFilename(); ok(f.startsWith('Licence Mama Kiadii Pharmacy LL-') && f.endsWith('.pdf'), 'the console makes the licence certificate PDF: ' + f);
+    await dl.saveAs('/tmp/cert.pdf'); }
   await adm.fill('#n-body', 'Wants training for 2 new staff in January'); await adm.click('[data-act=addnote]');
   await adm.waitForSelector('.note:has-text("Wants training")');
   ok((await adm.textContent('.note:has-text("Wants training")')).includes('abel'), 'a note shows who wrote it');
