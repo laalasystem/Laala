@@ -115,7 +115,7 @@ function syncPill() {
   return `<button class="sync ${cls}" data-act="sh_sync" title="${esc(st.error || txt)}"><i></i><span>${txt}</span></button>`;
 }
 // Demo mode: a band on every screen, to change the business type or leave.
-const demoBar = () => isDemo() ? `<div class="demobar" role="status"><span><b>Demo with made-up data.</b> Try anything: nothing is real and nothing goes online.</span><button class="btn sm" data-act="dm_type">Other business type</button><button class="btn sm pri" data-act="dm_exit">Start my own business</button></div>` : '';
+const demoBar = () => isDemo() ? `<div class="demobar" role="status"><span><b>Demo with made-up data.</b><em> Try anything: nothing goes online.</em></span><button class="btn sm" data-act="dm_type">Another type</button><button class="btn sm pri" data-act="dm_exit">Start my own business</button></div>` : '';
 const offBar = () => isDemo() ? demoBar() : Y.status.online ? '' : `<div class="offbar" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l20 20M8.5 16.5a5 5 0 017 0M5 12.5a10 10 0 015.2-2.8M19 12.5a10 10 0 00-2.2-1.6M12 20h.01"/></svg><span>No internet. Keep selling: everything is saved on this device and sends by itself later.</span></div>`;
 
 // The five tabs at the bottom of a phone: Today, Sell, Stock, Money and More.

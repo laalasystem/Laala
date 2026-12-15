@@ -228,7 +228,7 @@ You have sent L$500.00 to 0777000999. Trans ID: PP231209.1200.F00000`);
   await dctx.close();
   // a real business on the same device is not touched by a demo
   await L.goto(BASE + '/?demo=bar'); await L.waitForSelector('#lg-demo', { timeout: 30000 });
-  await L.click('[data-act=dm_exit]').catch(() => {});
+  await L.click('[data-act=dm_exit]').catch(() => {}); await L.waitForSelector('.su-card', { timeout: 20000 }).catch(() => {});
   await L.evaluate(() => { localStorage.removeItem('bd-demo'); }); await L.goto(BASE + '/'); await L.waitForSelector('.lg-person, nav.nav');
   ok((await L.textContent('body')).includes('Lucky'), 'after a demo, the real business on the device is still there');
 

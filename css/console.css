@@ -116,6 +116,19 @@ td .sub{font-size:13px;color:var(--muted)}
 .kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0}.kv span{color:var(--muted)}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px}
 .facts .l{font-size:13px;color:var(--muted)}.facts .v{font-weight:700;font-size:16px}
+.chart-empty{display:flex;gap:12px;align-items:flex-start;padding:16px;border-radius:var(--r-md);background:var(--sand2);border:1px dashed var(--line);color:var(--muted);font-size:14px}
+.chart-empty .ic{color:var(--green);margin-top:2px}.chart-empty b{display:block;color:var(--ink);margin-bottom:2px}
+@media (max-width:860px){
+  table.newest thead{display:none}
+  table.newest tr{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+  table.newest td{display:block;padding:0!important;border:0!important;min-width:0}
+  table.newest td:first-child{grid-column:1;grid-row:1}
+  table.newest td.st{grid-column:2;grid-row:1;text-align:right}
+  table.newest td.pl{grid-column:2;grid-row:2;text-align:right;font-size:13px;color:var(--muted)}
+  table.newest td.ty{grid-column:1;grid-row:2;font-size:13px;color:var(--muted)}
+  table.newest td:first-child .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  table.newest td .tag{font-size:12px}
+}
 .feed{display:flex;flex-direction:column;gap:12px}
 .feed .e{display:flex;gap:12px;font-size:14px}.feed .e .av{width:32px;height:32px;font-size:13px}
 .feed .e .w{color:var(--muted);font-size:12.5px}
@@ -154,6 +167,32 @@ label.f small{font-weight:400;color:var(--muted)}
 .login .form{flex:1 1 380px;display:flex;align-items:center;justify-content:center;padding:40px 24px}
 .login .form>div{width:100%;max-width:400px}
 .login .form h2{font-family:var(--display);font-size:28px;font-weight:800;margin-bottom:6px}
+/* sign in v3: calm on every screen size, the form never pushed down */
+body .login{min-height:100vh;min-height:100dvh;display:grid;grid-template-columns:minmax(380px,44%) 1fr;flex-wrap:nowrap}
+body .login .art{position:relative;overflow:hidden;padding:56px clamp(32px,5vw,64px);justify-content:center;gap:40px;background:linear-gradient(160deg,var(--green-mid) 0%,var(--green-deep) 70%)}
+body .login .art>*{position:relative}
+body .login .art:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.08;background:repeating-radial-gradient(circle at 100% 100%,transparent 0 18px,#fff 18px 19px);-webkit-mask-image:radial-gradient(circle at 100% 100%,#000 0,transparent 75%);mask-image:radial-gradient(circle at 100% 100%,#000 0,transparent 75%)}
+body .login .art:after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,var(--green),var(--gold))}
+.login .brand{display:flex;align-items:center;gap:16px}
+.login .brand img{width:60px;height:60px;flex:none}
+body .login .art h1{font-size:clamp(30px,3vw,40px);margin:0}
+body .login .art .lead{margin:4px 0 0;font-size:16px;color:#CFE3D9}
+.login .why{list-style:none;margin:0;padding:0;display:grid;gap:20px;max-width:440px}
+.login .why li{display:grid;gap:3px;padding-left:18px;border-left:3px solid var(--gold);color:#CFE3D9;font-size:15px}
+.login .why b{color:#F7F1E3;font-size:16px}
+body .login .art .slogan{position:absolute;left:clamp(32px,5vw,64px);bottom:32px;margin:0}
+.login .form h2{letter-spacing:-.01em}
+.login .form .info,.login .form .warnbox{margin-bottom:14px}
+@media (max-width:860px){
+  body .login{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  body .login .art{padding:calc(18px + env(safe-area-inset-top)) 20px 20px;gap:0;flex-basis:auto}
+  .login .brand{gap:12px}.login .brand img{width:44px;height:44px}
+  body .login .art h1{font-size:22px;margin:0}
+  body .login .art .lead{font-size:14px;margin-top:2px}
+  .login .why,body .login .art .slogan{display:none}
+  body .login .form{align-items:flex-start;padding:28px 20px 32px}
+  .login .form h2{font-size:26px}
+}
 .boot{min-height:100vh;display:grid;place-items:center;background:var(--green-deep);color:#CFE3D9;text-align:center}
 .boot img{width:72px;height:72px;margin-bottom:12px}
 
