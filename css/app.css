@@ -974,3 +974,61 @@ div.lg{grid-template-columns:minmax(340px,40%) 1fr}
   .it b,.it .ft b{font-size:15.5px}
   .it .ph{height:96px}
 }
+
+/* ---------- Today v2 (Dec 15, design B "money first"): menu-colour top card with the money, round quick buttons ---------- */
+.today .td-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,340px);grid-template-areas:"main week" "stats stats";gap:16px 24px;padding:20px 22px 22px;border-radius:24px;background:var(--brand);color:#fff;border:0;position:relative;overflow:hidden;margin-bottom:16px;box-shadow:none}
+.today .td-hero::after{content:"";position:absolute;right:-60px;top:-70px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.05);pointer-events:none}
+.th-main{grid-area:main;min-width:0;position:relative;z-index:1}
+.th-hi span{font-size:13px;font-weight:600;color:rgba(255,255,255,.72)}
+.th-hi h1{font:700 22px/1.2 var(--head);margin:2px 0 0;color:#fff;letter-spacing:-.01em}
+.th-lab{margin-top:16px;font-size:14px;font-weight:600;color:rgba(255,255,255,.72)}
+.th-big{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:2px}
+.th-big .num{font:800 44px/1.05 var(--head);letter-spacing:-.02em;color:#fff}
+.th-pill{font-size:12.5px;font-weight:800;padding:4px 10px;border-radius:99px;background:var(--gold);color:var(--on-gold,#073B2C);white-space:nowrap}
+.th-sub{margin-top:4px;font-size:14px;color:rgba(255,255,255,.75)}
+.th-trend{font-weight:700;color:#fff}
+.th-week{grid-area:week;height:120px;padding-top:0;align-self:end;position:relative;z-index:1}
+.th-week .wd small{color:rgba(255,255,255,.7)}
+.th-stats{grid-area:stats;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;position:relative;z-index:1}
+.th-stats.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.th-stat{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;padding:11px 12px;border-radius:14px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.08);color:#fff;text-align:left;font:inherit}
+button.th-stat{cursor:pointer}button.th-stat:hover{background:rgba(255,255,255,.14)}
+.th-stat span{font-size:12.5px;font-weight:600;color:rgba(255,255,255,.72)}
+.th-stat b{font:700 19px/1.2 var(--head);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.th-stat small{font-size:12px;color:rgba(255,255,255,.7)}
+/* quick buttons: round icons with the name under them */
+.today .td-quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:10px;margin:0 0 18px}
+.today .td-q{background:none;border:0;padding:4px 2px;gap:7px;font-size:13px;line-height:1.2;box-shadow:none;color:var(--ink)}
+.today .td-q:hover{transform:none}
+.today .td-qi{width:60px;height:60px;border-radius:20px;background:var(--surface);border:1px solid var(--line);color:var(--flame);transition:transform .1s,border-color .15s}
+.today .td-q:hover .td-qi{border-color:var(--flame);transform:translateY(-2px)}
+.today .td-q:first-child{background:none;color:var(--ink)}
+.today .td-q:first-child .td-qi{background:var(--flame);border-color:var(--flame);color:#fff}
+.today .td-qi svg{width:24px;height:24px}
+/* other numbers for this kind of business */
+.td-extra{grid-template-columns:repeat(auto-fill,minmax(200px,1fr));margin-bottom:4px}
+.td-eye{margin:22px 2px 10px}
+.td-eye h2{font:700 19px var(--head)}
+/* alerts: separate cards with a coloured square, no heavy left edge */
+.td-alerts{gap:8px}
+.td-alerts .alert,.td-alerts .alert.bad,.td-alerts .alert.info{border-left:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.td-alerts .alert .ai{width:38px;height:38px;border-radius:12px}
+@media (max-width:860px){
+  .today .td-hero{grid-template-columns:minmax(0,1fr);grid-template-areas:"main" "stats";padding:18px 16px 16px;border-radius:22px;margin:0 0 16px}
+  .th-week{display:none}
+  .th-big .num{font-size:40px}
+  .th-stats{gap:8px}
+  .th-stat{padding:10px}
+  .th-stat b{font-size:16.5px}
+  .today .td-qi{width:56px;height:56px;border-radius:18px}
+  .td-extra{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:640px){
+  .today .td-quick{display:flex;overflow-x:auto;gap:4px;margin:0 -12px 14px;padding:0 12px 4px;scrollbar-width:none}
+  .today .td-quick::-webkit-scrollbar{display:none}
+  .today .td-q{flex:0 0 78px;font-size:12.5px}
+  .th-stat span{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+}
+@media (max-width:380px){.th-stat b{font-size:15px}.th-big .num{font-size:36px}}
+@media (max-width:380px){.th-stat{padding:9px}.th-stat span{font-size:11.5px;white-space:normal;overflow:visible;line-height:1.25}}
+@media (min-width:861px) and (max-width:1180px){.today .td-hero{grid-template-columns:minmax(0,1fr) minmax(140px,220px)}.th-week{height:100px}.th-week .wd i{max-width:22px}}

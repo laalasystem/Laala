@@ -94,28 +94,32 @@ export function vToday() {
   const m = dayMoney(d);
   const momoU = m.pays.filter(p => MOMO.includes(p.method)).reduce((a, p) => a + M.payUsd(p), 0);
   const ow = owing(), owed = ow.reduce((a, x) => a + x.bal, 0);
-  const low = lowStock().length + lowSizes().length;
   const al = alerts();
   const max = Math.max(1, ...s.perDay.map(x => x[1]));
   const trend = yest > 0 ? Math.round((sales - yest) / yest * 100) : null;
   const closed = S.all('cash_counts', c => c.day === d && c.closed_at)[0];
   const first = String(A.user.name || '').split(' ')[0];
+  const owes = MOD.has('credit');
+  const stat = (lab, val, sub, go) => `<${go ? `button data-act="sh_nav" data-v="${go}"` : 'div'} class="th-stat"><span>${lab}</span><b class="num">${val}</b>${sub ? `<small>${sub}</small>` : ''}</${go ? 'button' : 'div'}>`;
   return `<div class="today">
-    <div class="hello"><div><span class="mut small">${esc(new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))}</span><h1>${greet()}, ${esc(first)}</h1></div></div>
+    <section class="td-sales td-hero">
+      <div class="th-main">
+        <div class="th-hi"><span>${esc(new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }))}</span><h1>${greet()}, ${esc(first)}</h1></div>
+        <div class="th-lab">Sales today</div>
+        <div class="th-big"><span class="num" id="td-sales">${M.showMain(sales, r)}</span><span class="th-pill">${count} sale${count === 1 ? '' : 's'}</span></div>
+        <div class="th-sub">${M.showOther(sales, r)}${trend == null ? '' : ` · <span class="th-trend ${trend >= 0 ? 'up' : 'down'}">${trend >= 0 ? 'up' : 'down'} ${Math.abs(trend)}%</span> from yesterday`}</div>
+      </div>
+      <div class="week th-week" aria-label="Sales in the last 7 days">${s.perDay.map(([k, v], i) => `<div class="wd${i === 6 ? ' on' : ''}" title="${esc(k)}: ${usd(v)}"><i style="height:${Math.max(4, v / max * 100).toFixed(0)}%"></i><small>${M.DAYS[new Date(k + 'T12:00:00').getDay()].slice(0, 2)}</small></div>`).join('')}</div>
+      <div class="th-stats${owes ? '' : ' two'}">
+        ${stat('In drawer', usd(m.expectU), m.expectL ? '+ ' + lrd(m.expectL) : '', '')}
+        ${stat('Mobile money', M.showMain(momoU, r), '', '')}
+        ${owes ? stat('People owe', M.showMain(owed, r), ow.length + ' customer' + (ow.length === 1 ? '' : 's'), 'money') : ''}
+      </div>
+    </section>
     <nav class="td-quick" aria-label="Quick actions">${quick().map(([v, l, ic, tab]) => `<button class="td-q" data-act="sh_nav" data-v="${v}"${tab ? ` data-tab="${tab}"` : ''}><span class="td-qi">${icon(ic)}</span><span>${l}</span></button>`).join('')}</nav>
     ${cheerCard()}
     ${mineCard()}
-    <div class="td-grid">
-    <section class="card td-sales">
-      <div class="td-row"><span class="td-lab">Sales today</span>${trend == null ? '' : `<span class="pill ${trend >= 0 ? 'up' : 'down'}">${trend >= 0 ? '▲' : '▼'} ${Math.abs(trend)}% vs yesterday</span>`}</div>
-      <div class="td-big num" id="td-sales">${M.showMain(sales, r)}</div>
-      <div class="mut small">${M.showOther(sales, r)} · ${count} sale${count === 1 ? '' : 's'}</div>
-      <div class="week" aria-label="Sales in the last 7 days">${s.perDay.map(([k, v], i) => `<div class="wd${i === 6 ? ' on' : ''}" title="${esc(k)}: ${usd(v)}"><i style="height:${Math.max(4, v / max * 100).toFixed(0)}%"></i><small>${M.DAYS[new Date(k + 'T12:00:00').getDay()].slice(0, 2)}</small></div>`).join('')}</div>
-    </section>
-    <div class="td-tiles">
-      <div class="card tile"><span class="td-lab">Cash in drawer</span><b class="num">${usd(m.expectU)}</b><span class="mut small">+ ${lrd(m.expectL)}</span></div>
-      <div class="card tile"><span class="td-lab">Mobile money</span><b class="num">${M.showMain(momoU, r)}</b><span class="mut small">Orange + MTN</span></div>
-      ${MOD.has('credit') ? `<button class="card tile" data-act="sh_nav" data-v="money"><span class="td-lab">Customers owe you</span><b class="num">${M.showMain(owed, r)}</b><span class="mut small">${ow.length} customer${ow.length === 1 ? '' : 's'}</span></button>` : ''}
+    ${(x => x.trim() ? `<div class="td-tiles td-extra">${x}</div>` : '')(`
       ${MOD.has('church') ? (g => `<button class="card tile" data-act="sh_nav" data-v="giving"><span class="td-lab">Giving today</span><b class="num">${[g.LRD ? lrd(g.LRD) : '', g.USD ? usd(g.USD) : ''].filter(Boolean).join(' + ') || '0'}</b><span class="mut small">${S.all('expense_requests', r => r.status === 'pending').length} spending requests waiting</span></button>`)(givingToday()) : ''}
       ${MOD.has('rentals') ? `<button class="card tile" data-act="sh_nav" data-v="rentals"><span class="td-lab">Rentals going out today</span><b class="num">${goingOutToday().length}</b><span class="mut small">${dueBackToday().length} due back</span></button>` : ''}
       ${MOD.has('production') ? `<button class="card tile" data-act="sh_nav" data-v="production"><span class="td-lab">Made today</span><b class="num">${madeToday()}</b><span class="mut small">Production</span></button>` : ''}
@@ -124,11 +128,8 @@ export function vToday() {
       ${MOD.has('repairs') ? (L => `<button class="card tile" data-act="sh_nav" data-v="repairs"><span class="td-lab">Repairs ready to collect</span><b class="num">${L.length}</b><span class="mut small">${S.all('repairs', r => r.status !== 'collected').length} in the shop</span></button>`)(repairsReady()) : ''}
       ${MOD.has('appointments') ? (L => `<button class="card tile" data-act="sh_nav" data-v="bookings"><span class="td-lab">Bookings still to come today</span><b class="num">${L.length}</b><span class="mut small">${L[0] ? 'Next: ' + esc(L[0].customer) + ' ' + new Date(L[0].at).toTimeString().slice(0, 5) : 'Bookings'}</span></button>`)(bookingsLeft()) : ''}
       ${MOD.has('empties') ? (n => `<button class="card tile" data-act="sh_nav" data-v="empties"><span class="td-lab">Crates with customers</span><b class="num">${n.outCrates}</b><span class="mut small">Empties</span></button>`)(emptiesNow()) : ''}
-      ${MOD.has('insurance') ? `<button class="card tile" data-act="sh_nav" data-v="claims"><span class="td-lab">Insurance owes you</span><b class="num">${M.showMain(insuranceOwed(), r)}</b><span class="mut small">Claims</span></button>` : ''}
-      <button class="card tile${low ? ' hot' : ''}" data-act="sh_nav" data-v="stock"><span class="td-lab">Running low</span><b class="num">${low} item${low === 1 ? '' : 's'}</b><span class="mut small">Tap to see</span></button>
-    </div>
-    </div>
-    <div class="td-row" style="margin:22px 2px 10px"><h2>Needs your eye</h2><span class="mut small">${al.length} alert${al.length === 1 ? '' : 's'}</span></div>
+      ${MOD.has('insurance') ? `<button class="card tile" data-act="sh_nav" data-v="claims"><span class="td-lab">Insurance owes you</span><b class="num">${M.showMain(insuranceOwed(), r)}</b><span class="mut small">Claims</span></button>` : ''}`)}
+    <div class="td-row td-eye"><h2>Needs your eye</h2><span class="mut small">${al.length} alert${al.length === 1 ? '' : 's'}</span></div>
     ${(() => { const one = a => `<button class="li alert ${a.kind}" data-act="sh_nav" data-v="${a.go}"${a.tab ? ` data-tab="${a.tab}"` : ''}><span class="ai">!</span><div class="grow"><b>${esc(a.title)}</b><br><span class="mut small">${esc(a.body)}</span></div><span class="td-go" aria-hidden="true">›</span></button>`;
       const sorted = [...al].sort((a, b) => RANK[a.kind] - RANK[b.kind]), top = sorted.slice(0, 4), rest = sorted.slice(4);
       return `<div class="list td-alerts">${top.map(one).join('') || '<div class="li"><span class="ai ok">✓</span><div class="grow"><b>All good</b><br><span class="mut small">Nothing needs you right now.</span></div></div>'}</div>
