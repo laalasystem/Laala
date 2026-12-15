@@ -1,6 +1,7 @@
 // Printing, PDF and sharing for receipts, bills and kitchen slips.
 import { $, esc, toast } from './util.js';
 import * as M from './model.js';
+import { imgFormat } from './theme.js';
 
 export function printText(text, withLogo = true, big = false) {
   const p = $('#printarea');
@@ -56,7 +57,7 @@ export async function receiptSlipPdf(d, filename) {
     const row = (k, v, n = 10) => { fs(n); const vw = P.getTextWidth(v) + 2, ks = P.splitTextToSize(k, cw - vw); ks.forEach((l, i) => P.text(l, x0, y + n * 0.3 + i * n * 0.42)); P.text(v, x1, y + n * 0.3, { align: 'right' }); y += ks.length * n * 0.42 + 0.6; };
     const sub = t => { fs(8.5, false); for (const l of P.splitTextToSize(t, cw - 4)) { P.text(l, x0 + 3, y + 2.6); y += 3.6; } };
     const rule = () => { y += 1.2; P.setLineWidth(0.4); P.setLineDashPattern([1.2, 0.8], 0); P.line(x0, y, x1, y); P.setLineDashPattern([], 0); y += 2.4; };
-    if (logo) { try { const h = Math.min(20, (cw * 0.6) / ratio), w = h * ratio; P.addImage(logo, 'JPEG', Wd / 2 - w / 2, y, w, h); y += h + 2; } catch (e) {} }
+    if (logo) { try { const h = Math.min(20, (cw * 0.6) / ratio), w = h * ratio; P.addImage(logo, imgFormat(logo), Wd / 2 - w / 2, y, w, h); y += h + 2; } catch (e) {} }
     center(d.name.toUpperCase(), 14); [d.tagline, d.address, d.contact, d.tin].filter(Boolean).forEach(t => center(t, 9));
     rule(); center(d.title + (d.title === 'RECEIPT' ? ' ' + d.number : ''), 12); if (d.title !== 'RECEIPT') center('No. ' + d.number, 9); center(d.date, 9);
     if (d.meta.length) { rule(); d.meta.forEach(([k, v]) => row(k, v, 9.5)); }
@@ -91,7 +92,7 @@ export async function receiptPdf(text, filename, withLogo = true) {
   const lines = text.replace(/[   ]/g, ' ').split('\n'), lh = 4.2, top = withLogo ? 38 : 10;
   const d = plainPdf(new window.jspdf.jsPDF({ unit: 'mm', format: [80, top + lines.length * lh + 10] }));
   const logo = withLogo ? await logoData(M.settings().logo) : null;
-  if (logo) try { const r = await imageRatio(logo), h = Math.min(26.8, 33 / r), w = h * r; d.addImage(logo, 'JPEG', 40 - w / 2, 4 + (26.8 - h) / 2, w, h); } catch (e) {}
+  if (logo) try { const r = await imageRatio(logo), h = Math.min(26.8, 33 / r), w = h * r; d.addImage(logo, imgFormat(logo), 40 - w / 2, 4 + (26.8 - h) / 2, w, h); } catch (e) {}
   d.setFont('courier', 'normal'); d.setFontSize(9);
   lines.forEach((l, i) => d.text(l, 6, top + i * lh));
   await saveBlob(d.output('blob'), filename, 'application/pdf');
