@@ -807,3 +807,62 @@ div.lg{grid-template-columns:minmax(340px,40%) 1fr}
 @media (max-width:640px){#toast{font-size:14px;padding:10px 16px}}
 .td-tiles .tile{white-space:normal;overflow-wrap:anywhere}
 .td-tiles .tile b.num{white-space:normal}
+
+/* ---------- the business logo in its chosen style (js/theme.js logoHtml): white tile, white circle or just the logo ---------- */
+.blogo{display:inline-grid;place-items:center;flex:none;overflow:hidden;box-sizing:border-box;vertical-align:middle}
+.blogo img{width:100%;height:100%;object-fit:contain;display:block;border-radius:0;box-shadow:none;background:none;padding:0}
+.blogo em{font-style:normal;font-family:var(--head);font-weight:800;line-height:1;letter-spacing:-.02em}
+.blogo.s-tile{background:#fff;border-radius:24%;padding:0}.blogo.s-tile img{width:82%;height:82%}
+.blogo.s-round{background:#fff;border-radius:50%;padding:0}.blogo.s-round img{width:72%;height:72%}
+.blogo.s-plain{background:transparent!important;padding:0;box-shadow:none!important}
+.blogo.s-tile em,.blogo.s-round em{color:var(--brand)}
+.blogo.s-plain em{color:#fff}
+.nav .brand .blogo{width:40px;height:40px;font-size:15px}
+.nav .brand .blogo.s-round{border-radius:50%;padding:0}.nav .brand .blogo.s-tile{border-radius:11px;padding:0}
+.lg .blogo.lg-logo{width:148px;height:148px;font-size:56px}
+.lg .blogo.lg-logo em{color:var(--lb,#0B6E4F)}.lg .blogo.lg-logo.s-plain em{color:var(--lbink,#fff)}
+.lg .blogo.lg-logo.s-round{border-radius:50%;padding:0}.lg .blogo.lg-logo.s-tile{padding:0}
+.lg .blogo.lg-logo.s-plain{filter:drop-shadow(0 10px 24px rgba(0,0,0,.3))}
+@media (max-width:640px){.lg .blogo.lg-logo{width:52px;height:52px;font-size:20px;padding:0}}
+
+/* ---------- Settings → Your look: full themes, own colours, logo style and previews ---------- */
+.look-themes{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
+.look-t{padding:8px;gap:7px;align-items:stretch}
+.lt-mock{display:flex;height:62px;border-radius:9px;overflow:hidden;border:1px solid rgba(0,0,0,.1)}
+.lt-menu{width:24%;display:flex;flex-direction:column;gap:4px;padding:8px 5px}.lt-menu i{height:4px;border-radius:2px;background:rgba(255,255,255,.55)}
+.lt-body{flex:1;display:flex;flex-direction:column;justify-content:space-between;padding:7px}
+.lt-card{height:24px;border-radius:6px;border:1px solid;position:relative}.lt-card i{position:absolute;right:5px;top:5px;width:12px;height:12px;border-radius:50%}
+.lt-btn{height:14px;width:62%;border-radius:5px}
+.look-c{align-items:center}.look-c span{display:flex;flex-direction:column;line-height:1.25}.look-c small{color:var(--mut);font-weight:500;font-size:12px}
+.look-bg{width:38px;height:38px;border-radius:50%;border:2px solid var(--line2);cursor:pointer;flex:none}
+.look-bg.on{box-shadow:0 0 0 3px var(--surface),0 0 0 5px var(--flame)}
+.look-ls{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;min-width:96px}
+.look-ls.on{border:2px solid var(--flame);background:var(--flame-l)}.look-ls b{font-size:13px}
+.ls-demo{display:grid;place-items:center;width:76px;height:52px;border-radius:9px}
+.ls-lg{width:38px;height:38px;font-size:14px}
+.look-prev{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.look-prev figure{margin:0;display:flex;flex-direction:column;gap:6px}.look-prev figcaption{font-size:12.5px;font-weight:700;color:var(--mut);text-align:center}
+.look-prev .blogo.lp-lg{width:28px;height:28px;font-size:10px}.lp-gc .blogo.lp-lg{width:34px;height:34px}
+.lp-app{display:flex;height:132px;border-radius:12px;overflow:hidden;border:1px solid rgba(0,0,0,.12)}
+.lp-menu{width:30%;display:flex;flex-direction:column;gap:6px;padding:8px 7px}.lp-menu i{height:6px;border-radius:3px;background:rgba(255,255,255,.4)}.lp-menu i.on{opacity:1}
+.lp-body{flex:1;display:flex;flex-direction:column;justify-content:space-between;padding:9px}
+.lp-card{border:1px solid;border-radius:8px;padding:6px 8px;position:relative;display:flex;flex-direction:column}.lp-card small{font-size:9.5px}.lp-card b{font:800 16px var(--head)}
+.lp-badge{position:absolute;right:6px;top:6px;font-size:10px;font-weight:800;border-radius:99px;padding:1px 6px}
+.lp-btn{color:#fff;font-size:11px;font-weight:800;border-radius:7px;padding:6px 8px;text-align:center}
+.lp-a4{height:132px;border-radius:6px;background:#fff;border:1px solid #d9d9d9;overflow:hidden;color:#111;display:flex;flex-direction:column}
+.lp-band{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;color:#fff}.lp-band>span:not(.blogo){display:flex;flex-direction:column;align-items:flex-end;text-align:right;min-width:0}
+.lp-band b{font-size:10px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.lp-band small{font-size:8px;font-style:italic}
+.lp-stripe{height:3px}.lp-stripe2{height:2px}
+.lp-doc{padding:7px 9px;display:flex;flex-direction:column;gap:4px;flex:1}.lp-doc>b{font-size:10px}.lp-doc i{height:4px;border-radius:2px;background:#e5e5e5}.lp-doc i.s{width:60%}
+.lp-tot{margin-top:auto;display:flex;justify-content:space-between;align-items:baseline}.lp-tot small{font-size:9px;color:#666}.lp-tot b{font-size:12px}
+.lp-rc{height:132px;width:112px;margin:0 auto;background:#fff;border:1px solid #d9d9d9;border-radius:3px;padding:8px;display:flex;flex-direction:column;align-items:center;gap:4px;color:#000}
+.lp-rc img{max-width:60%;max-height:34px;object-fit:contain;filter:grayscale(1) contrast(1.4)}.lp-rc>b{font-size:9px;font-weight:900;text-align:center}
+.lp-rc i{height:3px;width:100%;background:#ddd;border-radius:2px}.lp-rc i.s{width:60%}.lp-rc span{margin-top:auto;width:100%;display:flex;justify-content:space-between;font-size:9px;border-top:1px dashed #000;padding-top:3px}
+.lp-gc{height:132px;border-radius:12px;padding:10px 12px;color:#fff;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr auto;gap:2px 8px;align-items:center}
+.lp-gc small{font-size:9px;font-weight:800;letter-spacing:.12em;text-align:right}.lp-gc b{grid-column:1/-1;font:800 22px var(--head);align-self:end}.lp-gc>span:not(.blogo){grid-column:1/-1;font-size:11px;font-weight:700;opacity:.9}
+/* receipts print in black and white: the logo too, with strong contrast so thermal printers show it clearly */
+.rp-logo{filter:grayscale(1) contrast(1.35)}
+.gcard .blogo.gc-logo img{object-fit:contain}
+.gcard .blogo.gc-logo.s-tile{border-radius:10px;padding:0}.gcard .blogo.gc-logo.s-round{border-radius:50%;padding:0}
+.gcard .blogo.gc-logo em{color:var(--gc2)}.gcard .blogo.gc-logo.s-plain em{color:var(--gcink,#fff)}
+.nav .brand .blogo img{object-fit:contain}.nav .brand .blogo.s-plain img{width:100%;height:100%}

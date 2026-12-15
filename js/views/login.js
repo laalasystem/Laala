@@ -7,6 +7,7 @@ import * as Y from '../sync.js';
 import { $, esc, toast, tm, icon } from '../util.js';
 import { A, acts, render, openModal, closeModal, mhead } from '../ui.js';
 import * as MOD from '../modules.js';
+import { themeOf, themeShown, logoHtml, logoStyle } from '../theme.js';
 
 export const picked = () => pick ? S.get('staff', pick) : null;
 let pick = null, pin = '', msg = '', bad = false, outMode = false, tries = 0, lockUntil = 0;
@@ -32,9 +33,10 @@ const keepLen = (s, n) => { try { const l = lens(); l[s.id] = { n, salt: s.pin_s
 
 // The business's own colour, with text that stays readable on it.
 function brandVars() {
-  const m = /^#?([0-9a-f]{6})$/i.exec(M.settings().color || ''), n = m ? parseInt(m[1], 16) : 0x0b6e4f;
+  // the lock screen wears the business's menu colour when it picked one, otherwise its main colour
+  const t = themeOf(M.settings()), h = t.menu ? themeShown(t).menu : t.main, n = parseInt(h.slice(1), 16);
   const r = n >> 16, g = (n >> 8) & 255, b = n & 255, lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-  return `--lb:#${n.toString(16).padStart(6, '0')};--lbink:${lum > 0.6 ? '#14201B' : '#fff'};--lbsub:${lum > 0.6 ? 'rgba(20,32,27,.72)' : 'rgba(255,255,255,.78)'}`;
+  return `--lb:${h};--lbink:${lum > 0.6 ? '#14201B' : '#fff'};--lbsub:${lum > 0.6 ? 'rgba(20,32,27,.72)' : 'rgba(255,255,255,.78)'}`;
 }
 // Internet and saving, in plain words, so staff know they can keep working.
 function netChip() {
@@ -45,7 +47,7 @@ function netChip() {
 }
 S.on(t => { if (t === 'sync' || t === 'meta') { const el = document.getElementById('lg-net'); if (el) el.outerHTML = netChip(); } });
 
-const bizMark = () => M.settings().logo ? `<img class="lg-logo" src="${M.settings().logo}" alt="${esc(M.bizName())} logo">` : `<span class="lg-logo lg-mark" aria-hidden="true">${esc(M.bizName().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''))}</span>`;
+const bizMark = () => logoHtml(M.settings().logo, logoStyle(M.settings()), M.bizName(), 'lg-logo');
 function brandPanel() {
   const c = clock(), dev = (S.meta.device || {}).name || '';
   return `<aside class="lg-brand" aria-label="${esc(M.bizName())}">

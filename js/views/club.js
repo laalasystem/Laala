@@ -5,6 +5,7 @@
 // (WhatsApp, SMS or email). Promotions go to many customers at once for slow hours.
 import * as S from '../store.js';
 import * as M from '../model.js';
+import { imgFormat } from '../theme.js';
 import * as Y from '../sync.js';
 import { $, esc, usd, money, nowIso, toast, dtm, uuid, dayKey } from '../util.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, ask } from '../ui.js';
@@ -376,7 +377,7 @@ acts.cl_tent = async () => {
   const cw = 105, ch = 148.5;
   for (let i = 0; i < 4; i++) {
     const x = (i % 2) * cw, y = Math.floor(i / 2) * ch;
-    P.setFillColor(...lk.band); P.rect(x, y, cw, 30, 'F'); if (P.logo) try { P.addImage(P.logo, 'JPEG', x + (cw - 29) / 2, y + 2.5, 29, 29 / lk.ratio); } catch (e) {}
+    P.setFillColor(...lk.band); P.rect(x, y, cw, 30, 'F'); if (P.logo) try { P.addImage(P.logo, imgFormat(P.logo), x + (cw - 29) / 2, y + 2.5, 29, 29 / lk.ratio); } catch (e) {}
     P.setFillColor(...lk.accent); P.rect(x, y + 30, cw, 1.2, 'F');
     P.setFont('helvetica', 'bold'); P.setFontSize(16); P.setTextColor(...lk.accent); P.text('SCAN & GET A', x + cw / 2, y + 42, { align: 'center' });
     P.setFontSize(20); P.setTextColor(...lk.ink); P.text(P.splitTextToSize(k.welcome_title.toUpperCase(), cw - 12), x + cw / 2, y + 51, { align: 'center' });
