@@ -924,3 +924,53 @@ div.lg{grid-template-columns:minmax(340px,40%) 1fr}
 .gcard .blogo.gc-logo.s-tile{border-radius:10px;padding:0}.gcard .blogo.gc-logo.s-round{border-radius:50%;padding:0}
 .gcard .blogo.gc-logo em{color:var(--gc2)}.gcard .blogo.gc-logo.s-plain em{color:var(--gcink,#fff)}
 .nav .brand .blogo img{object-fit:contain}.nav .brand .blogo.s-plain img{width:100%;height:100%}
+
+/* ---------- Sell tiles v2 (Dec 15): clean cards, letter badge, stock pill, nothing spills out ---------- */
+/* rows sized to their content (Chrome squeezed button rows to min-height, so text spilled out) */
+.items{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));grid-auto-rows:max-content;gap:12px;padding:6px 6px 96px 2px}
+.it{min-height:0;gap:0;justify-content:flex-start;padding:12px 12px 11px;border:1px solid var(--line);border-left:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(16,24,40,.05);transition:border-color .15s,box-shadow .15s,transform .06s;overflow:visible}
+.it:hover{border-color:color-mix(in srgb,var(--tc,var(--pay)) 45%,var(--line));box-shadow:0 8px 18px -10px rgba(16,24,40,.28)}
+.it:focus-visible{outline:3px solid color-mix(in srgb,var(--pay) 45%,transparent);outline-offset:2px}
+.it .it-top{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;margin-bottom:8px;min-height:20px}
+.it .ini{flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font:700 17px/1 var(--head);font-style:normal;background:color-mix(in srgb,var(--tc,var(--pay)) 15%,var(--surface));color:color-mix(in srgb,var(--tc,var(--pay)) 82%,var(--ink))}
+.it .nm{font-weight:700;font-size:14.5px;line-height:1.28;min-height:2.56em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.it .ft{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:auto;padding-top:8px;min-height:30px}
+.it b,.it .ft b{color:var(--ink)!important;filter:none;font:800 16.5px/1.2 var(--head);letter-spacing:-.01em;font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
+.it b s{display:block;font-weight:600;font-size:12px;line-height:1.2;font-family:inherit;color:var(--mut)}
+.it .left{flex:none;margin-left:auto;font-size:11.5px;font-weight:700;line-height:1;padding:5px 8px;border-radius:99px;background:var(--raise);color:var(--mut);white-space:nowrap;border:1px solid var(--line)}
+.it .left.low{background:var(--gold-l);border-color:color-mix(in srgb,var(--gold) 35%,transparent);color:var(--gold-ink)}
+.it .left.none{background:var(--red-l);border-color:color-mix(in srgb,var(--red-d) 25%,transparent);color:var(--red-d)}
+.it.out .ini,.it.out .nm,.it.out b,.it.out .ph{opacity:.55}
+.it .q{position:static;flex:none;min-width:0;height:26px;padding:0 9px;border-radius:99px;background:var(--pay);color:#fff;font-weight:800;font-size:13px;line-height:1;font-style:normal;display:inline-grid;place-items:center}
+.it.sel{border-color:var(--pay);box-shadow:inset 0 0 0 1px var(--pay),0 8px 18px -12px color-mix(in srgb,var(--pay) 60%,transparent)}
+.it .hh{top:-9px;left:auto;right:10px;z-index:1}
+/* tiles with a product photo: photo on top, stock pill on the photo */
+.it.wph{min-height:0;border:1px solid var(--line);padding-top:0}
+.it.wph.sel{border-color:var(--pay)}
+.it .ph{margin:0 -12px 10px;height:104px;border-radius:15px 15px 0 0}
+.it.wph .it-top{position:absolute;top:8px;right:8px;margin:0;min-height:0}
+.it.wph .left{box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.it.wph b{margin-top:0}
+.lite .it.wph{min-height:0}
+/* narrow laptops and tablets (side menu + bill): smaller bill, search box never squeezed */
+@media (min-width:861px) and (max-width:1180px){
+  .ord{grid-template-columns:minmax(0,1fr) 300px}
+  .items{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px}
+  .it{padding:10px}
+  .ord .srch .search{min-width:120px}
+  .ord .srch-ex span{display:none}
+  .ord .srch-ex{padding:0;width:48px;flex:none}
+}
+@media (max-width:860px){
+  .items{grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px}
+  .it .ph{height:92px}
+}
+/* phones: always two neat columns */
+@media (max-width:640px){
+  .items{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding-right:2px}
+  .it{padding:11px 11px 10px;border-radius:15px}
+  .it .ini{width:32px;height:32px;font-size:15px;border-radius:10px}
+  .it .nm{font-size:14px}
+  .it b,.it .ft b{font-size:15.5px}
+  .it .ph{height:96px}
+}

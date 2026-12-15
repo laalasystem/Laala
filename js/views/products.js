@@ -24,7 +24,7 @@ export const SIZE_SETS = [
   ['One size', ['One size']],
 ];
 const list = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
-const stockOf = m => m && m.stock_item_id ? S.get('stock_items', m.stock_item_id) : null;
+export const stockOf = m => m && m.stock_item_id ? S.get('stock_items', m.stock_item_id) : null;
 const costUsd = s => s && s.cost != null ? Number(s.cost) / (s.cost_currency === 'LRD' ? M.rate() : 1) : null;
 
 // ---------------- product form ----------------

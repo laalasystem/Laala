@@ -10,7 +10,7 @@ import { receiptA4 } from '../pdfkit.js';
 import { billToInvoice } from './docs.js';
 import { custLabel, custDatalist, fromLabel } from './customers.js';
 import * as MOD from '../modules.js';
-import { pickVariant, askRx, leftOf } from './products.js';
+import { pickVariant, askRx, leftOf, stockOf } from './products.js';
 import { layawayStart, pickUnit, unitPrice, setWholesale } from './extras.js';
 import { onlyExpired } from './stock.js';
 import { tabOk } from './bar.js';
@@ -52,6 +52,9 @@ function ensureOrder() {
   return o;
 }
 
+// First letter of the product name, shown in a coloured square when there is no photo
+const initial = name => (String(name || '').match(/\p{L}/u) || ['•'])[0].toUpperCase();
+
 function itemsGrid() {
   const q = A.q.trim().toLowerCase(), o = order(), lines = o ? M.orderLines(o.id) : [];
   const counts = {}; for (const l of lines) if (!l.void) counts[l.item_id] = (counts[l.item_id] || 0) + Number(l.qty);
@@ -63,7 +66,20 @@ function itemsGrid() {
   if (!list.length) return heard && !q ? '<p class="empty">No item sounds like that. Try again, or type the name.</p>' : '<p class="empty">No items here.</p>';
   const retail = MOD.isRetail();
   const cats = S.all('categories').sort((x, y) => (x.sort || 0) - (y.sort || 0) || String(x.name).localeCompare(String(y.name))).map(c => c.id);
-  return list.map(m => `<button class="it${m.image && !lite ? ' wph' : ''}" style="--tc:var(--tc${Math.max(0, cats.indexOf(m.category_id)) % 6})" data-act="it_add" data-id="${m.id}">${m.image && !lite ? `<i class="ph" style="background-image:url(${m.image})"></i>` : ''}<span>${esc(m.name)}</span>${M.priceNow(m) !== Number(m.price) ? `<b><s class="mut small" style="font-weight:600">${money(m.price, m.currency)}</s> ${money(M.priceNow(m), m.currency)}</b><i class="hh">${M.specialNow(m) != null ? 'Special' : 'Happy hour'}</i>` : `<b>${m.was_price ? `<s class="mut small" style="font-weight:600">${money(m.was_price, m.currency)}</s> ` : ''}${money(m.price, m.currency)}</b>`}${counts[m.id] ? `<i class="q">${counts[m.id]}</i>` : ''}${retail && m.stock_item_id ? (n => `<small class="left${n <= 0 ? ' none' : ''}">${n <= 0 ? 'none left' : (Math.round(n * 100) / 100) + ' left'}</small>`)(leftOf(m)) : ''}</button>`).join('');
+  return list.map(m => {
+    const ph = m.image && !lite, now = M.priceNow(m), deal = now !== Number(m.price), c = counts[m.id] || 0;
+    const st = retail && m.stock_item_id ? stockOf(m) : null, n = st ? leftOf(m) : null;
+    const lvl = st == null ? '' : n <= 0 ? 'none' : (Number(st.reorder_level) > 0 && n <= Number(st.reorder_level)) ? 'low' : '';
+    const left = st == null ? '' : `<small class="left${lvl ? ' ' + lvl : ''}">${n <= 0 ? 'none left' : (Math.round(n * 100) / 100) + ' left'}</small>`;
+    const price = deal ? `<s>${money(m.price, m.currency)}</s> ${money(now, m.currency)}` : `${m.was_price ? `<s>${money(m.was_price, m.currency)}</s> ` : ''}${money(m.price, m.currency)}`;
+    return `<button class="it${ph ? ' wph' : ''}${c ? ' sel' : ''}${lvl === 'none' ? ' out' : ''}" style="--tc:var(--tc${Math.max(0, cats.indexOf(m.category_id)) % 6})" data-act="it_add" data-id="${m.id}">`
+      + (ph ? `<i class="ph" style="background-image:url(${m.image})"></i>` : '')
+      + `<span class="it-top">${ph ? '' : `<i class="ini" aria-hidden="true">${esc(initial(m.name))}</i>`}${left}</span>`
+      + `<span class="nm">${esc(m.name)}</span>`
+      + `<span class="ft"><b>${price}</b>${c ? `<i class="q">×${c}</i>` : ''}</span>`
+      + (deal ? `<i class="hh">${M.specialNow(m) != null ? 'Special' : 'Happy hour'}</i>` : '')
+      + '</button>';
+  }).join('');
 }
 
 function ticketHtml() {
