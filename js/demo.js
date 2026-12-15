@@ -112,6 +112,7 @@ export async function buildDemo(type) {
   put('payments', { order_id: null, customer_id: customers[0].id, method: 'Account', currency: 'USD', amount: 45, rate: 185, received_by: 'James Toe', received_at: day(35).toISOString(), receipt_no: 'D-0999' });
   put('activity_log', { at: day(0).toISOString(), staff_name: 'James Toe', action: 'Voided an item', detail: items[0].name + ' on D-' + (n - 2) + ' · customer changed mind · approved by Musu Kollie' });
   for (const [tb, rows] of Object.entries(out)) await S.applyRemote(tb, rows);
+  await S.setMeta('seq_', n);   // the next real sale follows on from the sample receipts (no second D-1001)
   // leave nothing waiting to upload: the demo never uploads
   for (const [key] of S.outboxItems()) await S.dropOutbox(key);
 }

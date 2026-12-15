@@ -212,6 +212,8 @@ You have sent L$500.00 to 0777000999. Trans ID: PP231209.1200.F00000`);
   ok(await D.locator('.today .td-sales').count() === 1 && (await D.textContent('.demobar')).includes('made-up data'), 'the owner is in, with a band saying it is a demo');
   const ds = await local(D, async () => { const S = await import('/js/store.js'); return [S.all('orders').length, S.all('menu_items').length, document.querySelector('#syncpill').textContent.trim()]; });
   ok(ds[0] > 80 && ds[1] >= 8 && ds[2] === 'Demo', `two weeks of sample sales (${ds[0]}) and ${ds[1]} products; the sync button says Demo`);
+  const dn = await local(D, async () => { const S = await import('/js/store.js'), M = await import('/js/model.js'); const next = M.nextNumber(); const used = new Set(S.all('orders').map(o => o.number)); return [next, used.has(next)]; });
+  ok(!dn[1], `the first sale in the demo gets a new receipt number (${dn[0]}), not one of the sample receipts`);
   await shot(D, 'lt-7-demo-today'); await phoneShot(D, 'lt-7b-demo-phone');
   await D.click('nav.nav a[data-v=checks]'); await D.waitForSelector('#mc-tiles');
   await D.click('nav.nav a[data-v=sell]').catch(() => D.click('nav.nav a[data-v=tables]'));
