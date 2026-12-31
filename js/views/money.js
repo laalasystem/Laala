@@ -40,9 +40,10 @@ function periodDays(p) {
   for (const d = new Date(start); d.toISOString().slice(0, 10) <= t; d.setDate(d.getDate() + 1)) out.push(d.toISOString().slice(0, 10));
   return out;
 }
-// Money in, money out and what you made, in plain words.
+// Money screen v2 ("drawer first"): what should be in the drawer now, mobile money, count the drawer,
+// then every money in and out of the period, newest first, beside what you made and how customers paid.
 function vOverview(tabs) {
-  const D = periodDays(mper), r = M.rate(), ms = D.map(dayMoney);
+  const D = periodDays(mper), r = M.rate(), ms = D.map(dayMoney), t = M.today(), now = dayMoney(t);
   const inUsd = ms.reduce((a, m) => a + m.pays.reduce((b, p) => b + M.payUsd(p), 0), 0);
   const exps = ms.flatMap(m => m.exp);
   const expUsd = e => Number(e.amount) / (e.currency === 'LRD' ? r : 1);
@@ -51,9 +52,30 @@ function vOverview(tabs) {
   const mixRows = Object.entries(mix).sort((a, b) => b[1] - a[1]), mixMax = Math.max(1, ...mixRows.map(x => x[1]));
   const grp = {}; for (const e of exps) { const k = /^Supplier/.test(e.description) ? 'Suppliers' : /^Salary/.test(e.description) ? 'Staff pay' : e.description; grp[k] = (grp[k] || 0) + expUsd(e); }
   const till = ['owner', 'manager', 'cashier'].includes(A.user.role);
-  return `<div class="page-h"><h1>Money</h1>${till ? '<button class="btn" data-act="ex_new">Add money out</button>' : ''}</div>${tabs}
-    <div class="seg" style="margin-bottom:14px">${[['today', 'Today'], ['week', 'This week'], ['month', 'Month']].map(([k, l]) => `<button class="${mper === k ? 'on' : ''}" data-act="mo_per" data-v="${k}">${l}</button>`).join('')}</div>
-    <div class="grid2" style="gap:14px;align-items:start">
+  // mobile money and other non-cash methods taken today
+  const wal = {}; for (const p of now.pays) if (p.method !== 'Cash') wal[p.method] = (wal[p.method] || 0) + M.payUsd(p);
+  const walRows = Object.entries(wal).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const c = now.count, counted = c && c.counted_usd != null;
+  const okU = counted && Math.abs(Number(c.counted_usd) - now.expectU) < 0.01, okL = counted && Math.abs(Number(c.counted_lrd || 0) - now.expectL) < 1;
+  const hero = `<section class="mo-hero">
+      <div class="mh-top"><span class="mh-lab">Should be in the drawer now</span><span class="mh-time">Today · ${tm(nowIso())}</span></div>
+      <div class="mh-big"><b class="num">${usd(now.expectU)}</b><b class="num mh-l">${lrd(now.expectL)}</b></div>
+      <div class="mh-wal${walRows.length > 1 ? '' : ' one'}">${walRows.map(([k, v]) => `<div><span>${esc(k)}</span><b class="num">${M.showMain(v, r)}</b></div>`).join('') || '<div><span>Mobile money today</span><b class="num">None yet</b></div>'}</div>
+      ${counted ? `<p class="mh-done">${okU && okL ? '✓ Counted' : '! Counted'} by ${esc(c.counted_by || '')}: ${okU && okL ? 'the drawer is correct' : 'it does not match'}</p>` : ''}
+      ${till ? `<button class="btn mh-count" data-act="mo_tab" data-v="day">${counted ? 'See the count' : 'Count the drawer'}</button>` : ''}
+    </section>`;
+  const feed = [
+    ...ms.flatMap(m => m.pays).map(p => ({ at: p.received_at, name: Number(p.amount) < 0 ? `Change${p.receipt_no ? ' · sale ' + p.receipt_no : ''}` : p.receipt_no ? 'Sale ' + p.receipt_no : 'Money in', sub: p.method, amt: Number(p.amount), cur: p.currency })),
+    ...exps.map(e => ({ at: e.created_at, name: e.description, sub: 'Money out' + (e.taken_by ? ' · ' + e.taken_by : ''), amt: -Number(e.amount), cur: e.currency }))
+  ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const when = x => mper === 'today' ? tm(x.at) : new Date(x.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + '<br>' + tm(x.at);
+  return `<div class="page-h"><h1>Money</h1></div>${tabs}
+    <div class="mo-wrap"><div class="mo-left">${hero}
+    ${till ? `<div class="mo-btns"><button class="btn mo-out" data-act="ex_new">− Money out</button><button class="btn" data-act="mo_tab" data-v="shifts">Cashier shifts</button></div>` : ''}</div>
+    <div class="mo-right"><div class="mo-feed-h"><div class="seg">${[['today', 'Today'], ['week', 'This week'], ['month', 'Month']].map(([k, l]) => `<button class="${mper === k ? 'on' : ''}" data-act="mo_per" data-v="${k}">${l}</button>`).join('')}</div><b class="mo-madel ${made < 0 ? 'out' : ''}">Made ${M.showMain(made, r)}</b></div>
+    <div class="card mo-feed"><h2>In and out</h2>${feed.slice(0, 40).map(x => `<div class="mo-li"><span class="mo-t">${when(x)}</span><div class="grow"><b>${esc(x.name)}</b><span class="mut small">${esc(x.sub)}</span></div><b class="num ${x.amt < 0 ? 'out' : 'in'}">${x.amt < 0 ? '− ' : '+ '}${money(Math.abs(x.amt), x.cur)}</b></div>`).join('') || '<p class="mut">No money in or out yet.</p>'}${feed.length > 40 ? `<p class="mut small" style="margin:8px 0 0">Showing the newest 40 of ${feed.length}.</p>` : ''}</div>
+    </div></div>
+    <div class="grid2 mo-sum" style="gap:14px;align-items:start">
     <div class="card made">
       <div class="mrow"><span>Money in</span><b class="num">${M.showMain(inUsd, r)}</b></div>
       <div class="mrow"><span>Money out</span><b class="num out">− ${M.showMain(outUsd, r)}</b></div>
@@ -64,8 +86,8 @@ function vOverview(tabs) {
     <div class="card"><h2>How customers paid</h2>${mixRows.length ? mixRows.map(([k, v]) => `<div class="mix"><div class="mrow"><span>${esc(k)}</span><span class="num">${M.showMain(v, r)}</span></div><div class="mbar2"><i style="width:${(v / mixMax * 100).toFixed(0)}%"></i></div></div>`).join('') : '<p class="mut">No money in yet.</p>'}</div>
     </div>
     ${(t => t.length > 1 ? `<h2 style="margin:20px 2px 10px">Money in by till</h2><div class="list">${t.map(([k, v]) => `<div class="li"><div class="grow">${esc(k)}</div><b class="num">${M.showMain(v, r)}</b></div>`).join('')}</div>` : '')(byTill(ms.flatMap(m => m.pays)))}
-    <h2 style="margin:20px 2px 10px">Where money went</h2>
-    <div class="list">${Object.entries(grp).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="li"><div class="grow">${esc(k)}</div><b class="num">${M.showMain(v, r)}</b></div>`).join('') || '<p class="empty">No money out in this period.</p>'}</div>`;
+    ${Object.keys(grp).length ? `<h2 style="margin:20px 2px 10px">Where money went</h2>
+    <div class="list">${Object.entries(grp).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="li"><div class="grow">${esc(k)}</div><b class="num">${M.showMain(v, r)}</b></div>`).join('')}</div>` : ''}`;
 }
 export function vMoney() {
   if (A.tab) { mtab = A.tab; A.tab = null; }
