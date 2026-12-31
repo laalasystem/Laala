@@ -1151,3 +1151,36 @@ button.th-stat{cursor:pointer}button.th-stat:hover{background:rgba(255,255,255,.
 .mo-left{position:sticky;top:12px}
 @media (max-width:860px){.mo-wrap{grid-template-columns:1fr}.mo-left{position:static}}
 @media (max-width:640px){.mh-big .num{font-size:32px}.mh-big .mh-l{font-size:22px}.mo-hero{border-radius:20px;padding:16px}}
+
+/* ---------- More and Settings v2 (Dec 31, design A "grouped lists") ---------- */
+.mg-h{margin:16px 4px 8px;font-size:12.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
+.more-me{display:flex;align-items:center;gap:12px;padding:12px 14px;margin-bottom:4px}
+.more-me .mm-logo{width:46px;height:46px;flex:none;border:1px solid var(--line)}
+.more-me .mm-logo:not(:has(img)){background:var(--brand);border-color:var(--brand)}.more-me .mm-logo em{color:#fff;font-size:17px}
+.more-me .grow{min-width:0;display:flex;flex-direction:column}
+.more-me .grow b{font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.more-me .btn{flex:none}
+.mlist,.sg-list{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden;max-width:720px}
+.mlist .mtile.mrow,.sg-row{display:flex;flex-direction:row;align-items:center;gap:12px;min-height:52px;padding:6px 14px;border:0;border-top:1px solid var(--line);border-radius:0;background:none;font-size:15px;font-weight:700;text-align:left;width:100%;color:var(--ink)}
+.mlist>.mrow:first-child,.sg-list>.sg-row:first-child{border-top:0}
+.mlist .mtile.mrow:hover,.sg-row:hover{background:var(--raise)}
+.mr-ic,.sg-ic{width:32px;height:32px;border-radius:10px;background:var(--flame-l);display:grid;place-items:center;flex:none}
+.mlist .mrow .mr-ic svg,.sg-ic svg{width:18px;height:18px;color:var(--pay)}
+.mrow>b,.sg-row>b{flex:1 0 auto;max-width:75%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mr-val,.sg-val{flex:0 1 auto;min-width:0;text-align:right;font-size:13px;font-weight:500;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mr-go,.sg-go{display:grid;place-items:center;flex:none}
+.mlist .mrow .mr-go svg,.sg-go svg{width:16px;height:16px;color:var(--mut)}
+.mlist .mtile.mrow.locked{border-style:solid;border-top-style:solid;color:var(--mut)}
+.mlist .mtile.mrow.locked .mr-ic{background:var(--raise)}.mlist .mtile.mrow.locked .mr-ic svg{color:var(--mut)}
+.mr-tools{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px}
+.more-end{margin-top:16px;max-width:720px}
+.sg-head{justify-content:flex-start;flex-wrap:nowrap}
+.sg-back{flex:none;min-height:40px;padding:0 12px;gap:6px}
+.sg-back svg{width:18px;height:18px}
+.sg-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.sg-chips .chip{flex:none}
+@media (max-width:640px){
+  .sg-head>.sg-back{flex:none;width:auto}
+  .sg-back span{display:none}
+  .sg-back{width:40px;padding:0;justify-content:center}
+}

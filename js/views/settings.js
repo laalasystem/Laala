@@ -3,7 +3,8 @@ import * as S from '../store.js';
 import { countryCard, liteCard } from './language.js';
 import * as M from '../model.js';
 import * as Y from '../sync.js';
-import { $, esc, money, toast, dtm } from '../util.js';
+import { $, esc, money, toast, dtm, icon } from '../util.js';
+import { country } from '../country.js';
 import { A, acts, inputs, render, openModal, closeModal, mhead, ask } from '../ui.js';
 import { importPanel } from './importer.js';
 import { recipeCost } from './stock.js';
@@ -16,7 +17,7 @@ import { APP } from '../config.js';
 import { THEMES, BGS, LOGO_STYLES, themeOf, themeShown, logoStyle, logoHtml, setDraft, getDraft, draftSettings, applyTheme } from '../theme.js';
 
 export const goTab = t => { tab = t; };
-let tab = 'business';
+let tab = 'home';
 import { barSettings } from './bar.js';
 import { agentSettings } from './momo.js';
 import { giftSettings } from './giftcards.js';
@@ -26,21 +27,42 @@ const TABS = () => [['business', 'Business'], ['staff', 'Staff'], ...(MOD.has('t
 
 export function vSettings() {
   if (A.tab) { tab = A.tab; A.tab = null; }
-  if (!TABS().some(t => t[0] === tab)) tab = 'business';
-  return `<div class="page-h"><h1>Settings</h1></div>
-    <div class="chips" style="margin-bottom:16px">${TABS().map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="st_tab" data-v="${k}">${l}</button>`).join('')}</div>
+  if (tab !== 'home' && !TABS().some(t => t[0] === tab)) tab = 'home';
+  if (tab === 'home') return settingsHome();
+  const name = (TABS().find(t => t[0] === tab) || [])[1] || 'Settings';
+  return `<div class="page-h sg-head"><button class="btn sg-back" data-act="st_tab" data-v="home" aria-label="All settings">${icon('back')}<span>All settings</span></button><h1>${esc(name)}</h1></div>
+    <div class="chips sg-chips" style="margin-bottom:16px">${TABS().map(([k, l]) => `<button class="chip${tab === k ? ' on' : ''}" data-act="st_tab" data-v="${k}">${l}</button>`).join('')}</div>
     ${({ business, staff, tables, menu, device, import: importPanel, events_brand: eventsBrand, bar: barSettings, agent: agentSettings, gift: giftSettings, points: loyaltySettings })[tab]()}`;
 }
-acts.st_tab = el => { tab = el.dataset.v; render(); };
+// Settings home (design A, grouped lists): each part of Settings as one row that shows its value.
+function settingsHome() {
+  const s = M.settings(), c = country(), T = new Set(TABS().map(t => t[0]));
+  const row = (v, ic, title, val, to) => `<button class="sg-row" data-act="st_tab" data-v="${v}"${to ? ` data-to="${to}"` : ''}><span class="sg-ic">${icon(ic)}</span><b>${title}</b>${val ? `<span class="sg-val">${val}</span>` : ''}<span class="sg-go">${icon('chev')}</span></button>`;
+  const grp = (h, rows) => rows.filter(Boolean).length ? `<h3 class="mg-h">${h}</h3><div class="sg-list">${rows.filter(Boolean).join('')}</div>` : '';
+  const staffN = S.all('staff', x => x.active !== false).length, itemsN = S.all('menu_items', m => m.active !== false).length;
+  const st = Y.status || {}, n = S.pendingCount ? S.pendingCount() : 0;
+  const sync = !st.online ? 'Offline' + (n ? ' · ' + n + ' waiting' : '') : st.error ? 'Sync problem' : n ? n + ' uploading' : 'All saved';
+  const b = MOD.business();
+  return `<div class="page-h"><h1>Settings</h1></div>
+    ${grp('Every day', [row('business', 'rate', 'Exchange rate', `L$${esc(String(M.rate()))} for US$1`, 'rt-card')])}
+    ${grp('Your business', [row('business', 'globe', 'Country and language', esc(c.name) + ' · ' + esc(c.w.join(', ')), 'cn-card'), row('business', 'paint', 'Your look', '', 'look'), row('business', 'docs', 'Business profile', esc(s.phone || ''), 'bs-card'), row('business', 'id', 'Your plan', esc([MOD.type().label, b.plan].filter(Boolean).join(' · ')), 'pl-card')])}
+    ${grp('People and things', [row('staff', 'team', 'Staff and PINs', staffN ? staffN + (staffN === 1 ? ' person' : ' people') : ''), T.has('tables') && row('tables', 'tables', 'Tables', ''), row('menu', 'stock', esc(MOD.itemsWord()), itemsN ? String(itemsN) : ''), T.has('events_brand') && row('events_brand', 'docs', 'Events brand', ''), T.has('bar') && row('bar', 'bar', 'Bar', ''), T.has('agent') && row('agent', 'money', 'Mobile money', ''), T.has('points') && row('points', 'star', 'Loyalty points', ''), T.has('gift') && row('gift', 'gift', 'Gift cards', '')])}
+    ${grp('This phone', [row('device', 'phone', 'Device and sync', esc(sync)), row('import', 'save', 'Restore backup', '')])}`;
+}
+acts.st_tab = el => {
+  tab = el.dataset.v; const to = el.dataset.to; render();
+  const m = document.getElementById('main'); if (m) m.scrollTop = 0;
+  if (to) requestAnimationFrame(() => { const t = document.getElementById(to); if (t) t.scrollIntoView({ block: 'start' }); });
+};
 
 // ---------- business ----------
 function business() {
   const s = M.settings(), owner = (S.meta.account || {}).role === 'owner';
-  return `<div class="card" style="max-width:720px;margin-bottom:16px"><h2>Exchange rate</h2><p class="mut small">Set today's rate every morning. Every sale keeps the rate it was made at.</p>
+  return `<div class="card" id="rt-card" style="max-width:720px;margin-bottom:16px"><h2>Exchange rate</h2><p class="mut small">Set today's rate every morning. Every sale keeps the rate it was made at.</p>
     <div class="row"><label class="f" style="margin:0">L$ for US$1<input id="st-rate" type="number" inputmode="decimal" min="1" step="0.01" value="${M.rate()}"></label><button class="btn go" data-act="st_rate" style="flex:none;align-self:flex-end">Save rate</button></div></div>
     ${countryCard()}
     ${lookCard()}
-    <div class="card" style="max-width:760px"><h2>Business profile</h2><p class="mut small" style="margin:4px 0 0">Your logo and details print on receipts, invoices and reports.</p>${owner ? '' : '<div class="info" style="margin-top:10px">Only the owner login can change these. Sign this device in with the owner login, or change them from the owner\'s phone.</div>'}
+    <div class="card" id="bs-card" style="max-width:760px"><h2>Business profile</h2><p class="mut small" style="margin:4px 0 0">Your logo and details print on receipts, invoices and reports.</p>${owner ? '' : '<div class="info" style="margin-top:10px">Only the owner login can change these. Sign this device in with the owner login, or change them from the owner\'s phone.</div>'}
     <div class="logo-pick"><span class="lp-img" id="bs-logo-prev" style="${lookLogo() ? `background-image:url('${esc(lookLogo())}')` : ''}">${lookLogo() ? '' : 'Logo'}</span>
       ${owner ? `<div><label class="btn sm" style="cursor:pointer">Choose logo<input id="bs-logo-file" type="file" accept="image/*" data-in="bs_logo" hidden></label>${lookLogo() ? ' <button class="btn sm ghost" data-act="bs_logo_rm">Remove</button>' : ''}<p class="mut small" style="margin:6px 0 0">A square picture works best.</p></div>` : ''}</div>
     ${PROFILE.map(([h, rows]) => `<h3 style="margin:16px 0 8px">${h}</h3><div class="grid2">${rows.map(([k, l, ph]) => `<label class="f">${l}<input id="bs-${k}" value="${esc((k === 'name' ? M.bizName() : s[k]) ?? '')}" placeholder="${esc(ph || '')}" ${owner ? '' : 'disabled'}></label>`).join('')}</div>`).join('')}
@@ -179,7 +201,7 @@ acts.bs_logo_rm = () => { logoDraft = null; render(); };
 // What this business has switched on. Set by the product owner when the client is added.
 function plan() {
   const b = MOD.business(), on = MOD.modulesOn();
-  return `<div class="card" style="max-width:720px;margin-top:16px"><h2>Your plan</h2>
+  return `<div class="card" id="pl-card" style="max-width:720px;margin-top:16px"><h2>Your plan</h2>
     <p class="mut small" style="margin-top:0">Business type: <b>${esc(MOD.type().label)}</b>${b.plan ? ' · Plan: <b>' + esc(b.plan) + '</b>' : ''}${b.licence_until ? ' · Paid until <b>' + esc(b.licence_until) + '</b>' : ''}</p>
     <p class="small" style="margin:0">Switched on: ${on.length ? on.map(m => '<span class="tag green">' + esc(MOD.MODULES[m].label) + '</span>').join(' ') : 'the basic parts only'}</p>
     <p class="mut small">To add or remove parts, contact ${esc(APP.name)}. <a href="#" data-act="sh_nav" data-v="licence">Licence</a></p></div>`;
