@@ -160,20 +160,33 @@ function shell(body) {
     <nav class="tabs" aria-label="Main">${tabs.map(v => `<button class="${tabOn(v, tabs) ? 'on' : ''}" data-act="sh_nav" data-v="${v}">${icon(tabIcon(v))}<span>${esc(tabLabel(v))}</span>${badge[v] ? `<i class="bd">${badge[v]}</i>` : ''}</button>`).join('')}</nav></div>`;
 }
 
-// "More" on phones: who is at work, then every other screen.
+// "More" on phones (design A, grouped lists): the business and who is signed in, then every other
+// screen sorted into groups, each row with a short value, then this phone and me.
+const MORE_GROUPS = [['Selling', null], ['Money and books', ['dash', 'mine', 'money', 'checks', 'books', 'taxes', 'stock']], ['Your business', ['today', 'team', 'watch', 'settings', 'licence']]];
+function moreValue(v, u) {
+  if (v === 'orders') { const n = S.all('orders', o => o.status === 'open' && o.place !== 'Layaway').length; return n ? n + ' waiting' : ''; }
+  if (v === 'customers') { const n = S.all('customers', c => c.active !== false).length; return n ? String(n) : ''; }
+  if (v === 'team') { const n = S.all('attendance', a => !a.clock_out).length; return n + ' at work'; }
+  if (v === 'licence') { const p = MOD.business().plan; return p ? esc(p) : ''; }
+  if (v === 'stock' && M.isMgr(u)) { const n = lowStock().length; return n ? n + ' low' : ''; }
+  if (v === 'online' && till(u)) { const n = onlineCount(); return n ? n + ' new' : ''; }
+  return '';
+}
 function vMore() {
   const u = A.user, tabs = tabsFor(u);
-  const atWork = S.all('attendance', a => !a.clock_out).sort((a, b) => a.clock_in.localeCompare(b.clock_in));
+  const me = S.all('attendance', a => !a.clock_out && a.staff_name === u.name)[0];
   const rest = NAV.filter(n => navOn(n) && n[3](u) && !tabs.includes(n[0]));
-  return `<h2 style="margin:0 2px 10px">Staff at work</h2>
-    <div class="list" style="margin-bottom:20px">${atWork.map(a => { const st = S.get('staff', a.staff_id) || {}; return `<div class="li"><span class="av2">${esc(initials(a.staff_name))}</span><div class="grow"><b>${esc(a.staff_name)}</b><br><span class="mut small">${esc(M.ROLES[st.role] || '')}</span></div><span class="tag green">In since ${new Date(a.clock_in).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></div>`; }).join('') || '<p class="empty">Nobody is clocked in.</p>'}</div>
-    <h2 style="margin:0 2px 10px">Everything else</h2>
-    <div class="mgrid">${rest.map(([v, l, ic]) => `<button class="mtile" data-act="sh_nav" data-v="${v}">${icon(ic)}<span>${esc(label(v, l))}</span></button>`).join('')}</div>
-    ${NAV.some(n => navLocked(n, u)) ? `<h2 style="margin:20px 2px 4px">Add to your plan</h2><p class="mut small" style="margin:0 2px 10px">Your business type can use these too. Tap one to see the price.</p>
-    <div class="mgrid">${NAV.filter(n => navLocked(n, u)).map(([v, l, ic, , part]) => `<button class="mtile locked" data-act="sh_locked" data-v="${part}">${icon(ic)}<span>${esc(label(v, l))}</span>${LOCK}</button>`).join('')}</div>` : ''}
-    <h2 style="margin:20px 2px 10px">This phone and me</h2>
-    <div class="row" style="flex-wrap:wrap">${langButton('btn')}<button class="btn" data-act="sh_lite">${Lite.isOn() ? '📶 Tiny data mode: on' : '📶 Tiny data mode: off'}</button></div>
-    <div class="row" style="margin-top:20px"><button class="btn" data-act="sh_lock">Lock the screen</button><button class="btn" data-act="sh_out">Clock out</button></div>
+  const known = new Set(MORE_GROUPS.flatMap(g => g[1] || []));
+  const row = ([v, l, ic]) => { const val = moreValue(v, u); return `<button class="mtile mrow" data-act="sh_nav" data-v="${v}"><span class="mr-ic">${icon(ic)}</span><b>${esc(label(v, l))}</b>${val ? `<span class="mr-val">${val}</span>` : ''}<span class="mr-go">${icon('chev')}</span></button>`; };
+  const groups = MORE_GROUPS.map(([g, vs]) => [g, rest.filter(n => vs ? vs.includes(n[0]) : !known.has(n[0]))]).filter(g => g[1].length);
+  const logo = M.settings().logo;
+  return `<div class="more-me card">${logoHtml(logo, logoStyle(M.settings()), M.bizName(), 'bmark mm-logo')}<div class="grow"><b>${esc(M.bizName())}</b><span class="mut small">${esc(shownName(u))}${me ? ' · in since ' + new Date(me.clock_in).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</span></div><button class="btn sm" data-act="sh_lock">Lock</button></div>
+    ${groups.map(([g, L]) => `<h3 class="mg-h">${esc(g)}</h3><div class="mgrid mlist">${L.map(row).join('')}</div>`).join('')}
+    ${NAV.some(n => navLocked(n, u)) ? `<h3 class="mg-h">Add to your plan</h3><p class="mut small" style="margin:-2px 4px 8px">Your business type can use these too. Tap one to see the price.</p>
+    <div class="mlist">${NAV.filter(n => navLocked(n, u)).map(([v, l, ic, , part]) => `<button class="mtile mrow locked" data-act="sh_locked" data-v="${part}"><span class="mr-ic">${icon(ic)}</span><b>${esc(label(v, l))}</b><span class="mr-go">${icon('lock')}</span></button>`).join('')}</div>` : ''}
+    <h3 class="mg-h">This phone and me</h3>
+    <div class="mlist"><div class="mrow mr-tools">${langButton('btn')}<button class="btn" data-act="sh_lite">${Lite.isOn() ? '📶 Tiny data mode: on' : '📶 Tiny data mode: off'}</button></div></div>
+    <div class="row more-end"><button class="btn" data-act="sh_lock">Lock the screen</button><button class="btn" data-act="sh_out">Clock out</button></div>
     ${helpBtn('btn ghost block') ? `<div style="margin-top:12px">${helpBtn('btn ghost block')}</div>` : ''}`;
 }
 

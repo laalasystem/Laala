@@ -193,6 +193,7 @@ try {
 
   // settings shows the plan
   await shop.page.click('nav.nav a[data-v=settings]');
+  await shop.page.click('.sg-row[data-to=pl-card]');
   await shop.page.waitForSelector('text=Your plan');
   ok((await shop.page.textContent('body')).includes('Shop or store'), 'shop owner sees their business type in Settings');
   await shot(shop.page, '6-shop-settings');
@@ -216,7 +217,7 @@ try {
   ok((await shop.page.textContent('.made')).includes('What you made'), 'Money shows money in, money out and what you made');
   await shot(shop.page, '10-money-phone');
   await shop.page.click('nav.tabs button[data-v=more]'); await shop.page.waitForSelector('.mgrid');
-  ok((await shop.page.textContent('.mgrid')).includes('Settings'), 'More lists the other screens, including Settings');
+  ok((await shop.page.textContent('#main')).includes('Settings'), 'More lists the other screens, including Settings');
   await shot(shop.page, '11-more-phone');
   await shop.page.setViewportSize({ width: 1280, height: 800 });
 
@@ -2045,7 +2046,7 @@ try {
     await W.waitForFunction(() => document.documentElement.lang === 'fr');
     // Settings: country card (owner)
     await W.click('nav.tabs button[data-v=more]'); await W.click('.mtile[data-v=settings]');
-    await W.waitForSelector('#cn-card');
+    await W.click('.sg-row[data-to=cn-card]'); await W.waitForSelector('#cn-card');
     ok(await W.inputValue('#cn-country') === 'CI' && (await W.textContent('#cn-card')).includes('Pays et langue'), 'Settings shows the country card in French');
     await W.waitForTimeout(2800); await shot(W, 'lc-4-settings-country');
     // tiny data mode

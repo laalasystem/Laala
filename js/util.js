@@ -39,6 +39,7 @@ export const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t);
 
 // Inline SVG icons (stroke style) for the navigation.
 const P = {
+  rate: '<path d="M4 7h13l-3-3M20 17H7l3 3"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>', paint: '<path d="M12 3a9 9 0 100 18c1 0 1.5-.8 1.5-1.5S13 18 13 17s.8-1.5 1.5-1.5H17a4 4 0 004-4C21 6.5 17 3 12 3z"/>', phone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>', star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>', save: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>', chev: '<path d="M9 6l6 6-6 6"/>', back: '<path d="M15 6l-6 6 6 6"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
   eye: '<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>',
   bag: '<path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
   scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/>',
