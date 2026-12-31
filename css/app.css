@@ -1166,9 +1166,9 @@ button.th-stat{cursor:pointer}button.th-stat:hover{background:rgba(255,255,255,.
 .mlist .mtile.mrow:hover,.sg-row:hover{background:var(--raise)}
 .mr-ic,.sg-ic{width:32px;height:32px;border-radius:10px;background:var(--flame-l);display:grid;place-items:center;flex:none}
 .mlist .mrow .mr-ic svg,.sg-ic svg{width:18px;height:18px;color:var(--pay)}
-.mrow>b,.sg-row>b{flex:1 0 auto;max-width:75%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mr-val,.sg-val{flex:0 1 auto;min-width:0;text-align:right;font-size:13px;font-weight:500;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mr-go,.sg-go{display:grid;place-items:center;flex:none}
+.mrow>b,.sg-row>b{flex:0 0 auto;max-width:75%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mr-val,.sg-val{flex:1 1 0;min-width:0;text-align:right;font-size:13px;font-weight:500;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mr-go,.sg-go{display:grid;place-items:center;flex:none;margin-left:auto}
 .mlist .mrow .mr-go svg,.sg-go svg{width:16px;height:16px;color:var(--mut)}
 .mlist .mtile.mrow.locked{border-style:solid;border-top-style:solid;color:var(--mut)}
 .mlist .mtile.mrow.locked .mr-ic{background:var(--raise)}.mlist .mtile.mrow.locked .mr-ic svg{color:var(--mut)}
