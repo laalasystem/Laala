@@ -1114,3 +1114,40 @@ button.th-stat{cursor:pointer}button.th-stat:hover{background:rgba(255,255,255,.
   .sk-n{font-size:26px;min-width:28px}
   .sk-act{padding:0 11px;font-size:13.5px}
 }
+
+/* ---------- Money v2 (Dec 31, design B "drawer first"): drawer money on top, then every money in and out ---------- */
+.mo-wrap{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr);gap:16px;align-items:start;margin-bottom:16px}
+.mo-hero{background:var(--brand);color:#fff;border-radius:24px;padding:18px 18px 18px;position:relative;overflow:hidden}
+.mo-hero::after{content:"";position:absolute;right:-60px;top:-70px;width:200px;height:200px;border-radius:50%;background:rgba(255,255,255,.05);pointer-events:none}
+.mh-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;position:relative;z-index:1}
+.mh-lab{font-size:14px;font-weight:600;color:rgba(255,255,255,.75)}
+.mh-time{font-size:12.5px;color:rgba(255,255,255,.65);white-space:nowrap}
+.mh-big{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-top:4px;position:relative;z-index:1}
+.mh-big .num{font:800 36px/1.1 var(--head);letter-spacing:-.02em;color:#fff;white-space:nowrap}
+.mh-big .mh-l{font-size:24px;color:var(--gold)}
+.mh-wal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px;position:relative;z-index:1}
+.mh-wal.one{grid-template-columns:1fr}
+.mh-wal>div{background:rgba(255,255,255,.09);border-radius:12px;padding:9px 11px;min-width:0}
+.mh-wal span{display:block;font-size:12.5px;color:rgba(255,255,255,.72);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mh-wal b{font:700 16px var(--head);color:#fff;white-space:nowrap}
+.mh-done{margin:12px 0 0;font-size:13.5px;font-weight:700;color:#fff;position:relative;z-index:1}
+.mh-count{width:100%;margin-top:14px;min-height:48px;background:var(--gold);border-color:var(--gold);color:var(--on-gold,#14201B);font-weight:800;font-size:15px;justify-content:center;position:relative;z-index:1}
+.mh-count:hover{filter:brightness(.96);background:var(--gold)}
+.mo-btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.mo-btns .btn{justify-content:center;font-weight:800;min-height:46px}
+.mo-btns .mo-out{color:var(--red-d)}
+.mo-feed-h{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.mo-feed-h .seg{margin:0}
+.mo-madel{font-size:14px;font-weight:800;color:var(--pay);white-space:nowrap}.mo-madel.out{color:var(--red-d)}
+.mo-feed{padding:12px 16px 8px}
+.mo-feed h2{margin:0 0 4px}
+.mo-li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.mo-li:first-of-type{border-top:0}
+.mo-t{width:60px;flex:none;font-size:12.5px;color:var(--soft);line-height:1.3}
+.mo-li .grow{flex:1;min-width:0;display:flex;flex-direction:column}
+.mo-li .grow b{font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mo-li>.num{font:700 15px var(--head);white-space:nowrap;flex:none}
+.mo-li>.num.in{color:var(--pay)}.mo-li>.num.out{color:var(--red-d)}
+.mo-left{position:sticky;top:12px}
+@media (max-width:860px){.mo-wrap{grid-template-columns:1fr}.mo-left{position:static}}
+@media (max-width:640px){.mh-big .num{font-size:32px}.mh-big .mh-l{font-size:22px}.mo-hero{border-radius:20px;padding:16px}}
